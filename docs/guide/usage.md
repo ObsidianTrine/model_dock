@@ -297,7 +297,7 @@ config.toml 加一段即开启（整段不写 = 全关，零后台活动）：
 [evolve]
 enabled = true                    # 总闸（默认 false）：关时 ctx 探针零请求（跳过留痕）、差异检测不跑
 budget_tokens = 200000            # 进化活动独立月预算（tokens，自然月），与探针预算 [probe].budget_tokens 完全分开、互不挤占
-ctx_probe_max_runs_per_model = 4  # ctx 探针每模型每月最多次数
+ctx_probe_max_runs_per_model = 4  # ctx 探针每模型每月最多调用次数（按上游调用计次，降档重试逐次计）
 ctx_probe_max_pad_tokens = 200000 # ctx 探钢单次垫包硬钳：首档垫包超过即不发请求、跳过留痕
 ```
 

@@ -279,7 +279,7 @@ Add this section to config.toml to turn it on (omitting the whole section = full
 [evolve]
 enabled = true                    # master switch (false by default): when off, the ctx probe sends zero requests (skips are logged) and the diff detector does not run
 budget_tokens = 200000            # dedicated monthly budget for evolution activity (tokens, calendar month), fully separate from the probe budget [probe].budget_tokens — neither eats the other
-ctx_probe_max_runs_per_model = 4  # max ctx-probe runs per model per month
+ctx_probe_max_runs_per_model = 4  # max ctx-probe calls per model per month (counted per upstream call — every downgrade retry counts)
 ctx_probe_max_pad_tokens = 200000 # hard clamp on a single ctx-probe padding payload: requests above it are never sent (logged as skipped)
 ```
 
