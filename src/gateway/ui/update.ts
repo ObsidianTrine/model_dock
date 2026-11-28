@@ -29,30 +29,37 @@ export const UI_JS_UPDATE = `  function render() {
       )
   }
 
-  // 多机同步徽标（顶栏）：常态绿 pill（kit 色彩语义：绿=开启/正常，原灰底偏离「灰=关闭/次要」，
-  // 2026-11-27 船东拍板改绿）；冲突/错误/暂停才换色+换字提醒；
-  // 长路径、版本号、CLI 指引全部收进悬浮详情——控制台不做同步配置，管理在电脑端命令行
+  // 多机同步徽标（顶栏五态入口，2026-11-28 船东拍板）：绿=已开启、灰=暂停、琥珀=冲突、红=错误、
+  // 灰弱化=未开启（也显示——徽标即设置向导入口，藏着就没人发现这功能）。点击开多机同步弹层
+  // （syncsetup 片段的 syncOpen：状态面板 / 设置向导）；长路径、版本号、最近推拉收进悬浮详情。
+  // 修订 design-cloud-sync §6.3「控制台不做同步配置」旧口径（船东拍板变更）
   function renderSyncBadge() {
     var el = document.getElementById('syncBadge')
     if (!el) return
     var s = view && view.sync
-    if (!s || s.mode === 'off') { el.hidden = true; return }
-    var cls = 'pill ok', txt
-    if (s.paused) { txt = t('同步已暂停', 'Sync paused'); cls = 'pill dim' }
-    else if (s.lastConflictTs) { txt = t('同步冲突', 'Sync conflict'); cls = 'pill warn' }
-    else if (s.lastError) { txt = t('同步错误', 'Sync error'); cls = 'pill err' }
-    else { txt = t('多机同步', 'Sync') }
+    var off = !s || s.mode === 'off'
+    var cls, txt
+    if (off) { cls = 'pill dim'; txt = t('多机同步', 'Sync') }
+    else if (s.paused) { cls = 'pill dim'; txt = t('同步已暂停', 'Sync paused') }
+    else if (s.lastConflictTs) { cls = 'pill warn'; txt = t('同步冲突', 'Sync conflict') }
+    else if (s.lastError) { cls = 'pill err'; txt = t('同步错误', 'Sync error') }
+    else { cls = 'pill ok'; txt = t('多机同步', 'Sync') }
     var tip = []
-    if (s.targetLabel) tip.push(t('目标：', 'Target: ') + s.targetLabel)
-    if (typeof s.lastAppliedRev === 'number' && s.lastAppliedRev > 0) tip.push(t('已同步到第 ', 'Synced to rev ') + s.lastAppliedRev + t(' 版', ''))
-    if (s.lastPushTs) tip.push(t('最近推送：', 'Last push: ') + fmtLocal(s.lastPushTs))
-    if (s.lastPullTs) tip.push(t('最近拉取：', 'Last pull: ') + fmtLocal(s.lastPullTs))
-    if (s.lastConflictTs) tip.push(t('最近冲突：', 'Last conflict: ') + fmtLocal(s.lastConflictTs) + t('（本机当时改动已快照到 backups/ 目录）', ' (local changes then were snapshotted to the backups/ folder)'))
-    if (s.lastError) tip.push(t('最近错误：', 'Last error: ') + s.lastError)
-    tip.push(t('管理：modeldock sync --help', 'Manage with: modeldock sync --help'))
+    if (off) {
+      tip.push(t('未开启：点击配置多机同步（网盘目录 + 口令，改动自动多机跟随）', 'Not enabled: click to set up multi-machine sync (drive folder + passphrase; edits then follow across machines)'))
+    } else {
+      tip.push(t('点击管理多机同步', 'Click to manage multi-machine sync'))
+      if (s.targetLabel) tip.push(t('目标：', 'Target: ') + s.targetLabel)
+      if (typeof s.lastAppliedRev === 'number' && s.lastAppliedRev > 0) tip.push(t('已同步到第 ', 'Synced to rev ') + s.lastAppliedRev + t(' 版', ''))
+      if (s.lastPushTs) tip.push(t('最近推送：', 'Last push: ') + fmtLocal(s.lastPushTs))
+      if (s.lastPullTs) tip.push(t('最近拉取：', 'Last pull: ') + fmtLocal(s.lastPullTs))
+      if (s.lastConflictTs) tip.push(t('最近冲突：', 'Last conflict: ') + fmtLocal(s.lastConflictTs) + t('（本机当时改动已快照到 backups/ 目录）', ' (local changes then were snapshotted to the backups/ folder)'))
+      if (s.lastError) tip.push(t('最近错误：', 'Last error: ') + s.lastError)
+    }
     el.className = cls
     el.textContent = txt
     el.title = tip.join('\\n')
+    el.onclick = function () { syncOpen() }
     el.hidden = false
   }
 

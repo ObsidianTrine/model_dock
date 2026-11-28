@@ -18,6 +18,8 @@ This file records ModelDock's version history. The format follows [Keep a Change
 
 ### Fixed
 
+- **Multi-machine sync is now configurable from the console**: clicking the "Sync" badge in the top bar opens the sync panel — status at a glance (on / paused / conflict / error) with a built-in setup wizard: after entering the drive folder it auto-pre-checks and tells you clearly whether you will "join an existing lineage" or "create rev 1"; a wrong path or an unfinished drive sync raises an amber warning that blocks accidental islands (the silent-island trap of the CLI era). Pause/resume is one click away. No CLI required outside exotic proxy setups.
+
 - **Probe verdict evidence no longer keeps a stale "unverified" flag**: when a multi-sample consensus probe settles into a stable state, the winning evidence could permanently carry the conflict-period "unverified" marker on disk and in views, making a verified conclusion look unverified; consensus buffers now store clean evidence, so the settled verdict matches the actual measurement.
 - **The shared direct-connection pool is no longer torn down**: with a service set to "follow environment-variable proxy" while no proxy variable is set, a console switch or config hot reload closed the pool shared by all direct services — every direct request then failed with "client is destroyed" until the gateway was restarted. The shared pool now survives config reloads, and proxy caches are keyed by the resolved proxy address (env changes take effect instead of freezing the first result).
 
