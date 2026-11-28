@@ -18,6 +18,9 @@ This file records ModelDock's version history. The format follows [Keep a Change
 
 ### Fixed
 
+- **The shared direct-connection pool is no longer torn down**: with a service set to "follow environment-variable proxy" while no proxy variable is set, a console switch or config hot reload closed the pool shared by all direct services — every direct request then failed with "client is destroyed" until the gateway was restarted. The shared pool now survives config reloads, and proxy caches are keyed by the resolved proxy address (env changes take effect instead of freezing the first result).
+### Fixed
+
 - **cc-switch official login rows no longer falsely report "TOML parse error"**: the OpenAI official login row carries no custom config (empty config) and was previously treated as a corrupted config, producing an unusable diagnostic entry; it is now skipped silently.
 - **cc-switch database read failures now report the real cause**: when the built-in SQLite fails to read the database (locked or corrupted file), the error used to be swallowed while falling back to the external sqlite3 command, so the reported message came from the command layer and masked the real cause; the true error is now surfaced directly.
 

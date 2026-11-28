@@ -15,6 +15,13 @@ const UPSTREAM_KEEPALIVE = {
  *  模块级单例与 runtime 生命周期解耦——reloadRuntime 清 dispatcher 缓存时不关它，跨重载复用。 */
 const directAgent = new Agent(UPSTREAM_KEEPALIVE)
 
+/** 共享单例身份判别：缓存持有方销毁自己拥有的连接池时必须豁免它。'env' 模式无代理环境变量时
+ *  buildDispatcher 也回落本单例——若按 'env' 键缓存并被销毁方连带 close，全进程直连请求
+ *  从此报「client is destroyed」直到重启（2026-11-28 沙箱实测事故，gateway 两侧已修）。 */
+export function isSharedDirectAgent(d: Dispatcher): boolean {
+  return d === directAgent
+}
+
 /** 解析 proxy 配置为实际代理 URL：'direct'/未配置 → null；'env' → 环境变量值（空串视为未设，
  *  与 buildDispatcher env 分支的 truthy 判断一致）；URL 字符串 → 原样（**只解析不校验**——
  *  非法/空代理值的「构造期即抛、不静默退回直连」语义归 buildDispatcher，本函数是缓存 key

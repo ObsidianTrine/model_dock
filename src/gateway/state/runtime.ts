@@ -148,6 +148,23 @@ export function buildRuntime(config: Config, adminToken: string): GatewayRuntime
   }
 }
 
+/** 销毁本代缓存的代理 dispatcher（ProxyAgent 连接池，随热加载/切换释放旧池）。
+ *  共享 directAgent 单例是模块级、跨重载复用，**绝不 close**——isSharedDirectAgent 身份判别
+ *  兜底任何缓存键持到它都不销毁。2026-11-28 事故：'env' 模式无代理环境变量时 buildDispatcher
+ *  回落该单例，gateway/proxy.ts 按原样以 'env' 为键缓存，本销毁块的 'direct' 键豁免罩不住，
+ *  单例被 close 后全进程直连请求报「client is destroyed」直到重启网关。
+ *  动态 import util/net（其顶层 new Agent）：本模块在 CLI 启动链上，静态引会拖进 undici
+ *  （startup-lazy 守卫口径，与 gateway/state.ts 对 ./proxy.js 同款）。 */
+export async function disposeDispatchers(rt: GatewayRuntime): Promise<void> {
+  const { isSharedDirectAgent } = await import('../../util/net.js')
+  for (const d of rt.dispatchers.values()) {
+    if (d && !isSharedDirectAgent(d) && typeof d.close === 'function') {
+      Promise.resolve(d.close()).catch(() => {})
+    }
+  }
+  rt.dispatchers.clear()
+}
+
 export async function reloadRuntime(rt: GatewayRuntime): Promise<void> {
   const { loadConfig, configStatKey } = await import('../../config/store.js')
   rt.config = await loadConfig()
@@ -166,14 +183,8 @@ export async function reloadRuntime(rt: GatewayRuntime): Promise<void> {
   void import('../overview-view.js')
     .then((ov) => ov.prewarmOverviewAfterWrite(rt))
     .catch(() => {})
-  // 释放旧的代理 dispatcher（ProxyAgent 连接）；direct 共享 Agent 是模块级单例、跨重载复用，不关
-  const keep = rt.dispatchers.get('direct')
-  for (const d of rt.dispatchers.values()) {
-    if (d && d !== keep && typeof d.close === 'function') {
-      Promise.resolve(d.close()).catch(() => {})
-    }
-  }
-  rt.dispatchers.clear()
+  // 释放旧的代理 dispatcher（ProxyAgent 连接池）：共享 directAgent 单例跨重载复用绝不关（见 disposeDispatchers）
+  await disposeDispatchers(rt)
   // 已删除的 provider 健康条目一并清掉：长生命周期进程反复增删服务不残留（recordOutcome 只增不删）
   for (const id of rt.health.keys()) {
     if (!rt.config.providers[id]) rt.health.delete(id)
