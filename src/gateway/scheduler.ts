@@ -8,6 +8,7 @@ import { startModelProbeLoop } from './modelprobe.js'
 import { refreshCalendar } from './holidays.js'
 import { startProbeSchedule } from './probe/schedule.js'
 import { sweepStaleVerdicts } from './probe/verdict.js'
+import { runEvolveDiff } from '../evolve/diff.js'
 import { t, bi, type Bilingual } from '../util/i18n.js'
 import { pickerSyncStates } from './picker-state.js'
 import { probePing } from './probe/direct.js'
@@ -173,6 +174,9 @@ export function startSchedulers(rt: GatewayRuntime, server: http.Server, opts: G
     } catch {
       /* 清理失败不影响网关服务 */
     }
+    // 模型元数据差异检测每日对账（model-meta-evolution 任务 4）：[evolve].enabled 门控在入口，
+    // 关闭时零读零写；失败静默不影响网关服务
+    void runEvolveDiff(rt).catch(() => {})
   }, 24 * 3600_000)
   pruneLoop.unref?.()
   server.on('close', () => clearInterval(pruneLoop))
