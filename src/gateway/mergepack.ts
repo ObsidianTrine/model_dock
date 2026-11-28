@@ -149,19 +149,29 @@ async function resolveSource(b: Record<string, unknown>, phase: 'preview' | 'app
 
 /** 候选 ↔ 本机现有配置对账（追加导入的碰撞标注）：id 撞名=overwrite；规范化 base_url 相同且 key
  *  指纹命中本机该地址任一 key=same-source；其余=new。本机 key 逐家解析（预览是用户触发操作，
- *  非热路径）；单家 keychain 锁定等解析失败不阻塞预览（该家不参与同源判定，id 判定不受影响）。 */
+ *  非热路径）；单家 keychain 锁定等解析失败不阻塞预览（该家不参与同源判定，id 判定不受影响）。
+ *  v2 逐字段 diff（2026-11-28）：overwrite 行附 local 快照（本机同名服务的地址/key 指纹/模型目录，
+ *  key 只出指纹红线同 key_fp）——UI 展开对拍的取材；本机 key 解析失败时 key_fp=null 如实出。 */
 async function classifyRelations(rt: AdminCtx['rt'], candidates: MergeCandidate[]): Promise<void> {
   const ids = new Set(Object.keys(rt.config.providers))
   const fpsByUrl = new Map<string, Set<string>>()
-  for (const p of Object.values(rt.config.providers)) {
+  const localSnap = new Map<string, { base_url: string; key_fp: string | null; models: string[] }>()
+  for (const [id, p] of Object.entries(rt.config.providers)) {
     const url = normalizeBaseUrl(p.base_url)
     const set = fpsByUrl.get(url) ?? new Set<string>()
     fpsByUrl.set(url, set)
+    let fp: string | null = null
     try {
-      for (const k of await resolveProviderKeys(providerKeyRefs(p))) set.add(keyFingerprint(k.key))
+      const keys = await resolveProviderKeys(providerKeyRefs(p))
+      for (const k of keys) {
+        const f = keyFingerprint(k.key)
+        set.add(f)
+        fp = fp ?? f // 主 key（首个可解析）作快照指纹
+      }
     } catch {
       /* 单家解析失败：同源判定对该家缺席（宁漏标不误标），id 判定不受影响 */
     }
+    localSnap.set(id, { base_url: p.base_url, key_fp: fp, models: Object.keys(p.models ?? {}) })
   }
   for (const cand of candidates) {
     cand.relation = ids.has(cand.id)
@@ -169,6 +179,7 @@ async function classifyRelations(rt: AdminCtx['rt'], candidates: MergeCandidate[
       : cand.key_fp !== null && fpsByUrl.get(normalizeBaseUrl(cand.base_url))?.has(cand.key_fp)
         ? 'same-source'
         : 'new'
+    if (cand.relation === 'overwrite') cand.local = localSnap.get(cand.id)
   }
 }
 

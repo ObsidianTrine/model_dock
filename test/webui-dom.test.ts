@@ -680,7 +680,7 @@ describe('桌面控制台 DOM（happy-dom 挂载）', () => {
     MERGE_PREVIEW_FIXTURE.preview = {
       candidates: [
         { id: 'nw-svc', base_url: 'https://nw.example.com', key_fp: 'aabbccdd', protocol: 'openai', auth_style: 'bearer', models: ['m1'], sources: ['链接'], duplicateCount: 0, profiles: ['r1'], verdict_state: 'healthy', verdict_at: null, suggestion: 'keep', relation: 'new' },
-        { id: 'ov-svc', base_url: 'https://ov.example.com', key_fp: '11223344', protocol: 'openai', auth_style: 'bearer', models: [], sources: ['链接'], duplicateCount: 0, profiles: [], verdict_state: 'healthy', verdict_at: null, suggestion: 'keep', relation: 'overwrite' },
+        { id: 'ov-svc', base_url: 'https://ov.example.com', key_fp: '11223344', protocol: 'openai', auth_style: 'bearer', models: ['m2', 'm3'], sources: ['链接'], duplicateCount: 0, profiles: [], verdict_state: 'healthy', verdict_at: null, suggestion: 'keep', relation: 'overwrite', local: { base_url: 'https://ov.local.example.com', key_fp: '99887766', models: ['m1', 'm2'] } },
         { id: 'ss-svc', base_url: 'https://ss.example.com', key_fp: 'ddeeff00', protocol: 'openai', auth_style: 'bearer', models: [], sources: ['链接'], duplicateCount: 0, profiles: [], verdict_state: 'healthy', verdict_at: null, suggestion: 'keep', relation: 'same-source' },
       ],
       profileTotal: 1, presetCount: 2, scheduleRules: 1, duplicatesMerged: 0,
@@ -721,6 +721,24 @@ describe('桌面控制台 DOM（happy-dom 挂载）', () => {
       expect((rows.querySelector('[data-id="ov-svc"]') as HTMLInputElement).checked).toBe(false)
       expect(document.getElementById('mgReviewLine')!.textContent).toContain('追加导入')
       expect(document.getElementById('mgReviewApply')!.textContent).toContain('应用所选（1）')
+      // v2 覆盖行逐字段 diff：带本机快照的覆盖行 badge 是可点钮（▾），点击展开三字段对拍，再点收起；
+      // 全新/同源行不出现展开钮
+      const ovBadge = rows.querySelector('.mgDiffBtn[data-mgdiff="ov-svc"]') as HTMLButtonElement | null
+      expect(ovBadge).not.toBeNull()
+      expect(rows.querySelector('.mgDiffBtn[data-mgdiff="nw-svc"]')).toBeNull()
+      expect(rows.querySelector('.mgDiffRow')).toBeNull()
+      ovBadge!.click()
+      expect(rows.querySelector('.mgDiffRow')).not.toBeNull()
+      const diff = rows.querySelector('.mgDiffRow')!.textContent!
+      expect(diff).toContain('本机（将被覆盖）')
+      expect(diff).toContain('ov.local.example.com')
+      expect(diff).toContain('ov.example.com')
+      expect(diff).toContain('99887766')
+      expect(diff).toContain('将新增') // 包内 m3 本机无 → 新增；本机 m1 包内无 → 不再收录（双向差异都有）
+      expect(diff).toContain('不再收录')
+      // 重渲染后旧节点已脱离 DOM：第二次点击必须重新查询（引用失活是 happy-dom 与真浏览器同款行为）
+      ;(rows.querySelector('.mgDiffBtn[data-mgdiff="ov-svc"]') as HTMLElement).click()
+      expect(rows.querySelector('.mgDiffRow')).toBeNull()
       // 切替换模式：⚠ 警示汇总 + 勾选回替换默认（建议保留的全勾）+ 按钮文案切换
       ;(document.getElementById('mgModeReplace') as HTMLElement).click()
       await flush()

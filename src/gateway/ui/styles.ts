@@ -452,6 +452,16 @@ td{padding:5px 8px;border-bottom:1px solid var(--border);font-family:var(--mono)
 #mgModeRow{display:flex;gap:18px;flex-wrap:wrap;padding:9px 12px;background:var(--card);border:1px solid var(--border);border-radius:var(--r-sm);margin:0 0 10px;font-size:var(--fs-sm);color:var(--muted)}
 #mgModeRow label{display:flex;align-items:center;gap:6px;cursor:pointer}
 #mgModeRow label.warnmode{color:var(--warn)}
+/* 覆盖行逐字段 diff（v2，2026-11-28）：badge 点击展开的对拍行——嵌套小表贴底，字段列定宽、
+   值列 mono 可换行（地址/模型清单较长，diff 行内不套 nowrap 截断，展开本身就是「要看全」的语境）；
+   模型差异数值行直接并入第三行单元格文案（不单列），diff 按钮的 ▾/▴ 翻转态由内容渲染承担 */
+.mgDiffRow td{padding:6px 8px 10px;background:var(--card)}
+.mgDiffTable{width:100%;border-collapse:separate;border-spacing:0;font-size:var(--fs-xs)}
+.mgDiffTable th{color:var(--muted);font-weight:500;text-align:left;padding:2px 10px 4px 0;border-bottom:1px solid var(--border)}
+.mgDiffTable th:nth-child(1){width:52px}
+.mgDiffTable td{padding:4px 10px 4px 0;border-bottom:1px dashed var(--border);font-family:var(--mono);word-break:break-all;white-space:normal}
+.mgDiffTable td:first-child{font-family:inherit;color:var(--muted)}
+.mgDiffTable tr:last-child td{border-bottom:none}
 /* 日志表改固定布局：8 列里 7 列定宽（宽在表头上声明），错误列（第 7 列）不设宽=吃剩余空间。
    auto 布局下 nowrap 列按内容撑宽、限宽盒的固有宽度又不可靠（width:1% 弹性列被无视），
    窄内容带（--wrap-ratio 61.8%）必横向溢出；fixed 布局任何窗宽都不溢出，更窄走 .tablescroll 滚动。

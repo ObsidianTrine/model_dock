@@ -744,10 +744,16 @@ describe('导入预览统一：单包 relation 标注', () => {
       const rt = buildRuntime(await loadConfig(), 'admin-token-x')
       const pv = await callEndpoint(hMergePreview, rt, { packages: [{ name: 'p.msync', content_b64: b64(text) }], passphrase: PASS })
       expect(pv.status).toBe(200)
-      const preview = pv.json.preview as { candidates: { id: string; relation?: string }[]; localProviders?: number }
+      const preview = pv.json.preview as { candidates: { id: string; relation?: string; local?: { base_url: string; key_fp: string | null; models: string[] } }[]; localProviders?: number }
       const rel = Object.fromEntries(preview.candidates.map((c) => [c.id, c.relation]))
       expect(rel).toEqual({ ov: 'overwrite', ss: 'same-source', nw: 'new' })
       expect(preview.localProviders).toBe(2)
+      // v2 覆盖行附本机快照（逐字段 diff 取材）：ov 带 local（地址/key 指纹/模型目录），其余关系不带
+      const byId = Object.fromEntries(preview.candidates.map((c) => [c.id, c]))
+      expect(byId.ov!.local).toEqual({ base_url: 'https://ov.example.com/api', key_fp: expect.any(String), models: [] })
+      expect(byId.ov!.local!.key_fp).toMatch(/^[0-9a-f]{8}$/)
+      expect(byId.ss!.local).toBeUndefined()
+      expect(byId.nw!.local).toBeUndefined()
     } finally {
       h.restore()
     }
