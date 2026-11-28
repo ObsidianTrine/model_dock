@@ -21,12 +21,13 @@ export const CTX_USER_PROMPT = 'Reply with exactly OK and nothing else.'
 /** ctx 自有输出钳制（与 P13 同思路：只需「被接受」这个事实，不需要任何有效补全长度） */
 export const CTX_MAX_TOKENS = P13_MAX_TOKENS
 
-/** 上游「上下文超限」拒识别：413 一票认定；400 且错误体指向长度/上下文/token 计数才认——
+/** 上游「上下文超限」拒识别：413 一票认定；400 且错误体指向上下文/长度限制才认（裸 `token`
+ *  不认——"Invalid token" 之类鉴权文案会被误判成超限拒，白烧多档大垫包重试）——
  *  其余 400（参数错、鉴权形态错等）是真实故障，交 classifyUpstreamFailure 归档，不吞。 */
 export function isCtxLengthRejection(status: number, bodyText: string | undefined): boolean {
   if (status === 413) return true
   if (status !== 400) return false
-  return /context|length|maximum|too long|token/i.test(bodyText ?? '')
+  return /context|maximum.*(length|tokens?)|too long|token limit/i.test(bodyText ?? '')
 }
 
 /** ctx advisory（挂 verdict 旁注：实测素材，供沉淀层与人审消费）。claim_verified=true = 首档

@@ -207,6 +207,11 @@ export const UI_JS_PROBE = `  // ===== 服务探针：verdict 徽标 + 统一诊
     if (reason === 'busy') return t('该服务已有探针在跑，稍后再试', 'A probe is already running for this service; retry later')
     if (reason === 'not-implemented') return t('该探针未实现', 'Probe not implemented')
     if (reason === 'disabled') return t('探针已被停用（[probe] enabled=false）', 'Probes are disabled ([probe] enabled=false)')
+    // ctx 三闸（model-meta-evolution 任务 2）：文案带修复指引，缺省回落裸串不可接受
+    if (reason === 'evolve-disabled') return t('自进化未开启（config.toml [evolve] 段设 enabled = true 后重试）', 'Self-evolution is off (set enabled = true under [evolve] in config.toml and retry)')
+    if (reason === 'no-claim') return t('模型无声明上下文档位，无从验证', 'Model has no declared context tier; nothing to verify')
+    if (reason === 'ctx-clamp') return t('声明档位超出垫包硬钳（[evolve] ctx_probe_max_pad_tokens），已拒发', 'Declared tier exceeds the pad clamp ([evolve] ctx_probe_max_pad_tokens); request not sent')
+    if (reason === 'run-limit') return t('该模型本月探针次数已达上限（[evolve] ctx_probe_max_runs_per_model）', 'Model reached its monthly probe run limit ([evolve] ctx_probe_max_runs_per_model)')
     return reason
   }
   // 探针运行结果 → 结果行（verdicts 空 = 全部被闸拦下，取首条 skip 原因；P14 附 TTFT/吞吐分位）

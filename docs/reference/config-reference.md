@@ -301,7 +301,7 @@ deep_flags = ["long-context"]
 | 键 | 类型 | 必填 | 默认值 | 说明 |
 |---|---|---|---|---|
 | `enabled` | `boolean` | 否 | `false`（关） | 元数据自进化总闸（默认关）：开启后 ctx 上下文长度探针（`provider test --probe ctx`）才允许实际发垫包请求验证模型声明档位；关闭时该探针只留 skip 记录、零上游请求。 |
-| `budget_tokens` | `number` | 否 | `200000` | 进化活动独立月预算（tokens）：自然月内 ctx 探针累计实际 tokens 达到该值即停发；与探针月度预算 `probe.budget_tokens` 完全独立、互不挤占。 |
+| `budget_tokens` | `number` | 否 | `200000` | 进化活动独立月预算（tokens）：自然月内 ctx 探针累计实际 tokens 达到该值即停发；与探针月度预算 `probe.budget_tokens` 完全独立、互不挤占。非正值或非法值不表示「禁花」，按缺省值处理。 |
 | `ctx_probe_max_runs_per_model` | `number` | 否 | `4` | ctx 探针月度次数闸（每模型）：自然月内对同一模型最多发几次垫包请求（降档重试逐次计次），超出即 skip 留痕。 |
 | `ctx_probe_max_pad_tokens` | `number` | 否 | `200000` | ctx 探钢单次垫包硬钳（tokens）：单次请求的垫包体（≈声明档位×90%）超过该值即不发请求、直接 skip 留痕，防误配的超大声明值烧钱。 |
 

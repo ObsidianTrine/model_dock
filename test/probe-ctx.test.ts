@@ -5,6 +5,7 @@ import { runProbeSuite } from '../src/gateway/probe/engine.js'
 import type { ProbeTransport } from '../src/gateway/probe/engine.js'
 import { getProbeRunner } from '../src/gateway/probe/runners/index.js'
 import { ctxLadderTokens, ctxPadTarget, evolveGateView } from '../src/gateway/probe/ctxgate.js'
+import { isCtxLengthRejection } from '../src/gateway/probe/runners/ctx.js'
 import { getProbeVerdict } from '../src/gateway/probe/verdict.js'
 import { readProbeLedger, recordProbeLedgerEntry } from '../src/gateway/probe/ledger.js'
 import { fakeHome } from './helpers.js'
@@ -115,6 +116,15 @@ describe('probe-ctx · 档位验证（runner）', () => {
     }
   })
 
+  it('超限拒识别收紧：裸 token 鉴权文案不误判（白烧多档垫包），长度/上下文特征仍认定', async () => {
+    expect(isCtxLengthRejection(413, '')).toBe(true)
+    expect(isCtxLengthRejection(400, JSON.stringify({ error: { message: 'maximum context length exceeded' } }))).toBe(true)
+    expect(isCtxLengthRejection(400, JSON.stringify({ error: { message: "This model's maximum context length is 8192 tokens" } }))).toBe(true)
+    // "Invalid token" 是鉴权/参数形态错误：交 classifyUpstreamFailure 归档，不进降档阶梯
+    expect(isCtxLengthRejection(400, JSON.stringify({ error: { message: 'Invalid token' } }))).toBe(false)
+    expect(isCtxLengthRejection(400, JSON.stringify({ error: { message: 'invalid model name' } }))).toBe(false)
+  })
+
   it('非超限 400（真实故障）不吞：按家族口径归档 degraded，不降档重试', async () => {
     const h = fakeHome()
     try {
@@ -201,6 +211,33 @@ describe('probe-ctx · 三闸（ctxgate 派发期裁决）', () => {
       expect(r.skipped[0].reason).toBe('run-limit')
       expect(r.upstreamRequests).toBe(0)
       expect(calls).toBe(0)
+    } finally {
+      h.restore()
+    }
+  })
+
+  it('in-run 预算累计：同轮前序 ctx 单元烧穿独立额度后，后续单元派发期复核拦截（计划期快照已陈旧）', async () => {
+    const h = fakeHome()
+    try {
+      // 预算 90k：首单元首档垫包 90k 被接受即烧穿（账本 +90001），次单元在派发期复核被拦
+      const rt = mkRt({ enabled: true, budget_tokens: 90_000 })
+      let calls = 0
+      const transport: ProbeTransport = async () => {
+        calls++
+        return { status: 200, ms: 1, bodyText: JSON.stringify({ choices: [] }), usage: { prompt_tokens: 90_000, completion_tokens: 1 } }
+      }
+      const r = await runProbeSuite(rt, {
+        probeIds: ['ctx'],
+        targets: [TARGET, TARGET], // 同目标重复 = 同轮两单元（同 provider 链内串行）
+        transport,
+        runnerFor: getProbeRunner,
+        confirmed: true,
+      })
+      expect(r.dispatched).toBe(1)
+      expect(r.upstreamRequests).toBe(1)
+      expect(r.skipped).toHaveLength(1)
+      expect(r.skipped[0].reason).toBe('budget-exhausted')
+      expect(calls).toBe(1)
     } finally {
       h.restore()
     }

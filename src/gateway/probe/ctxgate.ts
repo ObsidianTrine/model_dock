@@ -10,7 +10,8 @@
 // 次数口径说明：账本条目粒度 = 单次上游调用（无 run id），次数闸按条目数核算——降档重试的
 // 每次调用都计次，保守从紧（一次 K 档降档运行最多耗 K 次额度），防止大垫包重试绕闸。
 // 本文件零异步（账本条目由 engine 传入）：闸门判定是纯函数，engine 计划期一次读账本、
-// 逐单元同步过闸，skip 归因落在引擎的 skipped[] 留痕面。
+// 逐单元同步过闸，skip 归因落在引擎的 skipped[] 留痕面；engine 另持 in-run 工作副本
+// （ledgerLive）在派发期对 ctx 单元复核本闸，同轮前序单元烧掉的额度即时生效。
 
 import { resolveModelMeta } from '../../providers/resolve.js'
 import {

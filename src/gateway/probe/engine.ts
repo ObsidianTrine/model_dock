@@ -18,6 +18,7 @@ import { getProbeDef, probeEstimateTokens } from './registry.js'
 import { probeWire } from './wire.js'
 import { applyVerdictEvidence, keyFingerprint, pruneOrphanKeyVerdicts, sanitizeErrorSummary, verdictKey } from './verdict.js'
 import { probeBudgetTokens, probeMonthKey, probeMonthSpend, readProbeLedger, recordProbeLedgerEntry } from './ledger.js'
+import type { ProbeLedgerEntry } from './ledger.js'
 import { CTX_PROBE_ID, ctxDispatchGate } from './ctxgate.js'
 import { DEFAULT_PROBE_CONCURRENCY, PROBE_CONCURRENCY_MAX, PROBE_CONCURRENCY_MIN } from '../../config/types.js'
 import type { ProbeConfig } from '../../config/types.js'
@@ -494,9 +495,13 @@ export async function runProbeSuite(rt: GatewayRuntime, opts: ProbeRunOptions): 
   let units: ProbeUnit[] = []
   let planned = 0
   const pcfg = probeConfigView(rt)
-  // 账本计划期一次读（ctx 三闸与 [probe] 预算闸共用同一份读数，逐单元同步过闸不重读盘）
+  // 账本计划期一次读（ctx 三闸与 [probe] 预算闸共用同一份读数，逐单元同步过闸不重读盘）；
+  // ledgerLive 是 in-run 工作副本：ctx 单元的每次上游调用落一条，同轮后续 ctx 单元的
+  // 派发期复核（下方链内）据此看到前序单元已烧掉的额度——计划期快照跨单元陈旧收口
+  // （跨 provider 并发窗口仍可少量超发，量级受硬钳与阶梯合计 bounded，同族既有口径）
   const monthKey = probeMonthKey()
   const ledgerEntries = await readProbeLedger()
+  const ledgerLive: ProbeLedgerEntry[] = [...ledgerEntries]
   for (const probeId of opts.probeIds) {
     const def = getProbeDef(probeId)
     for (const target of opts.targets) {
@@ -618,7 +623,7 @@ export async function runProbeSuite(rt: GatewayRuntime, opts: ProbeRunOptions): 
       upstreamRequests++
       tokensTotal += c.tokens ?? 0
       if (u.def.id !== CTX_PROBE_ID) spent += c.tokens ?? 0 // ctx 不占 [probe].budget（互不挤占）
-      recordProbeLedgerEntry({
+      const entry: ProbeLedgerEntry = {
         tag: 'probe',
         probe_id: u.def.id,
         provider: u.target.providerId,
@@ -628,7 +633,9 @@ export async function runProbeSuite(rt: GatewayRuntime, opts: ProbeRunOptions): 
         estimated_tokens: u.def.unitTokens,
         ms: c.ms ?? 0,
         ts: new Date().toISOString(),
-      })
+      }
+      recordProbeLedgerEntry(entry)
+      ledgerLive.push(entry) // ctx 三闸派发期复核的 in-run 读数（[probe] 预算闸走 spent 累加，不重读）
     }
     if (o.noEvidence) return // 无新证据样本（被动窗口零活动）：不落证据不碰 freshness
     const keyFp = u.target.keyFp ?? '-'
@@ -742,6 +749,16 @@ export async function runProbeSuite(rt: GatewayRuntime, opts: ProbeRunOptions): 
             skipped.push({ probeId: u.def.id, providerId: u.target.providerId, model: u.target.model, reason: 'budget-exhausted' })
             budgetStopped = true
             continue
+          }
+          if (u.def.id === CTX_PROBE_ID) {
+            // ctx 三闸派发期复核（in-run 累计）：同轮前序 ctx 单元的调用已入 ledgerLive，
+            // 额度/次数在剩余不足时在此拦下（计划期闸只看快照；同 provider 链内串行有序，
+            // 跨 provider 并发窗口的超发受硬钳与阶梯合计 bounded）
+            const gateReason = ctxDispatchGate(rt, u.target.providerId, u.target.model, ledgerLive, monthKey)
+            if (gateReason) {
+              skipped.push({ probeId: u.def.id, providerId: u.target.providerId, model: u.target.model, reason: gateReason })
+              continue
+            }
           }
           // runner 计划期解析（runnerFor 优先）：未实现 id 记 not-implemented 跳过、零上游请求——
           // 在 inflight/dispatched 之前拦下，计数不掺水（与上方无 runner 的整轮兜底同口径）
