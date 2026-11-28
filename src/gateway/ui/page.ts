@@ -199,6 +199,13 @@ export const UI_BODY_HTML = `<div class="wrap">
   </div>
   <p class="note"><span data-i18n="配置和 Key 保存在 ||Config and keys are stored in ">配置和 Key 保存在 </span><code id="cfgPath">~/.modeldock/</code><span data-i18n="。本页覆盖日常操作；模型别名映射等高级配置用命令行 ||. This page covers daily operations; advanced settings like model alias mapping use the CLI ">.本页覆盖日常操作；模型别名映射等高级配置用命令行 </span><code>modeldock --help</code><span data-i18n="。||.">。</span></p>
 </div>
+
+<div class="card" id="evolveCard">
+  <h2><span data-i18n="🔬 元数据进化||🔬 Metadata evolution">🔬 元数据进化</span> <span class="pill dim" id="evolveCount" hidden></span></h2>
+  <p class="desc" data-i18n="探针实测与模型目录对出的元数据差异会列在这里：批准后固化进本地沉淀层，拒绝的差异不再提示；一切以人工裁决为准，绝不静默改配置。||Diffs between probe measurements and the model catalog show up here: approve to settle them into the local metadata store, reject to silence them for good. Nothing changes without your call.">探针实测与模型目录对出的元数据差异会列在这里：批准后固化进本地沉淀层，拒绝的差异不再提示；一切以人工裁决为准，绝不静默改配置。</p>
+  <div id="evolveBox"><p class="empty">…</p></div>
+  <div class="testline" id="evolveMsg"></div>
+</div>
 </div>
 
 <button class="fab" id="fabAdd" hidden data-i18n-tip="添加模型服务||Add a model service" data-tip="添加模型服务">＋</button>

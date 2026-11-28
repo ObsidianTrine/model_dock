@@ -105,6 +105,12 @@ const SYNC_DISCOVER_FIXTURE: Record<string, any> = { ok: true, peers: [] }
 
 /** /_modeldock/lan 夹具（防火墙警示显隐用例按需改写；enabled/platform/firewall 三键） */
 const LAN_STATUS_FIXTURE: Record<string, any> = { ok: true, enabled: false, platform: 'win32', firewall: 'ok' }
+/** /_modeldock/evolve/* 夹具（元数据进化面板用例按需改写；默认 enabled=false 引导态） */
+const EVOLVE_FIXTURE: { ok: boolean; enabled: boolean; proposals: any[]; decide?: { ok: true } | { error: true } } = {
+  ok: true,
+  enabled: false,
+  proposals: [],
+}
 
 /** stub fetch：已知端点回夹具，未知端点回 {ok:true} 并打日志（spike 期便于发现漏配） */
 function stubFetch(): void {
@@ -125,6 +131,9 @@ function stubFetch(): void {
     '/_modeldock/merge/preview': () => ({ body: MERGE_PREVIEW_FIXTURE }),
     '/_modeldock/sync/discover': () => ({ body: SYNC_DISCOVER_FIXTURE }),
     '/_modeldock/merge/apply': () => ({ body: { ok: true, report: { providers: [], profiles: [], presetCount: 0, scheduleRules: 0, overwrittenProviders: [], skippedProfiles: [] }, droppedProfiles: [] } }),
+    '/_modeldock/evolve/proposals': () => ({ body: { ok: true, enabled: EVOLVE_FIXTURE.enabled, proposals: EVOLVE_FIXTURE.proposals } }),
+    '/_modeldock/evolve/approve': () => EVOLVE_FIXTURE.decide && 'error' in EVOLVE_FIXTURE.decide ? { body: { ok: false, error: 'boom' }, raw: '{"ok":false,"error":"boom"}' } : { body: { ok: true } },
+    '/_modeldock/evolve/reject': () => EVOLVE_FIXTURE.decide && 'error' in EVOLVE_FIXTURE.decide ? { body: { ok: false, error: 'boom' }, raw: '{"ok":false,"error":"boom"}' } : { body: { ok: true } },
   }
   vi.stubGlobal('fetch', (url: string) => {
     const p = String(url).split('?')[0]
@@ -1514,6 +1523,90 @@ describe('桌面控制台 DOM（happy-dom 挂载）', () => {
       expect(pill.textContent).toContain('探针 20.0k · 余 30.0k')
     } finally {
       resetLedger()
+    }
+  })
+
+  // —— 元数据进化面板（model-meta-evolution 任务 6）：列表/diff/批准/拒绝/空态/未开启引导 ——
+
+  const EVOLVE_PROPOSAL = {
+    id: 'abcd1234abcd1234',
+    field: 'context_window',
+    provider: 'acme',
+    model: 'm1',
+    old_value: 131072,
+    new_value: 262144,
+    source: 'models.dev',
+    at: 1700000000000,
+    severity: 'warn',
+    action: 'settle',
+  }
+
+  function resetEvolve(): void {
+    EVOLVE_FIXTURE.enabled = false
+    EVOLVE_FIXTURE.proposals = []
+    EVOLVE_FIXTURE.decide = undefined
+  }
+
+  it('元数据进化面板：enabled=false 出开户引导（不出空态）；开着无提案出「无待审提案」空态', async () => {
+    try {
+      mountPage()
+      await flush()
+      const box = document.getElementById('evolveBox') as HTMLElement
+      // 默认夹具 enabled=false：引导文案（含 [evolve] 开启方法），不渲染「无待审提案」
+      expect(box.textContent).toContain('元数据进化未开启')
+      expect(box.textContent).toContain('[evolve]')
+      expect(box.textContent).not.toContain('无待审提案')
+      EVOLVE_FIXTURE.enabled = true
+      mountPage()
+      await flush()
+      expect((document.getElementById('evolveBox') as HTMLElement).textContent).toContain('无待审提案')
+    } finally {
+      resetEvolve()
+    }
+  })
+
+  it('元数据进化面板：提案列表 diff 呈现 + 批准调端点 + 重拉列表；拒绝同型；错误写区块 msg 槽不出全局 toast', async () => {
+    const calls: Array<{ url: string; body?: unknown }> = []
+    const prev = globalThis.fetch
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+      const p = String(url).split('?')[0]
+      if (p === '/_modeldock/evolve/approve' || p === '/_modeldock/evolve/reject') {
+        calls.push({ url: String(url), body: init && init.body ? JSON.parse(String(init.body)) : undefined })
+        const fail = EVOLVE_FIXTURE.decide && 'error' in EVOLVE_FIXTURE.decide
+        return Promise.resolve({ ok: !fail, json: () => Promise.resolve(fail ? { ok: false, error: 'boom' } : { ok: true }), text: () => Promise.resolve(JSON.stringify(fail ? { ok: false, error: 'boom' } : { ok: true })) })
+      }
+      return (prev as (u: string, i?: RequestInit) => unknown)(String(url), init)
+    })
+    try {
+      EVOLVE_FIXTURE.enabled = true
+      EVOLVE_FIXTURE.proposals = [{ ...EVOLVE_PROPOSAL }, { ...EVOLVE_PROPOSAL, id: 'e5e5e5e5e5e5e5e5', severity: 'info', field: 'capabilities', old_value: null, new_value: ['vision'] }]
+      mountPage()
+      await flush()
+      const box = document.getElementById('evolveBox') as HTMLElement
+      // warn 优先排序：冲突 pill 在前；diff 两端呈现（旧值 → 新值加粗）+ 来源标注；count 徽标
+      expect(box.textContent).toContain('acme / m1')
+      expect(box.textContent).toContain('冲突')
+      expect(box.textContent).toContain('131072 → 262144')
+      expect(box.textContent).toContain('models.dev')
+      expect(box.textContent).toContain("（无标签） → vision")
+      expect((document.getElementById('evolveCount') as HTMLElement).textContent).toContain('2')
+      // 批准：POST 带 id；成功反馈走全局 toast（源码口径：面板动作成功 toast + 重拉）
+      ;(box.querySelector('[data-evapprove="abcd1234abcd1234"]') as HTMLElement).click()
+      await flush()
+      expect(calls.some((c) => c.url.endsWith('/evolve/approve') && (c.body as { id?: string })?.id === 'abcd1234abcd1234')).toBe(true)
+      expect(document.querySelectorAll('#toastWrap .toast').length).toBeGreaterThan(0)
+      // 拒绝同型
+      ;(box.querySelector('[data-evreject="e5e5e5e5e5e5e5e5"]') as HTMLElement).click()
+      await flush()
+      expect(calls.some((c) => c.url.endsWith('/evolve/reject') && (c.body as { id?: string })?.id === 'e5e5e5e5e5e5e5e5')).toBe(true)
+      // 错误态：端点失败 → 区块 msg 槽就近报错（批准失败：），不出全局 toast
+      EVOLVE_FIXTURE.decide = { error: true }
+      ;(box.querySelector('[data-evapprove="abcd1234abcd1234"]') as HTMLElement).click()
+      await flush()
+      expect((document.getElementById('evolveMsg') as HTMLElement).textContent).toContain('批准失败')
+    } finally {
+      resetEvolve()
+      vi.stubGlobal('fetch', prev)
     }
   })
 })
