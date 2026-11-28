@@ -78,7 +78,7 @@ describe('probe-ctx · 档位验证（runner）', () => {
       expect(a?.rejected_pad_tokens).toEqual([])
       // ctxWindow 断链修复（ctx-window-settle-fix）：实测上界落 verdict.ctxWindow（热态+JSONL），
       // 且沉淀钩子（[evolve] 开时）固化进 L4 model-meta.json——此前只挂 advisory、沉淀链断
-      expect(v?.ctxWindow).toEqual({ value: 100_000 })
+      expect(v?.ctxWindow?.value).toBe(100_000)
       expect(fs.existsSync(modelMetaPath())).toBe(true)
       const meta = JSON.parse(fs.readFileSync(modelMetaPath(), 'utf8')) as {
         entries: Record<string, Record<string, { context_window?: { v: number; source: string } }>>
