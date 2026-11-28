@@ -22,7 +22,7 @@ function mkRt(verdicts: Array<Partial<ProbeVerdict>>): GatewayRuntime {
   for (const v of verdicts) {
     const key = `${v.provider}:${v.model}:${v.key_fp ?? '-'}`
     store.set(key, {
-      provider: v.provider!, model: v.model!, keyFp: v.key_fp ?? '-',
+      provider: v.provider!, model: v.model!, keyFp: v.keyFp ?? '-',
       state: v.state ?? 'healthy',
       evidence: { source: 'probe:ctx', at: 1795873766350 },
       ...(v.ctxWindow ? { ctxWindow: v.ctxWindow } : {}),
@@ -36,7 +36,7 @@ describe('evolve-diff · ctx 实测腿（ctx-window-diff-leg）', () => {
   it('内置表无值 + 目录无值 + ctx 实测 1M → 产出 warn 级提案（source=probe:ctx）', async () => {
     const h = fakeHome()
     try {
-      const rt = mkRt([{ provider: 'acme', model: 'glm-5.4', key_fp: 'fp1', state: 'healthy', ctxWindow: { value: 1000000, at: Date.now() } }])
+      const rt = mkRt([{ provider: 'acme', model: 'glm-5.4', keyFp: 'fp1', state: 'healthy', ctxWindow: { value: 1000000, at: Date.now() } }])
       const r = await runEvolveDiff(rt)
       expect(r.created).toHaveLength(1)
       const p = r.created[0]
@@ -51,7 +51,7 @@ describe('evolve-diff · ctx 实测腿（ctx-window-diff-leg）', () => {
   it('approve 固化：1M 写进 model-meta.json（L4 沉淀），回读 settledMetaView 命中', async () => {
     const h = fakeHome()
     try {
-      const rt = mkRt([{ provider: 'acme', model: 'glm-5.4', key_fp: 'fp1', state: 'healthy', ctxWindow: { value: 1000000, at: Date.now() } }])
+      const rt = mkRt([{ provider: 'acme', model: 'glm-5.4', keyFp: 'fp1', state: 'healthy', ctxWindow: { value: 1000000, at: Date.now() } }])
       await runEvolveDiff(rt)
       const [p] = listEvolutionProposals()
       expect(p.new_value).toBe(1000000)
