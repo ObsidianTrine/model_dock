@@ -248,8 +248,8 @@ export const PROBE_CONCURRENCY_MIN = 2
 export const PROBE_CONCURRENCY_MAX = 4
 /** 探针月度预算缺省（[probe].budget_tokens，tokens；见 probe/ledger.ts 预算闸） */
 export const DEFAULT_PROBE_BUDGET_TOKENS = 50_000
-/** 进化活动月度预算缺省（[evolve].budget_tokens，tokens；按 probe_id=ctx 过滤核算，与探针预算互不挤占） */
-export const DEFAULT_EVOLVE_BUDGET_TOKENS = 200_000
+/** 进化活动月度预算缺省（[evolve].budget_tokens，tokens；按 probe_id=ctx 过滤核算，与探针预算互不挤占；2026-11-28 船东定档 1 亿） */
+export const DEFAULT_EVOLVE_BUDGET_TOKENS = 100_000_000
 /** ctx 探针月度次数闸缺省（[evolve].ctx_probe_max_runs_per_model，次/模型） */
 export const DEFAULT_EVOLVE_CTX_MAX_RUNS_PER_MODEL = 4
 /** ctx 探钢单次垫包硬钳缺省（[evolve].ctx_probe_max_pad_tokens，tokens） */
