@@ -242,7 +242,7 @@ describe('evolve-store · 探针 run 沉淀钩子（engine → settleEvolveMeta�
       await runProbeSuite(rt, { probeIds: ['p4'], targets: [TARGET], transport: replyTransport(JSON.stringify({ choices: [{ message: { role: 'assistant', content: 'It is red!' } }] })), runner: runP4, confirmed: true })
       expect(fs.existsSync(modelMetaPath())).toBe(true)
       // 显式关：零写盘
-      const rt2 = mkRt({ enabled: false })
+      const rt2 = mkRt({ evolve: { enabled: false } })
       await runProbeSuite(rt2, { probeIds: ['p4'], targets: [TARGET], transport: replyTransport(JSON.stringify({ choices: [{ message: { role: 'assistant', content: 'It is red!' } }] })), runner: runP4, confirmed: true })
       expect(fs.existsSync(modelMetaPath())).toBe(true) // 第一次已写；断言的是本 run 无新增——读条目数不增即可
     } finally {
