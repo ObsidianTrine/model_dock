@@ -1,98 +1,149 @@
-/** 多机同步弹层（sync-setup-wizard，2026-11-28 船东拍板 P1）：五态徽标入口 + 状态面板 + 设置向导。
- *  设置核心走后端 /sync/precheck（只读预检四态）与 /sync/setup（复用 CLI 同源的 setupSyncTarget）；
- *  孤岛防线 = 有目录无谱系时的琥珀警示 + 强制勾选确认才放出口令区。
+/** 多机同步 · 服务工具行 pillSwitch + 展开面板（sync-panel-relocate，2026-11-28 船东拍板）：
+ *  顶栏独立徽标移除，入口迁入「我的服务」工具行（手机远程右侧），与「定时」「手机远程」面板同构。
+ *  状态机（主体点击 vs caret 职责分离）：未配置→主体点击进向导；开启→主体点击暂停；暂停→点击恢复；
+ *  冲突/错误→主体点击只开面板看详情（不盲目恢复）；caret 常显（配置入口在未配置态也必须可达）。
+ *  面板三视图：状态详情（谱系成员/冲突行/解除入口）· 设置向导（预检四态+孤岛闸）· 解除两步确认。
+ *  后端：/sync/precheck · /sync/setup（CLI 同源 setupSyncTarget）· /sync/pause|resume ·
+ *  /sync/detach（仅本机退出+自动备份+审计）· /sync/members（manifest.devices 成员名）。
  *  修订 design-cloud-sync §6.3「控制台不做同步配置」旧口径（船东拍板变更）。 */
-export const UI_JS_SYNCSETUP = `  // ===== 多机同步：徽标入口 + 状态面板 + 设置向导 =====
-  var syncM = createModal({
-    id: 'syncOverlay',
-    titleId: 'syncOverlayTitle',
-    align: 'top',
-    modalClass: 'svcmodal',
-    bodyId: 'syncBody',
-    bodyHtml: '<p class="testline" data-i18n="加载中…||Loading…"></p>',
-    // 表单类弹层：遮罩点击不关（防误丢口令输入）；Esc 仍可关（关路径口径见 ui-kit §9）。
-    // foot 只留 msg 槽——顶栏已有 ✕（船东拍板：底部关闭按钮多余）
-    closeOnScrim: false,
-    foot: [
-      { slot: 'msg', id: 'syncMsg', kind: 'err' },
-    ],
-  })
+export const UI_JS_SYNCSETUP = `  // ===== 多机同步：工具行 pillSwitch + 展开面板 =====
+  var syncApi = null
   var syncPreState = null // 最近一次预检结果 {state, rev, ts, byDevid, dir}
   var syncPreTimer = null
   var syncPreSeq = 0 // 防抖竞态守卫：只认最后一次预检响应
+  var syncPanelEl = document.getElementById('syncPanel')
+
+  // 状态机：view.sync → unconfig | on | paused | conflict | error
+  function syncState() {
+    var s = view && view.sync
+    if (!s || s.mode === 'off') return 'unconfig'
+    if (s.paused) return 'paused'
+    if (s.lastConflictTs) return 'conflict'
+    if (s.lastError) return 'error'
+    return 'on'
+  }
+  var SYNC_PILL_META = {
+    unconfig: ['多机同步 · 关', ''],
+    on: ['多机同步 · 开', 'ok'],
+    paused: ['多机同步 · 暂停', ''],
+    conflict: ['多机同步 · 冲突', 'warn'],
+    error: ['多机同步 · 错误', 'err'],
+  }
+  // update.ts render() 链每轮调用：状态机驱动 pill 文案与色调（轮询带回权威状态）
+  function syncPillRefresh() {
+    if (!syncApi) return
+    var st = syncState()
+    syncApi.set({ on: st === 'on' || st === 'conflict' || st === 'error' })
+  }
 
   function syncMsg(text, kind) {
     var el = document.getElementById('syncMsg')
     if (el) { el.className = kind === 'ok' ? 'testline ok' : 'mferr'; el.textContent = text || '' }
   }
 
-  function syncStepDots(active) {
-    function one(n, zh, en, on) { return '<span class="stepdot' + (on ? ' on' : '') + '"><span class="n">' + n + '</span>' + esc(t(zh, en)) + '</span>' }
-    return one(1, '目标类型', 'Target type', active === 1) +
-      one(2, '预检与口令', 'Pre-check & passphrase', active === 2) +
-      one(3, '完成', 'Done', active === 3)
+  // pillSwitch 接线（services.ts 同款）。多机同步特例：caretAlways（未配置态 caret 也显示——
+  // 面板即向导入口）；tone 按状态机定色（冲突琥珀/错误红）；冲突/错误/未配置态主体点击不开关，
+  // 只展开面板（面板即详情/向导），避免带病状态下盲目恢复
+  syncApi = pillSwitch('syncPill', {
+    label: function () { return t('多机同步', 'Sync') },
+    caretAlways: true,
+    panel: function () { return syncPanelEl },
+    // caret 展开时按当前状态渲染面板内容（未配置=向导；其余=状态详情）；收起不清内容
+    onExpand: function (open) {
+      if (open) {
+        if (syncState() === 'unconfig') syncRenderWizard()
+        else syncRenderStatus()
+      }
+    },
+    text: function () { return SYNC_PILL_META[syncState()][0] },
+    tone: function () { return SYNC_PILL_META[syncState()][1] },
+    onToggle: function (next, pill) {
+      var st = syncState()
+      if (st === 'conflict' || st === 'error') {
+        pill.set({ on: true })
+        syncPanelShow('status')
+        return
+      }
+      if (st === 'unconfig') {
+        pill.set({ on: false })
+        syncPanelShow('wizard')
+        return
+      }
+      pill.set({ busy: true })
+      api(next ? '/sync/resume' : '/sync/pause', { method: 'POST' })
+        .then(function () {
+          pill.set({ busy: false, on: next })
+          toast(next ? t('已恢复：推拉重新开始', 'Resumed: push/pull restarted') : t('已暂停：推拉全停，数秒内生效', 'Paused: push/pull stopped; takes effect within seconds'), true)
+          return load()
+        })
+        .catch(function (e) {
+          pill.set({ busy: false, on: !next })
+          toast(t('切换失败：', 'Switch failed: ') + e.message, false)
+        })
+    },
+  })
+
+  function syncPanelShow(name) {
+    syncPanelEl.hidden = false
+    if (syncApi) syncApi.set({ open: true })
+    if (name === 'wizard') syncRenderWizard()
+    else syncRenderStatus()
   }
 
-  function syncOpen() {
-    syncMsg('')
+  // ===== 状态面板：详情 + 成员 + 冲突/错误卡 + 管理动作 =====
+  function syncRenderStatus() {
     var s = view && view.sync
-    if (s && s.mode !== 'off') syncRenderStatus(s)
-    else syncRenderWizard()
-    syncM.open()
-  }
-
-  // 状态面板（已开启/暂停）：同步开关 + 详情 + 冲突提示行 + 重新配置入口
-  function syncRenderStatus(s) {
-    var paused = !!s.paused
-    var conflict = s.lastConflictTs
+    var conflict = s && s.lastConflictTs
       ? '<div class="syncpre warn"><div class="t">⚠ ' + esc(t('最近冲突', 'Last conflict')) + '</div><div class="kv">' +
         esc(t('两台机器改了同一批配置：以最后写入为准，本机当时改动已快照到 backups/ 目录（差异需手工重做）。', 'Two machines edited the same config: last writer wins; local changes were snapshotted to backups/ (redo differences manually).')) + '</div></div>'
-      : ''
-    document.getElementById('syncBody').innerHTML =
-      '<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">' +
-        '<span class="pill ' + (paused ? 'dim' : 'ok') + '">' + esc(paused ? t('已暂停', 'Paused') : t('已开启', 'On')) + '</span>' +
-        '<span style="flex:1"></span>' +
-        '<button type="button" class="btn small" id="syncPauseBtn">' + esc(paused ? t('恢复同步', 'Resume sync') : t('暂停同步', 'Pause sync')) + '</button>' +
-      '</div>' +
-      '<p class="shint" style="margin:0 0 10px">' + esc(t('暂停后推拉全停（CLI pause/resume 同款语义），网关运行中数秒内生效。', 'Pausing stops both push and pull (same as CLI pause/resume); takes effect within seconds on a running gateway.')) + '</p>' +
+      : (s && s.lastError
+        ? '<div class="syncpre errp"><div class="t">✗ ' + esc(t('最近错误', 'Last error')) + '</div><div class="kv">' + esc(s.lastError) + '</div></div>'
+        : '')
+    document.getElementById('syncPanelBody').innerHTML =
       '<div class="kvrows">' +
-        (s.targetLabel ? '<div>' + esc(t('目标：', 'Target: ')) + '<b>' + esc(s.targetLabel) + '</b></div>' : '') +
-        (s.devid ? '<div>' + esc(t('本机设备：', 'This device: ')) + '<span class="mono">' + esc(s.devid) + '</span></div>' : '') +
-        (typeof s.lastAppliedRev === 'number' && s.lastAppliedRev > 0
+        (s && s.targetLabel ? '<div>' + esc(t('目标：', 'Target: ')) + '<b>' + esc(s.targetLabel) + '</b></div>' : '') +
+        (s && s.devid ? '<div>' + esc(t('本机设备：', 'This device: ')) + '<span class="mono">' + esc(s.devid) + '</span></div>' : '') +
+        (s && typeof s.lastAppliedRev === 'number' && s.lastAppliedRev > 0
           ? '<div>' + esc(t('已同步到：', 'Synced to: ')) + '<b>' + esc(String(s.lastAppliedRev)) + '</b>' +
             (s.lastPushTs ? ' · ' + esc(t('推送 ', 'push ')) + fmtLocal(s.lastPushTs) : '') +
             (s.lastPullTs ? ' · ' + esc(t('拉取 ', 'pull ')) + fmtLocal(s.lastPullTs) : '') + '</div>'
           : '') +
+        '<div>' + esc(t('谱系成员：', 'Lineage members: ')) + '<span id="syncMembersVal">' + esc(t('读取中…', 'loading…')) + '</span></div>' +
       '</div>' + conflict +
-      '<div style="margin-top:12px;display:flex;gap:8px">' +
-        '<button type="button" class="btn small" id="syncReconfigBtn">' + esc(t('重新配置…', 'Reconfigure…')) + '</button>' +
-        '<button type="button" class="btn small" disabled title="' + esc(t('后续版本提供', 'Coming in a later version')) + '">' + esc(t('解除同步…', 'Detach…')) + '</button>' +
+      '<div class="actions">' +
+        '<button type="button" class="btn" id="syncReconfigBtn">' + esc(t('重新配置…', 'Reconfigure…')) + '</button>' +
+        '<button type="button" class="btn danger" id="syncDetachBtn">' + esc(t('解除同步…', 'Detach…')) + '</button>' +
       '</div>'
-    var pb = document.getElementById('syncPauseBtn')
-    pb.onclick = function () {
-      pb.disabled = true
-      api(paused ? '/sync/resume' : '/sync/pause', { method: 'POST' })
-        .then(function () { s.paused = !paused; syncRenderStatus(s); syncMsg(t('已生效', 'Applied'), 'ok') })
-        .catch(function (e) { pb.disabled = false; syncMsg(e.message) })
-    }
     document.getElementById('syncReconfigBtn').onclick = function () { syncRenderWizard() }
+    document.getElementById('syncDetachBtn').onclick = function () { syncRenderDetach() }
+    api('/sync/members').then(function (r) {
+      var el = document.getElementById('syncMembersVal')
+      if (!el) return
+      var devs = (r && r.devices) || {}
+      var own = (r && r.devid) || ''
+      var names = []
+      for (var k in devs) {
+        var name = devs[k] || k.slice(0, 12)
+        names.push(k === own ? name + t('（本机）', ' (this machine)') : name)
+      }
+      if (!names.length && own) names.push(own.slice(0, 12) + '…')
+      el.textContent = names.length ? names.join(' · ') : t('暂无其他成员', 'no other members yet')
+    }).catch(function () {
+      var el = document.getElementById('syncMembersVal')
+      if (el) el.textContent = '—'
+    })
   }
 
-  // 向导①：目标类型（P1 仅本地同步盘目录）+ 目录输入（800ms 防抖自动预检）
+  // ===== 设置向导（未配置态 / 重新配置） =====
   function syncRenderWizard() {
     var s = view && view.sync
     var prefill = s && s.targetLabel ? s.targetLabel : ''
-    document.getElementById('syncBody').innerHTML =
-      '<div id="syncSteps" style="margin-bottom:12px">' + syncStepDots(1) + '</div>' +
-      '<div style="margin-bottom:14px">' +
-        '<span class="flabel">' + esc(t('同步目标类型', 'Sync target type')) + '</span>' +
-        '<div class="seg" style="margin-top:4px"><button type="button" class="on">' + esc(t('本地同步盘目录（iCloud / OneDrive / Google Drive…）', 'Local sync folder (iCloud / OneDrive / Google Drive…)')) + '</button><button type="button" disabled title="' + esc(t('后续版本提供', 'Coming in a later version')) + '">WebDAV</button></div>' +
-      '</div>' +
-      '<div style="margin-bottom:6px">' +
-        '<span class="flabel">' + esc(t('网盘在本机的同步目录', 'Drive folder as synced on this machine')) + '</span>' +
-        '<input type="text" id="syncDirInput" style="display:block;width:100%;margin-top:4px" value="' + esc(prefill) + '" placeholder="' + esc(t('粘贴网盘客户端同步下来的文件夹路径', 'Paste the folder path synced by your drive client')) + '">' +
-        '<span class="shint" style="display:block;margin-top:4px">' + esc(t('停止输入 0.8 秒后自动预检（只读不写）：看目录下有没有 modeldock-sync/manifest.json。', 'Auto pre-check 0.8s after typing stops (read-only): looks for modeldock-sync/manifest.json inside.')) + '</span>' +
-      '</div>' +
+    document.getElementById('syncPanelBody').innerHTML =
+      '<span class="flabel">' + esc(t('同步目标类型', 'Sync target type')) + '</span>' +
+      '<div class="seg" style="margin-top:4px"><button type="button" class="on">' + esc(t('本地同步盘目录（iCloud / OneDrive / Google Drive…）', 'Local sync folder (iCloud / OneDrive / Google Drive…)')) + '</button><button type="button" disabled title="' + esc(t('后续版本提供', 'Coming in a later version')) + '">WebDAV</button></div>' +
+      '<span class="flabel">' + esc(t('网盘在本机的同步目录', 'Drive folder as synced on this machine')) + '</span>' +
+      '<input type="text" id="syncDirInput" style="display:block;width:100%;margin-top:4px" value="' + esc(prefill) + '" placeholder="' + esc(t('粘贴网盘客户端同步下来的文件夹路径', 'Paste the folder path synced by your drive client')) + '">' +
+      '<span class="shint" style="display:block;margin-top:4px">' + esc(t('停止输入 0.8 秒后自动预检（只读不写）：看目录下有没有 modeldock-sync/manifest.json。', 'Auto pre-check 0.8s after typing stops (read-only): looks for modeldock-sync/manifest.json inside.')) + '</span>' +
       '<div id="syncPreSlot"></div>'
     var input = document.getElementById('syncDirInput')
     input.addEventListener('input', function () {
@@ -100,13 +151,8 @@ export const UI_JS_SYNCSETUP = `  // ===== 多机同步：徽标入口 + 状态�
       var v = input.value
       syncPreTimer = setTimeout(function () { syncDoPrecheck(v) }, 800)
     })
+    syncMsg('')
     if (prefill) syncDoPrecheck(prefill)
-  }
-
-  // 步骤点单行动态推进（syncRenderPre 不再自带第二行——2026-11-28 船东反馈预检后出现两行重复）
-  function syncSetSteps(active) {
-    var el = document.getElementById('syncSteps')
-    if (el) el.innerHTML = syncStepDots(active)
   }
 
   function syncDoPrecheck(dir) {
@@ -114,7 +160,6 @@ export const UI_JS_SYNCSETUP = `  // ===== 多机同步：徽标入口 + 状态�
     syncPreState = null
     if (!d) {
       document.getElementById('syncPreSlot').innerHTML = ''
-      syncSetSteps(1)
       return
     }
     var seq = ++syncPreSeq
@@ -128,7 +173,8 @@ export const UI_JS_SYNCSETUP = `  // ===== 多机同步：徽标入口 + 状态�
       .catch(function (e) {
         if (seq !== syncPreSeq) return
         document.getElementById('syncPreSlot').innerHTML = '<div class="syncpre errp"><div class="t">✗ ' + esc(e.message) + '</div></div>'
-        document.getElementById('syncPassArea').innerHTML = ''
+        var area = document.getElementById('syncPassArea')
+        if (area) area.innerHTML = ''
       })
   }
 
@@ -152,7 +198,6 @@ export const UI_JS_SYNCSETUP = `  // ===== 多机同步：徽标入口 + 状态�
       card = '<div class="syncpre errp"><div class="t">✗ ' + esc(t('目录不存在或无法读取', 'Folder does not exist or is unreadable')) + '</div><div class="kv">' +
         esc(t('请确认路径拼写与网盘客户端的同步状态后再试。', 'Check the path spelling and your drive client sync status, then retry.')) + '</div></div>'
     }
-    syncSetSteps(2)
     document.getElementById('syncPreSlot').innerHTML = card + '<div id="syncPassArea"></div>'
     var area = document.getElementById('syncPassArea')
     if (j.state === 'join') area.innerHTML = syncPassOne()
@@ -177,8 +222,8 @@ export const UI_JS_SYNCSETUP = `  // ===== 多机同步：徽标入口 + 状态�
         hint.hidden = !weak
       })
     }
-    var go2 = document.getElementById('syncGoBtn')
-    if (go2) go2.onclick = function () { syncDoSetup() }
+    var goBtn = document.getElementById('syncGoBtn')
+    if (goBtn) goBtn.onclick = function () { syncDoSetup() }
     syncMsg('')
   }
 
@@ -205,10 +250,11 @@ export const UI_JS_SYNCSETUP = `  // ===== 多机同步：徽标入口 + 状态�
     syncMsg(t('正在连接同步目标并收敛…', 'Connecting to the sync target and converging…'))
     api('/sync/setup', { method: 'POST', timeoutMs: 60000, body: JSON.stringify({ dir: syncPreState.dir, passphrase: p1 }) })
       .then(function (r) {
-        // 本地 view 同步最小补丁：2s overview 轮询会带回权威值
+        // 本地 view 最小补丁：2s overview 轮询带回权威值
         view.sync = { mode: 'target', paused: false, lastAppliedRev: r.rev, targetLabel: syncPreState.dir, devid: (view.sync && view.sync.devid) || null, lastPushTs: null, lastPullTs: null, lastConflictTs: null, lastError: null }
-        renderSyncBadge()
+        syncPillRefresh()
         syncRenderDone(r)
+        if (typeof load === 'function') load()
       })
       .catch(function (e) {
         if (btn) btn.disabled = false
@@ -218,21 +264,64 @@ export const UI_JS_SYNCSETUP = `  // ===== 多机同步：徽标入口 + 状态�
 
   // 完成页：加入/新建两种验收态（视觉与文案明确区分，消灭 CLI 时代的歧义）
   function syncRenderDone(r) {
-    document.getElementById('syncBody').innerHTML =
-      '<div style="margin-bottom:12px">' + syncStepDots(3) + '</div>' +
+    document.getElementById('syncPanelBody').innerHTML =
       (r.joined
         ? '<div class="syncpre join" style="text-align:center;padding:16px"><div class="t" style="justify-content:center;font-size:var(--fs-lg)">✓ ' + esc(t('已加入多机同步（第 {rev} 版）', 'Joined multi-machine sync (rev {rev})', { rev: r.rev })) + '</div><div class="kv">' +
           esc(t('已应用其他机器的最新配置：{p} 个服务 · {r} 条路由 · key 已按本机存储重存。此后改动自动双向同步（本机改动即时推 · 其他机器约 2 分钟内拉到）。', 'Applied the other machines latest config: {p} providers · {r} routes · keys re-stored for this machine. Changes now sync both ways (local edits push instantly; other machines catch up within ~2 minutes).', { p: r.providers, r: r.profiles })) + '</div></div>'
         : '<div class="syncpre new" style="text-align:center;padding:16px"><div class="t" style="justify-content:center;font-size:var(--fs-lg)">✓ ' + esc(t('多机同步已开启（本机为第 1 版）', 'Multi-machine sync is on (this machine is rev 1)')) + '</div><div class="kv">' +
-          esc(t('已把本机当前配置加密推送为第 1 版。其他机器：装好网盘客户端后在本机打开此弹层，填同一目录与同一口令即可加入。', 'Your current config was pushed encrypted as rev 1. Other machines: after the drive client syncs, open this panel there and enter the same folder + passphrase to join.')) + '</div></div>') +
+          esc(t('已把本机当前配置加密推送为第 1 版。其他机器：装好网盘客户端后在本机打开此面板，填同一目录与同一口令即可加入。', 'Your current config was pushed encrypted as rev 1. Other machines: after the drive client syncs, open this panel there and enter the same folder + passphrase to join.')) + '</div></div>') +
       (r.envKeyRefs && r.envKeyRefs.length ? '<p class="shint" style="color:var(--warn)">' + esc(t('以下服务的 key 走环境变量引用，不随同步迁移：', 'These services reference keys via env vars, which do not travel with sync: ')) + esc(r.envKeyRefs.join(', ')) + '</p>' : '') +
       (r.missingKeys && r.missingKeys.length ? '<p class="shint" style="color:var(--warn)">' + esc(t('以下服务的 key 未能随包迁移（导出机上已读取不到），导入后需补填：', 'These service keys could not travel (unreadable at the source); re-enter them after joining: ')) + esc(r.missingKeys.join(', ')) + '</p>' : '') +
       '<p class="shint">' + esc(t('同步口令请妥善保管——遗忘后已同步密文无法恢复（无后门）。', 'Keep the sync passphrase safe — a forgotten passphrase means the synced ciphertext is unrecoverable (no backdoor).')) + '</p>' +
-      '<div style="text-align:right"><button type="button" class="btn small" id="syncDoneBtn">' + esc(t('查看同步状态', 'View sync status')) + '</button></div>'
+      '<div style="text-align:right"><button type="button" class="btn" id="syncDoneBtn">' + esc(t('查看同步状态', 'View sync status')) + '</button></div>'
     document.getElementById('syncDoneBtn').onclick = function () {
       var s = view && view.sync
-      if (s && s.mode !== 'off') syncRenderStatus(s)
+      if (s && s.mode !== 'off') syncRenderStatus()
     }
     syncMsg('')
+  }
+
+  // ===== 解除同步（工业级两步确认）：仅本机退出 + 自动备份 + 审计 =====
+  function syncRenderDetach() {
+    var s = view && view.sync
+    document.getElementById('syncPanelBody').innerHTML =
+      '<div class="syncpre errp">' +
+        '<div class="t">' + esc(t('确认解除本机的多机同步？', 'Detach multi-machine sync on this machine?')) + '</div>' +
+        '<div class="kv">' +
+          esc(t('解除后：本机停止推拉并清空本机同步状态（解除前自动备份到 sync.json.bak-时间戳）；网盘上的谱系与其他机器完全不受影响；本机现有配置原样保留。之后随时可「重新配置…」用同一目录与口令再次加入。', 'After detaching: this machine stops push/pull and its sync state is cleared (auto-backed up to sync.json.bak-<timestamp>); the lineage on the drive and other machines are untouched; local config stays as is. You can re-join anytime via Reconfigure with the same folder + passphrase.')) +
+        '</div>' +
+      '</div>' +
+      '<div class="kvrows">' +
+        (s && s.targetLabel ? '<div>' + esc(t('将解除的目标：', 'Target to detach: ')) + '<b>' + esc(s.targetLabel) + '</b></div>' : '') +
+        (s && s.devid ? '<div>' + esc(t('本机设备：', 'This device: ')) + '<span class="mono">' + esc(s.devid) + '</span></div>' : '') +
+      '</div>' +
+      '<div class="actions">' +
+        '<button type="button" class="btn" id="syncDetachCancel">' + esc(t('取消', 'Cancel')) + '</button>' +
+        '<button type="button" class="btn danger" id="syncDetachGo">' + esc(t('确认解除', 'Detach')) + '</button>' +
+      '</div>'
+    document.getElementById('syncDetachCancel').onclick = function () { syncRenderStatus() }
+    document.getElementById('syncDetachGo').onclick = function () {
+      var btn = document.getElementById('syncDetachGo')
+      btn.disabled = true
+      api('/sync/detach', { method: 'POST', timeoutMs: 30000 })
+        .then(function (r) {
+          view.sync = null
+          syncPillRefresh()
+          document.getElementById('syncPanelBody').innerHTML =
+            '<div class="syncpre errp" style="text-align:center;padding:16px">' +
+              '<div class="t" style="font-size:var(--fs-lg)">✓ ' + esc(t('已解除本机的多机同步', 'Multi-machine sync detached on this machine')) + '</div>' +
+              '<div class="kv">' + esc(t('推拉已停止，本机配置保持不变；网盘谱系与其他机器不受影响。', 'Push/pull stopped; local config untouched; the drive lineage and other machines are unaffected.')) +
+              (r.backup ? '<br>' + esc(t('解除前的状态已备份：', 'Pre-detach state backed up: ')) + '<span class="mono">' + esc(r.backup) + '</span>' : '') + '</div>' +
+            '</div>' +
+            '<div class="actions"><button type="button" class="btn" id="syncRejoinBtn">' + esc(t('重新配置…', 'Reconfigure…')) + '</button></div>'
+          var re = document.getElementById('syncRejoinBtn')
+          if (re) re.onclick = function () { syncRenderWizard() }
+          if (typeof load === 'function') load()
+        })
+        .catch(function (e) {
+          btn.disabled = false
+          syncMsg(e.message)
+        })
+    }
   }
 `

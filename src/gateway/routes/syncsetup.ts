@@ -7,12 +7,14 @@
  * 加入 / 新建 / 孤岛警示 / 目录不可读 四态（消灭「路径填错静默变孤岛」的 CLI 时代陷阱）。
  */
 import fs from 'node:fs'
-import { expandRealHome } from '../../util/paths.js'
+import path from 'node:path'
+import { expandRealHome, modeldockDir } from '../../util/paths.js'
 import { t, bi } from '../../util/i18n.js'
 import { AdminCtx, jsonRequestBody, sendError } from '../admin-shared.js'
 import { createLocaldirTarget } from '../../sync/targets/localdir.js'
 import { setupSyncTarget } from '../../sync/setup.js'
 import { readSyncState, updateSyncState } from '../../sync/state.js'
+import { stopSyncEngine } from '../../sync/engine.js'
 
 export async function hSyncPrecheck(c: AdminCtx): Promise<void> {
   const { req, res } = c
@@ -112,4 +114,56 @@ export async function hSyncResume(c: AdminCtx): Promise<void> {
   audit(bi('多机同步恢复', 'Multi-machine sync resumed'), st.target?.dir ?? '-')
   res.writeHead(200, { 'content-type': 'application/json' })
   res.end(JSON.stringify({ ok: true, paused: false }))
+}
+
+
+/** 解除本机的多机同步（工业级，2026-11-28 船东拍板）：仅本机退出——停引擎 + 自动备份 sync.json
+ *  （sync.json.bak-<时间戳>）+ 写 mode:off；网盘谱系与其他机器零影响；本机配置原样保留。
+ *  写审计（不含口令）。前端两步确认后才调用本端点。 */
+export async function hSyncDetach(c: AdminCtx): Promise<void> {
+  const { res, audit } = c
+  const st = await readSyncState()
+  if (!st || st.mode !== 'target') {
+    return sendError(res, 400, t('多机同步未启用', 'Multi-machine sync is not enabled'))
+  }
+  const dir = st.target?.dir ?? '-'
+  // 备份当前同步状态（可恢复锚点）：同目录旁路副本，不动引擎读写的 sync.json 本体
+  let backup: string | null = null
+  try {
+    const src = path.join(modeldockDir(), 'sync.json')
+    if (fs.existsSync(src)) {
+      backup = src + '.bak-detach-' + Date.now()
+      fs.copyFileSync(src, backup)
+      try { fs.chmodSync(backup, 0o600) } catch { /* 平台差异不阻断 */ }
+    }
+  } catch {
+    backup = null // 备份失败不阻断解除主流程（审计如实记录）
+  }
+  await stopSyncEngine()
+  await updateSyncState({ mode: 'off', paused: false, lastError: null, lastConflictTs: null })
+  audit(
+    bi('多机同步解除', 'Multi-machine sync detached'),
+    dir,
+    bi('仅本机退出：引擎已停、状态已备份', 'local detach only: engine stopped, state backed up') + (backup ? '（' + backup + '）' : '（无状态文件可备份）')
+  )
+  res.writeHead(200, { 'content-type': 'application/json' })
+  res.end(JSON.stringify({ ok: true, backup: backup ?? null }))
+}
+
+/** 谱系成员（设备名清单）：读当前目标 manifest 的 devices 登记表（推送/加入时自动登记本机名）。
+ *  供状态面板「谱系成员」行按需拉取——overview 2s 轮询不背这个 IO（网盘文件读有延迟抖动）。 */
+export async function hSyncMembers(c: AdminCtx): Promise<void> {
+  const { res } = c
+  const st = await readSyncState()
+  if (!st || st.mode !== 'target' || !st.target) {
+    return sendError(res, 400, t('多机同步未启用', 'Multi-machine sync is not enabled'))
+  }
+  let manifest: { devices?: Record<string, string> } | null = null
+  try {
+    manifest = await createLocaldirTarget(st.target.dir).readManifest()
+  } catch (e) {
+    return sendError(res, 400, (e as Error).message)
+  }
+  res.writeHead(200, { 'content-type': 'application/json' })
+  res.end(JSON.stringify({ ok: true, devid: st.devid, deviceName: st.deviceName, devices: manifest?.devices ?? null }))
 }

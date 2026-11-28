@@ -202,12 +202,18 @@ export const UI_JS_WIRING = `  document.querySelectorAll('.close-btn').forEach(f
     }
     function render() {
       textEl.textContent = fmt()
-      root.classList.toggle('ok', !st.busy && (opt.okOn ? opt.okOn(st.on) : st.on))
+      // 外观档位：opt.tone(st.on) 返回 'ok'|'warn'|'err'|'' 自由定色（多机同步：冲突琥珀/错误红）；
+      // 缺省走 okOn/on 的旧口径，行为不变
+      var tone = typeof opt.tone === 'function' ? (opt.tone(st.on) || '') : (!st.busy && (opt.okOn ? opt.okOn(st.on) : st.on) ? 'ok' : '')
+      root.classList.toggle('ok', tone === 'ok')
+      root.classList.toggle('warn', tone === 'warn')
+      root.classList.toggle('err', tone === 'err')
       if (mainBtn) mainBtn.setAttribute('aria-checked', st.on ? 'true' : 'false')
       // 悬停整颗 pill 都能看到提示：动态 tipOverride 优先，否则用主体按钮上的静态 i18n title
       root.title = tipOverride || (mainBtn ? (mainBtn.title || '') : '')
       if (caret) {
-        caret.hidden = !st.on
+        // caretAlways：配置入口在未开启态也必须可达（多机同步：关=未配置，主体点击进向导，caret 进面板）
+        caret.hidden = !st.on && !opt.caretAlways
         caret.setAttribute('aria-expanded', st.open ? 'true' : 'false')
         caret.classList.toggle('open', st.open)
       }

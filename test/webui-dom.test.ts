@@ -1691,61 +1691,37 @@ describe('桌面控制台 DOM（happy-dom 挂载）', () => {
   })
 })
 
-describe('多机同步徽标与设置向导（sync-setup-wizard）', () => {
-  it('五态徽标：未开启态可见可点进向导；已开启绿 pill 进状态面板；冲突琥珀；向导预检 join → 口令 → 完成', async () => {
+describe('多机同步工具行 pillSwitch 与面板（sync-panel-relocate）', () => {
+  it('五态 pill + 面板三视图：未配置主体点击进向导；开启 caret 面板含谱系成员；冲突琥珀主体点击只开面板', async () => {
     const prev = globalThis.fetch
     vi.stubGlobal('fetch', (url: string) => {
       const p = String(url).split('?')[0]
       if (p === '/_modeldock/sync/precheck') return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_PRECHECK_FIXTURE), text: () => Promise.resolve(JSON.stringify(SYNC_PRECHECK_FIXTURE)) })
       if (p === '/_modeldock/sync/setup') return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_SETUP_FIXTURE), text: () => Promise.resolve(JSON.stringify(SYNC_SETUP_FIXTURE)) })
+      if (p === '/_modeldock/sync/members') return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true, devid: 'mdksync_own', devices: { mdksync_own: 'MacBook-Pro-3', mdksync_win: 'WIN-G5XK2' } }), text: () => Promise.resolve(JSON.stringify({ ok: true, devid: 'mdksync_own', devices: { mdksync_own: 'MacBook-Pro-3', mdksync_win: 'WIN-G5XK2' } })) })
       return prev(url)
     })
     const baseSync = OVERVIEW_FIXTURE.sync
     try {
-      // ① 未开启：灰弱化 pill 可见可点 → 点击进设置向导（不再整颗隐藏——入口可发现性）
+      // ① 未配置：工具行 pill「多机同步 · 关」→ 主体点击展开面板向导（caret 可收起）
       OVERVIEW_FIXTURE.sync = null
       mountPage()
       await flush()
-      const badge = document.getElementById('syncBadge') as HTMLElement
-      expect(badge.hidden).toBe(false)
-      expect(badge.className).toContain('dim')
-      expect(badge.textContent).toContain('多机同步')
-      badge.click()
-      expect((document.getElementById('syncOverlay') as HTMLElement).hidden).toBe(false)
-      expect(document.getElementById('syncBody')!.textContent).toContain('目标类型')
+      expect((document.getElementById('syncPillText') as HTMLElement).textContent).toContain('多机同步 · 关')
+      ;(document.getElementById('syncPill') as HTMLElement).click()
+      expect((document.getElementById('syncPanel') as HTMLElement).hidden).toBe(false)
+      expect(document.getElementById('syncPanelBody')!.textContent).toContain('同步目标类型')
+      ;(document.getElementById('syncCaret') as HTMLElement).click()
+      expect((document.getElementById('syncPanel') as HTMLElement).hidden).toBe(true)
+      ;(document.getElementById('syncCaret') as HTMLElement).click()
 
-      // ② 已开启：绿 pill → 状态面板（暂停按钮 + 目标行）
-      OVERVIEW_FIXTURE.sync = { mode: 'target', paused: false, lastAppliedRev: 41, targetLabel: '~/drive', devid: 'mdksync_x', lastPushTs: null, lastPullTs: null, lastConflictTs: null, lastError: null }
-      mountPage()
-      await flush()
-      const badge2 = document.getElementById('syncBadge') as HTMLElement
-      expect(badge2.className).toContain('ok')
-      badge2.click()
-      expect(document.getElementById('syncBody')!.textContent).toContain('已开启')
-      expect(document.getElementById('syncBody')!.textContent).toContain('~/drive')
-      expect(document.getElementById('syncPauseBtn')).toBeTruthy()
-
-      // ③ 冲突态：琥珀 pill + 面板内冲突卡
-      OVERVIEW_FIXTURE.sync.lastConflictTs = '2026-11-28T10:00:00.000Z'
-      mountPage()
-      await flush()
-      expect((document.getElementById('syncBadge') as HTMLElement).className).toContain('warn')
-      ;(document.getElementById('syncBadge') as HTMLElement).click()
-      expect(document.getElementById('syncBody')!.textContent).toContain('最近冲突')
-
-      // ④ 向导全链：预检 join 卡 → 口令解锁按钮 → setup 成功 → 完成页（已加入）
-      OVERVIEW_FIXTURE.sync = null
-      mountPage()
-      await flush()
-      ;(document.getElementById('syncBadge') as HTMLElement).click()
+      // ② 向导全链：目录 → 防抖预检 join → 口令解锁 → setup → 完成页（已加入）
       const input = document.getElementById('syncDirInput') as HTMLInputElement
       input.value = '/tmp/drive-demo'
       input.dispatchEvent(new Event('input'))
       vi.advanceTimersByTime(800) // 防抖窗口
       await flush()
       expect(document.getElementById('syncPreSlot')!.textContent).toContain('发现已有同步谱系')
-      // 步骤点单行动态推进：整弹层恰 3 颗（两行重复即回归，2026-11-28 船东反馈）
-      expect(document.querySelectorAll('#syncOverlay .stepdot').length).toBe(3)
       const p1 = document.getElementById('syncPass1') as HTMLInputElement
       const go = document.getElementById('syncGoBtn') as HTMLButtonElement
       expect(go.disabled).toBe(true)
@@ -1754,7 +1730,39 @@ describe('多机同步徽标与设置向导（sync-setup-wizard）', () => {
       expect(go.disabled).toBe(false)
       go.click()
       await flush()
-      expect(document.getElementById('syncBody')!.textContent).toContain('已加入多机同步')
+      expect(document.getElementById('syncPanelBody')!.textContent).toContain('已加入多机同步')
+
+      // ③ 开启态：绿 pill + caret 面板状态详情（谱系成员名 + 本机标记）
+      OVERVIEW_FIXTURE.sync = { mode: 'target', paused: false, lastAppliedRev: 41, targetLabel: '~/drive', devid: 'mdksync_own', lastPushTs: null, lastPullTs: null, lastConflictTs: null, lastError: null }
+      mountPage()
+      await flush()
+      expect((document.getElementById('syncPillText') as HTMLElement).textContent).toContain('多机同步 · 开')
+      expect((document.getElementById('syncPill') as HTMLElement).className).toContain('ok')
+      ;(document.getElementById('syncCaret') as HTMLElement).click()
+      await flush()
+      expect(document.getElementById('syncPanelBody')!.textContent).toContain('已同步到')
+      expect((document.getElementById('syncMembersVal') as HTMLElement).textContent).toContain('MacBook-Pro-3（本机）')
+      expect((document.getElementById('syncMembersVal') as HTMLElement).textContent).toContain('WIN-G5XK2')
+
+      // ④ 暂停态：灰 pill「多机同步 · 暂停」
+      OVERVIEW_FIXTURE.sync.paused = true
+      mountPage()
+      await flush()
+      expect((document.getElementById('syncPillText') as HTMLElement).textContent).toContain('多机同步 · 暂停')
+      expect((document.getElementById('syncPill') as HTMLElement).className).not.toContain('ok')
+
+      // ⑤ 冲突态：琥珀 pill；主体点击不开关（保持冲突态）而是展开面板看冲突
+      OVERVIEW_FIXTURE.sync.paused = false
+      OVERVIEW_FIXTURE.sync.lastConflictTs = '2026-11-28T10:00:00.000Z'
+      mountPage()
+      await flush()
+      const pill3 = document.getElementById('syncPill') as HTMLElement
+      expect(pill3.className).toContain('warn')
+      pill3.click()
+      await flush()
+      expect((document.getElementById('syncPanel') as HTMLElement).hidden).toBe(false)
+      expect(document.getElementById('syncPanelBody')!.textContent).toContain('最近冲突')
+      expect((document.getElementById('syncPillText') as HTMLElement).textContent).toContain('多机同步 · 冲突')
     } finally {
       OVERVIEW_FIXTURE.sync = baseSync
       vi.stubGlobal('fetch', prev)

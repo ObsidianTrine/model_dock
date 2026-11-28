@@ -11,6 +11,7 @@ import { fakeHome } from './helpers.js'
 import { buildRuntime } from '../src/gateway/state.js'
 import { createGatewayServer } from '../src/gateway/server.js'
 import { readSyncState } from '../src/sync/state.js'
+import { modeldockDir } from '../src/util/paths.js'
 import type { Config } from '../src/config/types.js'
 
 const ADMIN = 'admin-tok'
@@ -112,6 +113,37 @@ describe('多机同步设置端点（sync-setup-wizard）', () => {
       r = await adminPost(s.port, '/_modeldock/sync/resume', {})
       expect(JSON.parse(r.body).paused).toBe(false)
       expect((await readSyncState())?.paused).toBe(false)
+    } finally {
+      fs.rmSync(drive, { recursive: true, force: true })
+      s.close()
+    }
+  })
+
+  it('解除（detach）：备份 sync.json → mode off → 幂等 400；members 返回设备名登记', async () => {
+    const s = await setup()
+    const drive = fs.mkdtempSync(path.join(os.tmpdir(), 'mdk-drive-detach-'))
+    try {
+      let r = await adminPost(s.port, '/_modeldock/sync/setup', { dir: drive, passphrase: 'pass-1234' })
+      expect(r.status).toBe(200)
+      // members：manifest.devices 已在 setup 时登记本机名
+      r = await request(s.port, '/_modeldock/sync/members', { 'x-modeldock-admin': ADMIN })
+      const members = JSON.parse(r.body)
+      expect(members.ok).toBe(true)
+      expect(members.devices[Object.keys(members.devices)[0]]).toBeTruthy()
+      expect(members.devid).toBeTruthy()
+      // 解除：200 + mode off + 备份文件存在
+      r = await adminPost(s.port, '/_modeldock/sync/detach', {})
+      expect(r.status).toBe(200)
+      const st = await readSyncState()
+      expect(st?.mode).toBe('off')
+      const backup = fs.readdirSync(modeldockDir()).find((f) => f.startsWith('sync.json.bak-detach-'))
+      expect(backup).toBeTruthy()
+      // 幂等守卫：已解除再解除 → 400
+      r = await adminPost(s.port, '/_modeldock/sync/detach', {})
+      expect(r.status).toBe(400)
+      // members：未启用 → 400
+      r = await request(s.port, '/_modeldock/sync/members', { 'x-modeldock-admin': ADMIN })
+      expect(r.status).toBe(400)
     } finally {
       fs.rmSync(drive, { recursive: true, force: true })
       s.close()
