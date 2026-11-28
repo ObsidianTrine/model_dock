@@ -13,6 +13,7 @@ import { localDateStr, localIsoTs } from '../../util/time.js'
 import { sha256 } from '../../util/fsx.js'
 import { appendLog } from '../state/logs.js'
 import { closeAppendStream } from '../../util/fsx.js'
+import { settledMetaView } from '../evolve/store.js'
 import type { GatewayRuntime, ProbeCapabilityRecord, ProbeEvidence, ProbePendingSample, ProbeVerdict, ProbeVerdictState } from '../state/types.js'
 
 /** 三元组键分隔符：NUL 与 modelHealth 同款（provider/model 不含 NUL，指纹是 hex） */
@@ -77,6 +78,12 @@ export function probeVerdictView(v: ProbeVerdict): {
  *  标记口径与预设库 capabilities 对齐（vision/tools/reasoning 既有值），json/stream 为 P6/P3 新词。 */
 const CAPABILITY_PROBES: Record<string, string> = { p3: 'stream', p4: 'vision', p5: 'tools', p6: 'json', p7: 'reasoning' }
 
+/** 能力标记 → 供给探针 id（CAPABILITY_PROBES 反查）：沉淀层 source 溯源用（capabilities 固化值记 probe:p4） */
+export function capabilityProbeSource(token: string): string | undefined {
+  for (const [id, token_] of Object.entries(CAPABILITY_PROBES)) if (token_ === token) return id
+  return undefined
+}
+
 /** 能力探针样本落记录：healthy/degraded 结论按标记累积进 verdict.capabilities（多探针独立并存，
  *  同标记新证据覆盖旧证据）；其余状态（unreachable/quota/auth-dead/unverified）不发明能力结论 */
 function mergeCapabilityRecord(target: ProbeVerdict, source: string, state: ProbeVerdictState | undefined, at: number): void {
@@ -84,6 +91,24 @@ function mergeCapabilityRecord(target: ProbeVerdict, source: string, state: Prob
   const token = CAPABILITY_PROBES[source.slice('probe:'.length)]
   if (!token || (state !== 'healthy' && state !== 'degraded')) return
   target.capabilities = { ...(target.capabilities ?? {}), [token]: { ok: state === 'healthy', at } }
+}
+
+/** ctx 探针档位实测并入记录（仅 probe:ctx 样本；只收正整数档位，证据较新者胜，同 at 不覆盖）。
+ *  ctxWindow 是档位验证的通过上界（design §2.4），与能力标记独立并存。 */
+function mergeCtxWindow(target: ProbeVerdict, source: string, value: { value: number } | undefined, at: number): void {
+  if (source !== 'probe:ctx' || !value) return
+  if (typeof value.value !== 'number' || !Number.isInteger(value.value) || value.value <= 0) return
+  if (target.ctxWindow && at <= target.ctxWindow.at) return
+  target.ctxWindow = { value: value.value, at }
+}
+
+/** ctxWindow 坏值过滤（回放容错）：只收 {value:正整数, at:有限数} */
+function ctxWindowFromJsonl(e: unknown): ProbeVerdict['ctxWindow'] | undefined {
+  if (!e || typeof e !== 'object' || Array.isArray(e)) return undefined
+  const r = e as { value?: unknown; at?: unknown }
+  if (typeof r.value !== 'number' || !Number.isInteger(r.value) || r.value <= 0) return undefined
+  if (typeof r.at !== 'number' || !Number.isFinite(r.at)) return undefined
+  return { value: r.value, at: r.at }
 }
 
 /** 能力记录合并（回放/多来源聚合）：逐标记取证据更新者——不同探针的结论并存，同探针新测量胜出 */
@@ -107,35 +132,75 @@ export interface ProbeCapabilityView {
   at: number
 }
 
-/** 从 rt.probeVerdicts 派生 (provider, model) 的探针实测能力（任务 10：resolveModelMeta 探针层素材）。
- *  结论读 verdict.capabilities 按 (provider, model) 聚合（多把 key 各有三元组 verdict，逐标记取最新）；
- *  记录超 7 天保鲜期视为弃权（实测结论同样过期，回落目录态）。
- *  表态门只认 vision：链上 capabilities 的 [] 语义与全部消费方都只看 vision——vision 未实测时返回
+/** 探针实测上下文档位视图：context_window 链的探针层素材（model-meta-evolution 任务 3） */
+export interface ProbeContextWindowView {
+  context_window: number
+  /** 档位实测证据时间（epoch ms） */
+  at: number
+}
+
+/** 能力表态门（vision 门，从 probeCapabilityView 提取供沉淀侧复用）：合并后的能力记录集 →
+ *  实测能力视图。链上 capabilities 的 [] 语义与全部消费方都只看 vision——vision 未实测时返回
  *  undefined，探针层不得替 vision 发明表态（否则 P6 单独通过就会把内置表的 vision 短路掉）；
  *  门开时其余实测拥有的标记并进列表，实测无（ok=false）只减不加。 */
-export function probeCapabilityView(rt: GatewayRuntime, provider: string, model: string, now = Date.now()): ProbeCapabilityView | undefined {
-  const store = rt.probeVerdicts
-  if (!store || store.size === 0) return undefined
-  const latest = new Map<string, ProbeCapabilityRecord>()
-  for (const v of store.values()) {
-    if (v.provider !== provider || v.model !== model || !v.capabilities) continue
-    for (const [token, rec] of Object.entries(v.capabilities)) {
-      if (now - rec.at > PROBE_VERDICT_STALE_MS) continue
-      const prev = latest.get(token)
-      if (!prev || rec.at > prev.at) latest.set(token, rec)
-    }
-  }
-  const vision = latest.get('vision')
+export function capabilityStanceFromRecords(latest: Record<string, ProbeCapabilityRecord>): ProbeCapabilityView | undefined {
+  const vision = latest['vision']
   if (!vision) return undefined
   const caps = new Set<string>()
   if (vision.ok) caps.add('vision')
   let at = vision.at
-  for (const [token, rec] of latest) {
+  for (const [token, rec] of Object.entries(latest)) {
     if (token === 'vision') continue
     if (rec.ok) caps.add(token)
     if (rec.at > at) at = rec.at
   }
   return { capabilities: [...caps].sort(), at }
+}
+
+/** 从 rt.probeVerdicts 派生 (provider, model) 的探针实测能力（任务 10：resolveModelMeta 探针层素材）。
+ *  两级回退（model-meta-evolution 任务 3，design §2.2）：鲜活 verdict（结论读 verdict.capabilities
+ *  按 (provider, model) 聚合，多把 key 各有三元组 verdict，逐标记取最新；记录超 7 天保鲜期视为
+ *  弃权）→ 沉淀层固化值（evolve store，未过自身 ttl 90 天）→ undefined（未测，塌内置表）。
+ *  鲜活压沉淀：任一鲜活动力证据存在即整体采用，沉淀只补「探针过期后塌回内置旧值」的断档。
+ *  表态门见 capabilityStanceFromRecords。 */
+export function probeCapabilityView(rt: GatewayRuntime, provider: string, model: string, now = Date.now()): ProbeCapabilityView | undefined {
+  const store = rt.probeVerdicts
+  if (store && store.size > 0) {
+    const latest: Record<string, ProbeCapabilityRecord> = {}
+    for (const v of store.values()) {
+      if (v.provider !== provider || v.model !== model || !v.capabilities) continue
+      for (const [token, rec] of Object.entries(v.capabilities)) {
+        if (now - rec.at > PROBE_VERDICT_STALE_MS) continue
+        const prev = latest[token]
+        if (!prev || rec.at > prev.at) latest[token] = rec
+      }
+    }
+    const fresh = capabilityStanceFromRecords(latest)
+    if (fresh) return fresh
+  }
+  const settled = settledMetaView(provider, model, now)?.capabilities
+  if (!settled || !Array.isArray(settled.v)) return undefined
+  return { capabilities: [...settled.v].sort(), at: settled.at }
+}
+
+/** 从 rt.probeVerdicts 派生 (provider, model) 的探针实测上下文档位（model-meta-evolution 任务 3：
+ *  context_window 链的探针层素材，与 probeCapabilityView 同构两级回退）。鲜活腿读 verdict.ctxWindow
+ *  （probe:ctx 样本累积，超 7 天保鲜弃权，多把 key 取最新）；鲜活缺席 → 沉淀层 context_window
+ *  固化值（未过 ttl）→ undefined（未测，context_window 链零行为变化）。 */
+export function probeContextWindowView(rt: GatewayRuntime, provider: string, model: string, now = Date.now()): ProbeContextWindowView | undefined {
+  const store = rt.probeVerdicts
+  if (store && store.size > 0) {
+    let best: { value: number; at: number } | undefined
+    for (const v of store.values()) {
+      if (v.provider !== provider || v.model !== model || !v.ctxWindow) continue
+      if (now - v.ctxWindow.at > PROBE_VERDICT_STALE_MS) continue
+      if (!best || v.ctxWindow.at > best.at) best = v.ctxWindow
+    }
+    if (best) return { context_window: best.value, at: best.at }
+  }
+  const settled = settledMetaView(provider, model, now)?.context_window
+  if (!settled || typeof settled.v !== 'number') return undefined
+  return { context_window: settled.v, at: settled.at }
 }
 
 /** 脱敏错误体摘要：取首行 → 剥离 key 明文（先替换后截断，防截断边界把 key 切半漏脱敏）→
@@ -164,6 +229,8 @@ export interface ProbeVerdictInput {
   evidence: Omit<ProbeEvidence, 'source'>
   /** advisory 观测旁注（P12 身份核对等）：挂在 verdict 上供人复核，永不参与翻状态 */
   advisory?: Record<string, unknown>
+  /** ctx 探针档位实测（仅 probe:ctx 样本携带）：档位验证通过的上界值，at 取证据时间 */
+  ctxWindow?: { value: number }
 }
 
 /** 证据落状态机：单一样本入口（引擎逐样本调用；jittery 的 3 取中位共识在本函数内积累）。 */
@@ -183,6 +250,7 @@ export function applyVerdictEvidence(rt: GatewayRuntime, input: ProbeVerdictInpu
     }
     if (input.advisory) v.advisory = input.advisory
     mergeCapabilityRecord(v, input.source, input.state, ev.at)
+    mergeCtxWindow(v, input.source, input.ctxWindow, ev.at)
     store.set(key, v)
     appendVerdictJsonl(v)
     return v
@@ -215,6 +283,7 @@ export function applyVerdictEvidence(rt: GatewayRuntime, input: ProbeVerdictInpu
   prev.evidence = ev
   if (input.advisory) prev.advisory = input.advisory
   mergeCapabilityRecord(prev, input.source, input.state, ev.at)
+  mergeCtxWindow(prev, input.source, input.ctxWindow, ev.at)
   if (input.kind === 'jittery') prev.pending = undefined
   // canary/passive 单次判定：新样本状态即权威（probe 结论就是结论，后续样本直接覆盖旧状态）；
   // jittery 走上面的共识分支，此处只在解除 stale 时立状态（可判定立新状态，advisory 回 unverified）
@@ -286,6 +355,7 @@ function appendVerdictJsonl(v: ProbeVerdict): void {
     ...(v.evidence.unverified ? { unverified: true } : {}),
     ...(v.advisory ? { advisory: v.advisory } : {}),
     ...(v.capabilities ? { capabilities: v.capabilities } : {}),
+    ...(v.ctxWindow ? { ctx_window: v.ctxWindow } : {}),
   }
   appendLog(`${VERDICT_FILE_PREFIX}${localDateStr(new Date(at))}.jsonl`, JSON.stringify(entry) + '\n')
 }
@@ -317,7 +387,17 @@ function verdictFromJsonl(e: Record<string, unknown>): ProbeVerdict | undefined 
   if (e.unverified === true) evidence.unverified = true
   const advisory = e.advisory && typeof e.advisory === 'object' && !Array.isArray(e.advisory) ? (e.advisory as Record<string, unknown>) : undefined
   const capabilities = capabilityRecordsFromJsonl(e.capabilities)
-  return { provider, keyFp, model, state, evidence, ...(advisory ? { advisory } : {}), ...(capabilities ? { capabilities } : {}) }
+  const ctxWindow = ctxWindowFromJsonl(e.ctx_window)
+  return {
+    provider,
+    keyFp,
+    model,
+    state,
+    evidence,
+    ...(advisory ? { advisory } : {}),
+    ...(capabilities ? { capabilities } : {}),
+    ...(ctxWindow ? { ctxWindow } : {}),
+  }
 }
 
 /** 启动回放：按天序读 probe-*.jsonl 重建热态（后写覆盖先写 = 最新证据胜；坏行跳过不致命）。
@@ -357,10 +437,17 @@ export async function replayProbeVerdicts(rt: GatewayRuntime): Promise<number> {
       if (!v) continue
       const key = verdictKey(v.provider, v.keyFp, v.model)
       // 回放按时间序后写覆盖先写；能力记录例外——按标记合并累积（多探针结论并存，
-      // 不被后写的非能力样本冲掉，与热态 mergeCapabilityRecord 的累积语义一致）
+      // 不被后写的非能力样本冲掉，与热态 mergeCapabilityRecord 的累积语义一致）；
+      // ctxWindow 同例——证据较新者胜、同 at 不覆盖（与热态 mergeCtxWindow 同款）
       const prevReplay = store.get(key)
       const capabilities = mergeCapabilityRecords(prevReplay?.capabilities, v.capabilities)
-      store.set(key, capabilities ? { ...v, capabilities } : v)
+      const prevCtx = prevReplay?.ctxWindow
+      const ctxWindow = v.ctxWindow ?? prevCtx
+      store.set(key, {
+        ...v,
+        ...(capabilities ? { capabilities } : {}),
+        ...(ctxWindow ? { ctxWindow } : {}),
+      })
       count++
     }
   }

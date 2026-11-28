@@ -17,15 +17,18 @@ export interface ModelProjectionOptions {
   includeSource?: boolean
   /** 探针实测能力（verdict.ts probeCapabilityView 派生，调用方按 (provider, model) 传入）：
    *  undefined=该模型无探针实证。capabilities 进 resolveModelMeta 探针层（位次 config > /models > probe > 内置表），
-   *  at 供徽标「实测」态带探针时间戳 */
-  probe?: { capabilities?: string[]; at?: number }
+   *  at 供徽标「实测」态带探针时间戳。context_window 为 ctx 探针档位实测（probeContextWindowView
+   *  两级回退派生，model-meta-evolution 任务 3）：resolve 链形状不变，ctx 探针位在投影层应用——
+   *  config 显式值仍最高（meta.context_window ?? probe ?? 解析链），本投影链不传 upstream，探针
+   *  实际压的是内置表/目录值 */
+  probe?: { capabilities?: string[]; context_window?: number; at?: number }
 }
 export function projectModel(mid: string, meta: ModelMeta, opts: ModelProjectionOptions = {}): Record<string, unknown> {
   const r = resolveModelMeta(mid, meta, { probeCapabilities: opts.probe?.capabilities })
   const out: Record<string, unknown> = {
     id: mid,
     [opts.nameKey ? 'name' : 'display_name']: opts.nameKey ? meta.display_name || mid : (meta.display_name ?? null),
-    context_window: r?.context_window ?? null,
+    context_window: meta.context_window ?? opts.probe?.context_window ?? r?.context_window ?? null,
     max_output: r?.max_output ?? null,
   }
   if (opts.includeCapabilities) {
