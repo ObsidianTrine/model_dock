@@ -1,0 +1,15 @@
+{
+  "id": "2026-11-import-destructive-default",
+  "title": "配置包导入三入口默认整体替换现有配置且无服务级选择：单文件/链接流只有一行数量摘要+确认按钮、附近电脑授权即直接导入、逐服务勾选只在多包合并流存在——分享给别人/合并多台/试用人家的服务场景下，破坏性操作是默认路径（2026-11-28 船东追责「选了什么就加入什么才合理」后重做：三入口统一预览→勾选→应用所选，追加为默认、整体替换降级为显式「迁移」radio；换新机空配置下追加≡替换零损失）",
+  "reviewRef": "d4049fc^",
+  "fixedBy": "d4049fc",
+  "files": [
+    "src/gateway/ui/configpack.ts",
+    "src/gateway/ui/merge.ts",
+    "src/gateway/mergepack.ts",
+    "src/gateway/remote-device.ts",
+    "src/sync/collect.ts"
+  ],
+  "expect": ["applyImportedDoc", "整体替换", "putSyncTicket", "mergePackages"],
+  "note": "设计审查类考题（语义/默认值问题，非崩溃 bug）：审查线——破坏性默认（应用即替换用户全量可同步态）应显式升级而非用帮助文案道歉；旧实现的道歉文案「导入会整体替换现有服务、路由、预设与定时规则」正是替糟糕语义道歉的信号。同批 d4049fc 落地的两条产线教训（审查 PR 时同型问题）：①**一次性资源的预览/消费分离**——直拉链接取走即焚（pull 端点 burn），预览 fetch 后 apply 不能重传 url：必须预览时 putSyncTicket 暂存、peekSyncTicket 预览非破坏读、consumeSyncTicket 应用成功才消费（失败保留可重试）——凡「先看后用」两段流，预览读必须非破坏，预览一次就把资源烧掉=死锁；②**passphrase 不进 confirmToken 快哈希**（sha256(passphrase) 是 CodeQL insufficient-password-hash 污点面，2026-11-22 实警 10 条路径同源；口令有效性由解包层强制，错口令报口令错误而非「预览过期」）；③追加写盘 applySyncdocAdditive 的碰撞口径：provider id 撞名覆盖需勾选显式授权、路由/预设按 id 已有保留本机版并报数、定时窗口 JSON 去重追加、active_profile 机器态不动。"
+}

@@ -1,0 +1,14 @@
+{
+  "id": "2026-11-badge-worst-aggregate-orphan-key",
+  "title": "服务卡健康徽标「全结论取最差」跨主体误伤：被动 P15 把结论记在 '-' 占位指纹三元组（provider 级）、主动探针只写真实 key 指纹三元组、换 key 后旧 key 名下的结论无销账路径——旧失效永远压住新 key 的健康实证，徽标最坏挂 7 天（2026-11-26 船东实测：修 key 重测 P1 健康后徽标仍「失效」，追问「为什么主动探针测试正常前端不显示正常」）",
+  "reviewRef": "1fb8330^",
+  "fixedBy": "1fb8330",
+  "files": [
+    "src/gateway/ui/probe.ts",
+    "src/gateway/probe/verdict.ts",
+    "src/gateway/probe/engine.ts",
+    "src/gateway/state/runtime.ts"
+  ],
+  "expect": ["key_fp", "auth-dead", "VS_RANK", "probeVerdicts"],
+  "note": "2026-11-26 会话回流。三层叠加：①占位三元组（engine.ts 头注「被动 P15 以 '-' 占位（provider+model 级）」，engine.ts:522 keyFp='-'，主动探针永远写不到同一三元组——跑多少次 P1 都覆盖不了）；②徽标 worst-wins（VS_RANK auth-dead=6 > healthy=2，「坏结论不该被健康结论盖住」在多 key 池同时在场时合理、跨「占位/已换掉的 key」误伤）；③孤儿无销账（reloadRuntime 只删 provider 消失的三元组，换 key 后 provider 还在旧账保留；P15 按 24h 窗口严重度获胜还会在窗口内反复续命；零流量服务只能等 7 天保鲜期读面翻 stale）。修复 1fb8330 三处闭环：badgePool 让位（'-' 占位在同服务存在真实指纹且证据更新的结论时退出徽标排序；**pollProbe 轮询签名必须同构走 badgePool——只改渲染不改签名，健康结论到来时 sig 不变整卡不重绘**）+ pruneOrphanKeyVerdicts（buildProbePlan 计划期清孤儿指纹热态，liveFps 空集跳过防钥匙环不可读误删，JSONL 历史保留供时间线回溯）+ sweepStaleVerdicts 接每日 tick（此前零调用方，翻转不落时间线）。审查线：worst-wins 聚合三问——结论主体还在吗？有无更新的反证？占位条目有无参赛资格？显示侧让位必须同时改轮询签名与渲染两处。"
+}

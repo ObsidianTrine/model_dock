@@ -1,0 +1,12 @@
+{
+  "id": "2026-11-mgreview-col-ellipsis-td-padding",
+  "title": "导入审阅表「与本机关系」列宽按中文 pill 估算、漏算 td 自身 16px 左右内边距：「覆盖本机」pill ~70px > 84px−16px=68px 内容区，溢出 2px 触发 td 的 text-overflow 省略号，pill 右侧挂白点（2026-11-28 船东截图报障「覆盖本机后面为什么有白的点点」）；EN「Same source」pill ~88px 溢出更多——双语界面按单语言估宽的通病",
+  "reviewRef": "4d08532^",
+  "fixedBy": "4d08532",
+  "files": [
+    "src/gateway/ui/styles.ts",
+    "src/gateway/ui/merge.ts"
+  ],
+  "expect": ["84px", "text-overflow", "ellipsis", "padding"],
+  "note": "2026-11-28 会话回流（白点报障 → 修复列宽 84→116px，此前从 118 缩 84 时漏算）。根因：#mgReviewTable 全列 nowrap+ellipsis 定宽配方下，新增第 6 列宽度按「中文 4 字 pill」估算，未扣 td 自身 padding（td{padding:5px 8px} → 内容区=列宽−16px），pill 实宽超出内容区 2px 即触发省略号；省略号颜色取 td 文字色（白）画在彩色 pill 右侧，观感即「白点」。审查线：①定宽列口诀——可用宽 = 列宽 − 容器左右 padding，按**最宽语言栈**（双语界面通常 EN 更宽：'Same source' 11 字符 @12px ≈ 88px）+ 余量核定；②CSS 截断类视觉 bug 三不炸（不炸测试、不炸 tsc、不炸 ui-lint——happy-dom 不做布局计算），只能实机/截图发现，凡定宽列或 pill 文案改动必须自查「最宽语言 × 全部宿主列」；③文案缩短（7 字→4 字）顺手缩列宽时最容易漏算——改的是变量、忘的是常量。"
+}

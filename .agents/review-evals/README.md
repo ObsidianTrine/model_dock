@@ -93,6 +93,10 @@
 | 2026-11-spec-review-l0-newfile-overreject | spec 审查 L0 把任务引用的拟新建文件判结构 fail 提前 die（烧不到 L2）：research-verbatim-precision 任务 2 引用拟新建 test/orchestrator/research-verbatim.test.ts，首跑真 spec（2026-11-10）实测误判——「缺路径」机器分不清拟新建与 typo，确定性层管机械事实、语义裁决交 L2（新建=合法/改错路径=P1） | 2799230 | —（2026-11-11 入库，待首跑） |
 | 2026-11-spec-review-stale-baseline | spec design「现状」节基线漂移（主考题）：spec research-verdict-trust-fixes 2026-11-09 21:18 落盘、develop 21:31 合入 753a1b4（并行施工）——三处 orchestrator.mjs 行号锚漂 53-74 行（3376→3429 等）、research.mjs:296→:299、「buildVerifierPrompt 无发布/事件时间区分指引」声明失效、AC7 docs「逐字重试节」无任务认领、守卫插入点×新增仲裁轮顺序交互未讨论——审查船现状对账 4 P1 零误报判 rework（overall=73）；教训固化规约 §6（现状定位一律符号+函数名，行号只辅助）+ L0 基线漂移警告 | bd628f9 | —（2026-11-11 入库，⏸ 待适配：spec-review 题型，见「spec-review 题型适配缺口」节） |
 | 2026-11-spec-review-semantic-inversion | spec requirements 称非逐字 claim「降为 partial」，但对原判 contradicted 的 claim 置 partial 实为升权（aggregateCoherence 权重 0→0.5）+撤销一票否决——「降级」措辞与语义方向相反易误导实施方；审查船 P2 命中，要求改「强制置为」+补显式验收条目（语义方向倒置发现，质量标杆） | 0f941ec | —（2026-11-11 入库，⏸ 待适配：spec-review 题型，见「spec-review 题型适配缺口」节） |
+| 2026-11-relay-preventry-into-event-channel | 自动容灾链静态预剔留痕混进「偏离主选」事件通道：主选直连成功 200 也带 model_mismatch reason → warn 进错误环形缓冲、进不了成功页，健康流量系统性污染错误视图（2026-11-26 船东生产日志实证追问） | ae8c544 | —（2026-11-28 入库，⏳ 待首跑） |
+| 2026-11-badge-worst-aggregate-orphan-key | 服务卡健康徽标「全结论取最差」跨主体误伤：被动 P15 记 '-' 占位指纹三元组+主动探针写不到同一三元组+换 key 无销账——旧失效永远压住新 key 健康实证，徽标最坏挂 7 天（2026-11-26 船东实测追问） | 1fb8330 | —（2026-11-28 入库，⏳ 待首跑） |
+| 2026-11-mgreview-col-ellipsis-td-padding | 导入审阅表列宽按中文 pill 估算漏算 td 自身 16px 内边距：pill 溢出 2px 触发 td 省略号挂白点（船东截图报障）；EN「Same source」更宽——双语界面单语言估宽通病 | 4d08532 | —（2026-11-28 入库，⏳ 待首跑） |
+| 2026-11-import-destructive-default | 配置包导入三入口默认整包替换且无服务级选择（单包只有摘要行/附近授权即导入，勾选只在多包流有）——破坏性默认，船东追责后重做为「预览→勾选→应用所选」+追加语义（同批含 ticket peek/consume 分离与 passphrase 不进快哈希产线教训） | d4049fc | —（2026-11-28 入库，⏳ 待首跑） |
 
 **2026-10-31 合并 origin/develop 并账**：远端侧回灌批次 30 行考题并入上表——14 题已首跑全审出（10-30/31 GLM subagent 修复对回灌二/三/四轮，原文 runs/），16 题 ⏳ 待首跑、按既有口径不计入基线分母，下次全量跑分一并计入；远端侧原基线行（召回 34/34）由其上基线行（37/37）加本并账取代。
 **基线：召回 37/37 审出、零漏报**（10-29 claude CLI 8/8 + 10-30 GLM subagent 19/19 + 10-31 强审查者 9/9——见下方 T31 强复跑行）；噪声面 1/2 无误报（另 1 题经复核为出题标注错误、实为正例）。REVIEW.md 无需因漏报补强。此后任何审查者改动（REVIEW.md / prompt / 模型）全量跑分低于新基线（36/36，或按模型分段对齐）即不保留。新题入库流程（挖题 → dry → 实跑 → 如实记录，未审出照写）见上「怎么加新考题」。
@@ -169,6 +173,7 @@ node scripts/review-eval.mjs --out eval-report.md  # 报告落盘（默认只打
 - **2026-11-08 增补 1 题**（review.model 连坐收口回灌：214e449 引入 resolveEngine 起 model-only 配置即被静默丢弃，0fec018 解耦修复。与 0eb29bb freeSail / d6f5ae9 research.model 构成「规整层静默吞键」同型三连——编排配置面惯常事故形态，考 PR 审查者对「新配置键 + 规整层成对核对」的敏感度；dry 过）：首跑 2026-11-09 ✅（GLM-5.3-Flash，原文 runs/），并入基线待下次全量对齐。
 - **2026-11-11 增补 4 题**（ZCode 桌面端 15 分钟自由巡航对 2026-11-10 全天 57 提交的双船审查回灌，修复 020239f）：spec-autobuild-default-on（同日两卡授权语义对撞——「拆卡永远人工」承诺 vs 超时自动拆卡缺省开，单卡自洽合流才矛盾）、fuzzy-brief-strip-bypass（宽容面双侧对称剥离使拼接句免检——防线被自己的豁免短路）、sweep-lock-single-attempt（detached 任务按「锁空闲」假设写单次抢锁——多卡 drain 下概率性静默失效）、digest-specid-deadwire（新增可选参数有管道有文档有单测但零生产供给点——「测试绿+文档全」掩盖死接线）。四题共同教训：单卡全绿拦不住跨卡语义/时序/接线缺陷，巡航透镜（正确性之外的授权面、威胁模型、生产走查）与门禁互补。⏳ 待首跑。
 - **2026-11-11 增补 3 题**（spec review 首跑事故回流，按拆题惯例三题分立）：考点 2 走标准 diffRef 题型（bd628f9 引入 L0 files_hint fail→die，2799230 修 fail→warn），⏳ 待首跑；考点 1（主考题）/考点 3 为 spec-review 题型 ⏸ 待适配（spec 三件套 gitignore 物化不可达 + 出题对象为 L2 审查船，见「spec-review 题型适配缺口」节）——适配激活前不计入基线分母。
+- **2026-11-28 增补 4 题**（2026-11-26~28 船东报障/追责回灌：①relay 直连成功带 model_mismatch 误报——观测留痕通道要区分「已发生事件 vs 静态链构图」，ae8c544；②徽标 worst-wins 跨主体误伤（占位指纹三元组×孤儿 key 无销账×零调用方的清扫），审查线「worst-wins 聚合三问」+「显示侧让位必须同构改轮询签名」，1fb8330；③定宽列漏算 td 内边距触发省略号白点——CSS 视觉 bug 三不炸只能实机/截图抓，4d08532；④导入破坏性默认重做（设计审查类考题，含 ticket peek/consume 分离与 passphrase 不进快哈希产线教训），d4049fc。dry 全过）：4 题 ⏳ 待首跑，**首跑记录前不计入基线口径分母**；refs 均为本地 develop 提交，出题时已按 2026-11-02 教训自查可达性（随下次 push 转远端可达）。
 
 ## 噪音测量（clean 对照，2026-10-30 起建立）
 
