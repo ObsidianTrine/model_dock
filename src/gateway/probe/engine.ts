@@ -673,6 +673,7 @@ export async function runProbeSuite(rt: GatewayRuntime, opts: ProbeRunOptions): 
         ...(o.ms != null ? { ms: o.ms } : {}),
       },
       ...(o.advisory ? { advisory: o.advisory } : {}),
+      ...(o.ctxWindow ? { ctxWindow: o.ctxWindow } : {}),
     })
     touched.add(verdictKey(u.target.providerId, keyFp, u.target.model))
   }
