@@ -5,7 +5,7 @@
 
 > In one line: collect the base_url + key of every AI harness (Claude Code / ZCode / dsh / Codex / …) into ModelDock; each harness points at the local gateway once, and from then on switching providers or model mappings is one command, effective immediately.
 
-**Contents**: [1. Core concepts in three minutes](#1-core-concepts-in-three-minutes) · [2. Installation & build](#2-installation--build) · [3. First steps (recommended path)](#3-first-steps-recommended-path) · [4. What attach does to each harness](#4-what-attach-does-to-each-harness) · [5. Daily usage](#5-daily-usage) · [6. Web console](#6-web-console) · [7. Restore & uninstall (fully reversible)](#7-restore--uninstall-fully-reversible) · [8. Config file reference (~/.modeldock/)](#8-config-file-reference-modeldock) · [9. Gateway & ports](#9-gateway--ports) · [10. Troubleshooting](#10-troubleshooting)
+**Contents**: [1. Core concepts in three minutes](#1-core-concepts-in-three-minutes) · [2. Installation & build](#2-installation--build) · [3. First steps (recommended path)](#3-first-steps-recommended-path) · [4. What attach does to each harness](#4-what-attach-does-to-each-harness) · [5. Daily usage](#5-daily-usage) · [6. Web console](#6-web-console) · [7. Restore & uninstall (fully reversible)](#7-restore--uninstall-fully-reversible) · [8. Metadata self-evolution (experimental)](#8-metadata-self-evolution-experimental) · [9. Config file reference (~/.modeldock/)](#9-config-file-reference-modeldock) · [10. Gateway & ports](#10-gateway--ports) · [11. Troubleshooting](#11-troubleshooting)
 
 ## 1. Core concepts in three minutes
 
@@ -267,7 +267,59 @@ modeldock reset --deep                   # clean data: all of the above + delete
 
 > The menu bar / tray icon also has "Clean up data…": after a confirmation dialog it is equivalent to `modeldock reset --deep` — the exact same cleanup logic as the CLI.
 
-## 8. Config file reference (~/.modeldock/)
+## 8. Metadata self-evolution (experimental)
+
+An optional capability, off by default: model metadata (context window, capability tags) gets more accurate the more you use it — probe measurements no longer silently fall back to stale built-in values once their freshness window expires, and outdated built-in catalog entries are surfaced automatically. Every change goes through "proposal → your approval → then it sticks", and the program's own behavior is never self-modified (see the red lines below).
+
+### Switch & budget
+
+Add this section to config.toml to turn it on (omitting the whole section = fully off, zero background activity):
+
+```toml
+[evolve]
+enabled = true                    # master switch (false by default): when off, the ctx probe sends zero requests (skips are logged) and the diff detector does not run
+budget_tokens = 200000            # dedicated monthly budget for evolution activity (tokens, calendar month), fully separate from the probe budget [probe].budget_tokens — neither eats the other
+ctx_probe_max_runs_per_model = 4  # max ctx-probe runs per model per month
+ctx_probe_max_pad_tokens = 200000 # hard clamp on a single ctx-probe padding payload: requests above it are never sent (logged as skipped)
+```
+
+Three independent cost gates: switch off = zero requests; monthly budget exhausted = no more spend until the month resets; a single padding payload over the clamp = that run is skipped. Every skip and every spend is recorded in the ledger for auditing.
+
+### ctx probe: verifying a model's real context length
+
+Vendor-claimed context windows are not always accurate. The ctx probe sends one padding-heavy input at ≈90% of the claimed size to verify it: accepted → "≥ claim" confirmed; rejected → automatic step-down retries (1/2 → 1/4 → 1/8 → 1/16, floored at 8k) to find the measured ceiling, at most 4 tiers.
+
+```bash
+modeldock provider test <providerId> --probe ctx   # verify the context tier of the service's representative model
+```
+
+Cost note: some upstreams may still bill over-limit requests; the estimated spend is shown at the confirmation prompt before the run — nothing is sent until you confirm.
+
+### Diff proposals: stale catalog entries surface automatically
+
+While enabled, the daily maintenance pass reconciles model metadata across three sources — "built-in tables + presets vs. the models.dev catalog vs. local measurements/consolidated values" — and turns conflicts or stale entries into structured proposals (field, old value, new value, source, time). No spam: a field with a pending proposal, a field proposed less than 14 days ago, a proposal triplet you rejected, or an already-consolidated value is never re-proposed.
+
+### Review & consolidate: nothing changes without your approval
+
+```bash
+modeldock evolve list             # pending proposals (empty state / consolidated-store errors visible here too)
+modeldock evolve show <id>        # one proposal's diff + source
+modeldock evolve approve <id>     # approve and consolidate
+modeldock evolve reject <id>      # reject (this kind won't bother you again)
+modeldock evolve prune            # clean up decided proposal files
+```
+
+- Approving a **metadata** proposal writes it into the consolidation store `~/.modeldock/model-meta.json` (with source and timestamp; probe measurements no longer fall back to stale built-in values after their freshness window). Approving a **preset-fix** proposal (e.g. a vendor moved its API endpoint) writes a validated override into your `presets.json`. The machine never writes these two files on its own — your approval is always the deciding step.
+- Approved entries can be rolled back anytime: delete the entry and the built-in table takes over again; a missing or corrupt store file is treated as empty — zero-failure degradation.
+- The console's main page has a "Metadata evolution" panel (list + diff + one-click approve/reject) sharing the same proposal queue, semantics and permissions as the CLI.
+
+### Red line: the fixed core never self-evolves
+
+Relay, auth, failover decisions, circuit-breaker thresholds, probe verdict rules and security boundaries belong to the **fixed core** — they evolve only with released versions, and this engine has no write path that can touch them; it only produces model metadata and suggestions. Real traffic content (request/response bodies) and keys **never leave this machine**: they are never collected, never consolidated, never sent through any LLM pipeline; error text is always sanitized before being recorded.
+
+For each key's type and default, see the "Metadata evolution (evolve)" section of the [configuration reference](../reference/config-reference.md).
+
+## 9. Config file reference (~/.modeldock/)
 
 For the type, default and meaning of every config key, see the **[config.toml configuration reference](../reference/config-reference.md)** (this section lists the common shapes only).
 
@@ -320,14 +372,14 @@ upsert = { "$.provider.modeldock.baseURL" = "{base_url}", "$.provider.modeldock.
 
 Variable templates: `{token}` `{port}` `{base_url}` `{base_url_openai}`. Then `modeldock attach opencode` takes over.
 
-## 9. Gateway & ports
+## 10. Gateway & ports
 
 - Default `127.0.0.1:8687`, accessible from this machine only; if the port is taken it auto-increments and prints the actual port (attach writes the actual port).
 - Resident: `modeldock gateway install` registers auto-start on boot (launch on login + crash auto-restart on macOS/Linux; `gateway uninstall` removes it); `gateway status` shows the auto-start state and detects a stale launch path registered in the service (e.g. after an nvm upgrade).
 - Presets for overseas upstreams (OpenAI / Anthropic / Gemini…) default to `proxy = "env"`, reading the `HTTPS_PROXY` environment variable, clash-compatible; domestic upstreams connect directly.
 - Admin endpoints: `/_modeldock/health` and read endpoints need no auth locally; write operations require a same-origin request or the admin token (gateway.json, used by the CLI automatically). Visiting `http://127.0.0.1:8687` in a browser redirects to the Web console.
 
-## 10. Troubleshooting
+## 11. Troubleshooting
 
 | Symptom | Fix |
 |---|---|
