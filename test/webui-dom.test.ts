@@ -103,6 +103,11 @@ const MERGE_PREVIEW_FIXTURE: Record<string, any> = { ok: true }
 /** /_modeldock/sync/discover 夹具（附近电脑区分标识用例按需改写） */
 const SYNC_DISCOVER_FIXTURE: Record<string, any> = { ok: true, peers: [] }
 
+/** /_modeldock/sync/* 夹具（多机同步徽标/向导用例按需改写；precheck 默认 join 形态） */
+const SYNC_PRECHECK_FIXTURE: Record<string, any> = { state: 'join', rev: 41, ts: '2026-11-28T10:00:00.000Z', byDevid: 'mdksync_abc123def456' }
+const SYNC_SETUP_FIXTURE: Record<string, any> = { ok: true, joined: true, rev: 41, providers: 3, profiles: 2, presets: 0, scheduleRules: 0, envKeyRefs: [], missingKeys: [] }
+const SYNC_PAUSE_FIXTURE: Record<string, any> = { ok: true, paused: true }
+
 /** /_modeldock/lan 夹具（防火墙警示显隐用例按需改写；enabled/platform/firewall 三键） */
 const LAN_STATUS_FIXTURE: Record<string, any> = { ok: true, enabled: false, platform: 'win32', firewall: 'ok' }
 /** /_modeldock/evolve/* 夹具（元数据进化面板用例按需改写；默认 enabled=false 引导态） */
@@ -130,6 +135,10 @@ function stubFetch(): void {
     '/_modeldock/probe/ledger': () => ({ body: PROBE_LEDGER_FIXTURE }),
     '/_modeldock/merge/preview': () => ({ body: MERGE_PREVIEW_FIXTURE }),
     '/_modeldock/sync/discover': () => ({ body: SYNC_DISCOVER_FIXTURE }),
+    '/_modeldock/sync/precheck': () => ({ body: SYNC_PRECHECK_FIXTURE }),
+    '/_modeldock/sync/setup': () => ({ body: SYNC_SETUP_FIXTURE }),
+    '/_modeldock/sync/pause': () => ({ body: SYNC_PAUSE_FIXTURE }),
+    '/_modeldock/sync/resume': () => ({ body: { ok: true, paused: false } }),
     '/_modeldock/merge/apply': () => ({ body: { ok: true, report: { providers: [], profiles: [], presetCount: 0, scheduleRules: 0, overwrittenProviders: [], skippedProfiles: [] }, droppedProfiles: [] } }),
     '/_modeldock/evolve/proposals': () => ({ body: { ok: true, enabled: EVOLVE_FIXTURE.enabled, proposals: EVOLVE_FIXTURE.proposals } }),
     '/_modeldock/evolve/approve': () => EVOLVE_FIXTURE.decide && 'error' in EVOLVE_FIXTURE.decide ? { body: { ok: false, error: 'boom' }, raw: '{"ok":false,"error":"boom"}' } : { body: { ok: true } },
@@ -1677,6 +1686,76 @@ describe('桌面控制台 DOM（happy-dom 挂载）', () => {
       expect((document.getElementById('evolveMsg') as HTMLElement).textContent).toContain('批准失败')
     } finally {
       resetEvolve()
+      vi.stubGlobal('fetch', prev)
+    }
+  })
+})
+
+describe('多机同步徽标与设置向导（sync-setup-wizard）', () => {
+  it('五态徽标：未开启态可见可点进向导；已开启绿 pill 进状态面板；冲突琥珀；向导预检 join → 口令 → 完成', async () => {
+    const prev = globalThis.fetch
+    vi.stubGlobal('fetch', (url: string) => {
+      const p = String(url).split('?')[0]
+      if (p === '/_modeldock/sync/precheck') return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_PRECHECK_FIXTURE), text: () => Promise.resolve(JSON.stringify(SYNC_PRECHECK_FIXTURE)) })
+      if (p === '/_modeldock/sync/setup') return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_SETUP_FIXTURE), text: () => Promise.resolve(JSON.stringify(SYNC_SETUP_FIXTURE)) })
+      return prev(url)
+    })
+    const baseSync = OVERVIEW_FIXTURE.sync
+    try {
+      // ① 未开启：灰弱化 pill 可见可点 → 点击进设置向导（不再整颗隐藏——入口可发现性）
+      OVERVIEW_FIXTURE.sync = null
+      mountPage()
+      await flush()
+      const badge = document.getElementById('syncBadge') as HTMLElement
+      expect(badge.hidden).toBe(false)
+      expect(badge.className).toContain('dim')
+      expect(badge.textContent).toContain('多机同步')
+      badge.click()
+      expect((document.getElementById('syncOverlay') as HTMLElement).hidden).toBe(false)
+      expect(document.getElementById('syncBody')!.textContent).toContain('目标类型')
+      ;(document.getElementById('syncCloseBtn') as HTMLElement).click()
+
+      // ② 已开启：绿 pill → 状态面板（暂停按钮 + 目标行）
+      OVERVIEW_FIXTURE.sync = { mode: 'target', paused: false, lastAppliedRev: 41, targetLabel: '~/drive', devid: 'mdksync_x', lastPushTs: null, lastPullTs: null, lastConflictTs: null, lastError: null }
+      mountPage()
+      await flush()
+      const badge2 = document.getElementById('syncBadge') as HTMLElement
+      expect(badge2.className).toContain('ok')
+      badge2.click()
+      expect(document.getElementById('syncBody')!.textContent).toContain('已开启')
+      expect(document.getElementById('syncBody')!.textContent).toContain('~/drive')
+      expect(document.getElementById('syncPauseBtn')).toBeTruthy()
+
+      // ③ 冲突态：琥珀 pill + 面板内冲突卡
+      OVERVIEW_FIXTURE.sync.lastConflictTs = '2026-11-28T10:00:00.000Z'
+      mountPage()
+      await flush()
+      expect((document.getElementById('syncBadge') as HTMLElement).className).toContain('warn')
+      ;(document.getElementById('syncBadge') as HTMLElement).click()
+      expect(document.getElementById('syncBody')!.textContent).toContain('最近冲突')
+
+      // ④ 向导全链：预检 join 卡 → 口令解锁按钮 → setup 成功 → 完成页（已加入）
+      OVERVIEW_FIXTURE.sync = null
+      mountPage()
+      await flush()
+      ;(document.getElementById('syncBadge') as HTMLElement).click()
+      const input = document.getElementById('syncDirInput') as HTMLInputElement
+      input.value = '/tmp/drive-demo'
+      input.dispatchEvent(new Event('input'))
+      vi.advanceTimersByTime(800) // 防抖窗口
+      await flush()
+      expect(document.getElementById('syncPreSlot')!.textContent).toContain('发现已有同步谱系')
+      const p1 = document.getElementById('syncPass1') as HTMLInputElement
+      const go = document.getElementById('syncGoBtn') as HTMLButtonElement
+      expect(go.disabled).toBe(true)
+      p1.value = 'pass-1234'
+      p1.dispatchEvent(new Event('input'))
+      expect(go.disabled).toBe(false)
+      go.click()
+      await flush()
+      expect(document.getElementById('syncBody')!.textContent).toContain('已加入多机同步')
+    } finally {
+      OVERVIEW_FIXTURE.sync = baseSync
       vi.stubGlobal('fetch', prev)
     }
   })

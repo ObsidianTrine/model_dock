@@ -1,0 +1,129 @@
+// sync-setup-wizard：多机同步设置端点 E2E。全链走 server.listen(0) 随机端口 + fakeHome 隔离，
+// 无模块 mock（isolate:false 雷区规避）。覆盖：预检四态（notfound/warn/join）、setup 新建→加入、
+// 口令不符 400 且目标不污染（rev 不前进）、暂停/恢复幂等、鉴权负例 401、参数守卫 400。
+import fs from 'node:fs'
+import http from 'node:http'
+import os from 'node:os'
+import path from 'node:path'
+import { AddressInfo } from 'node:net'
+import { describe, expect, it } from 'vitest'
+import { fakeHome } from './helpers.js'
+import { buildRuntime } from '../src/gateway/state.js'
+import { createGatewayServer } from '../src/gateway/server.js'
+import { readSyncState } from '../src/sync/state.js'
+import type { Config } from '../src/config/types.js'
+
+const ADMIN = 'admin-tok'
+
+function listenEphemeral(server: http.Server): Promise<number> {
+  return new Promise((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(0, '127.0.0.1', () => resolve((server.address() as AddressInfo).port))
+  })
+}
+
+function request(port: number, reqPath: string, headers: Record<string, string> = {}, body?: string): Promise<{ status: number; body: string }> {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port, path: reqPath, headers, method: body !== undefined ? 'POST' : 'GET' }, (res) => {
+      let data = ''
+      res.on('data', (c) => (data += c))
+      res.on('end', () => resolve({ status: res.statusCode ?? 0, body: data }))
+    })
+    req.on('error', reject)
+    if (body !== undefined) req.write(body)
+    req.end()
+  })
+}
+
+function adminPost(port: number, reqPath: string, body: unknown): Promise<{ status: number; body: string }> {
+  return request(port, reqPath, { 'content-type': 'application/json', 'x-modeldock-admin': ADMIN }, JSON.stringify(body))
+}
+
+function baseConfig(): Config {
+  return {
+    version: 1,
+    active_profile: 'demo',
+    security: { store: 'file' },
+    providers: { A: { name: 'A', base_url: 'http://a.example', protocol: 'anthropic', auth_style: 'bearer', key_ref: 'k1' } },
+    profiles: { demo: { provider: 'A', default_model: 'm1' } },
+    harness: {},
+  } as never as Config
+}
+
+async function setup() {
+  const h = fakeHome()
+  const rt = buildRuntime(baseConfig(), ADMIN)
+  const server = createGatewayServer(rt, { port: 0, autoHolidayRefresh: false, autoCatalogRefresh: false, autoModelProbe: false })
+  const port = await listenEphemeral(server)
+  return {
+    port,
+    close: () => {
+      server.closeAllConnections?.()
+      server.close()
+      h.restore()
+    },
+  }
+}
+
+describe('多机同步设置端点（sync-setup-wizard）', () => {
+  it('全链：预检 warn/notfound → setup 新建 rev1 → 预检 join → 加入 → 口令错 400 不污染 → 暂停/恢复幂等', async () => {
+    const s = await setup()
+    // 模拟网盘目录：放系统临时目录（测试指南口径），finally 清理
+    const drive = fs.mkdtempSync(path.join(os.tmpdir(), 'mdk-drive-sim-'))
+    try {
+      // ① 目录存在但无谱系 → warn（孤岛警示态）
+      let r = await adminPost(s.port, '/_modeldock/sync/precheck', { dir: drive })
+      expect(r.status).toBe(200)
+      expect(JSON.parse(r.body).state).toBe('warn')
+      // ② 目录不存在 → notfound
+      r = await adminPost(s.port, '/_modeldock/sync/precheck', { dir: path.join(drive, 'nope') })
+      expect(JSON.parse(r.body).state).toBe('notfound')
+      // ③ setup 新建：本机为第 1 版，sync.json 落盘
+      r = await adminPost(s.port, '/_modeldock/sync/setup', { dir: drive, passphrase: 'pass-1234' })
+      expect(r.status).toBe(200)
+      const created = JSON.parse(r.body)
+      expect(created.joined).toBe(false)
+      expect(created.rev).toBe(1)
+      expect((await readSyncState())?.mode).toBe('target')
+      // ④ 预检变 join（谱系已在）
+      r = await adminPost(s.port, '/_modeldock/sync/precheck', { dir: drive })
+      const joined = JSON.parse(r.body)
+      expect(joined.state).toBe('join')
+      expect(joined.rev).toBe(1)
+      // ⑤ 同口令加入：joined=true
+      r = await adminPost(s.port, '/_modeldock/sync/setup', { dir: drive, passphrase: 'pass-1234' })
+      expect(JSON.parse(r.body).joined).toBe(true)
+      // ⑥ 口令不符 → 400，目标不污染（rev 不前进）
+      r = await adminPost(s.port, '/_modeldock/sync/setup', { dir: drive, passphrase: 'wrong-pass' })
+      expect(r.status).toBe(400)
+      r = await adminPost(s.port, '/_modeldock/sync/precheck', { dir: drive })
+      expect(JSON.parse(r.body).rev).toBe(1)
+      // ⑦ 暂停/恢复：幂等、状态落盘
+      r = await adminPost(s.port, '/_modeldock/sync/pause', {})
+      expect(JSON.parse(r.body).paused).toBe(true)
+      r = await adminPost(s.port, '/_modeldock/sync/pause', {})
+      expect(JSON.parse(r.body).paused).toBe(true)
+      expect((await readSyncState())?.paused).toBe(true)
+      r = await adminPost(s.port, '/_modeldock/sync/resume', {})
+      expect(JSON.parse(r.body).paused).toBe(false)
+      expect((await readSyncState())?.paused).toBe(false)
+    } finally {
+      fs.rmSync(drive, { recursive: true, force: true })
+      s.close()
+    }
+  })
+
+  it('守卫：无 admin 头 401、空目录 400、无口令 400', async () => {
+    const s = await setup()
+    try {
+      const r = await request(s.port, '/_modeldock/sync/precheck', { 'content-type': 'application/json' }, JSON.stringify({ dir: '/tmp' }))
+      expect(r.status).toBe(401)
+      const r2 = await adminPost(s.port, '/_modeldock/sync/precheck', { dir: '   ' })
+      expect(r2.status).toBe(400)
+      const r3 = await adminPost(s.port, '/_modeldock/sync/setup', { dir: 'x' })
+      expect(r3.status).toBe(400)
+    } finally {
+      s.close()
+    }
+  })
+})
