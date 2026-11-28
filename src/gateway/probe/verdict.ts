@@ -242,9 +242,11 @@ export function applyVerdictEvidence(rt: GatewayRuntime, input: ProbeVerdictInpu
   if (!prev) {
     const v: ProbeVerdict = { provider: input.provider, keyFp: input.keyFp, model: input.model, state: 'unverified', evidence: ev }
     if (input.kind === 'jittery') {
-      // 首样本不立状态：jittery 未达共识前一律 unverified（防止一次抖动直接定健康/判死）
+      // 首样本不立状态：jittery 未达共识前一律 unverified（防止一次抖动直接定健康/判死）。
+      // 缓冲存未打标的干净 ev——共识翻转后取胜出样本的原证据不带 unverified 残留（评测首跑
+      // 发现：首样本曾存打标证据，作为多数派胜出者时污染翻状态后的 evidence 并落盘回放）
       v.evidence = { ...ev, unverified: true }
-      v.pending = [{ state: input.state ?? 'unverified', evidence: v.evidence }]
+      v.pending = [{ state: input.state ?? 'unverified', evidence: ev }]
     } else if (input.state) {
       v.state = input.state
     }
