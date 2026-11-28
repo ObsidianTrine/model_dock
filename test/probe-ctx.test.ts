@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
+import fs from 'node:fs'
 import { buildRuntime } from '../src/gateway/state.js'
 import type { GatewayRuntime } from '../src/gateway/state.js'
 import { runProbeSuite } from '../src/gateway/probe/engine.js'
 import type { ProbeTransport } from '../src/gateway/probe/engine.js'
 import { getProbeRunner } from '../src/gateway/probe/runners/index.js'
 import { ctxLadderTokens, ctxPadTarget, ctxPendingConfirmTake, evolveGateView } from '../src/gateway/probe/ctxgate.js'
+import { modelMetaPath } from '../src/util/paths.js'
 import { isCtxLengthRejection } from '../src/gateway/probe/runners/ctx.js'
 import { getProbeVerdict } from '../src/gateway/probe/verdict.js'
 import { readProbeLedger, recordProbeLedgerEntry } from '../src/gateway/probe/ledger.js'
@@ -74,6 +76,14 @@ describe('probe-ctx · 档位验证（runner）', () => {
       expect(a?.tier_tokens).toBe(100_000)
       expect(a?.bound_tokens).toBe(90_000) // ≈claim×90%
       expect(a?.rejected_pad_tokens).toEqual([])
+      // ctxWindow 断链修复（ctx-window-settle-fix）：实测上界落 verdict.ctxWindow（热态+JSONL），
+      // 且沉淀钩子（[evolve] 开时）固化进 L4 model-meta.json——此前只挂 advisory、沉淀链断
+      expect(v?.ctxWindow?.value).toBe(100_000)
+      expect(fs.existsSync(modelMetaPath())).toBe(true)
+      const meta = JSON.parse(fs.readFileSync(modelMetaPath(), 'utf8')) as {
+        entries: Record<string, Record<string, { context_window?: { v: number; source: string } }>>
+      }
+      expect(meta.entries.pv?.['m-ctx']?.context_window).toMatchObject({ v: 100_000, source: 'probe:ctx' })
     } finally {
       h.restore()
     }

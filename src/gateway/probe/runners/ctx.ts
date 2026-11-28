@@ -101,7 +101,7 @@ export async function runCtx(ctx: ProbeUnitContext): Promise<ProbeUnitOutcome> {
         claim_verified: i === 0,
         rejected_pad_tokens: [...rejectedPadTokens],
       }
-      return { state: 'healthy', status: r.status, ms, calls, advisory }
+      return { state: 'healthy', status: r.status, ms, calls, advisory, ctxWindow: { value: tier } }
     }
     if (!isCtxLengthRejection(r.status, r.bodyText)) {
       // 非超限拒绝：真实失败按家族统一口径归档（auth-dead/quota/429 退避/degraded）
