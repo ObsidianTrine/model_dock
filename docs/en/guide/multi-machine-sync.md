@@ -190,6 +190,6 @@ Sync is the "continuous two-way" option. For a **one-time migration** or a **sam
 |---|---|---|
 | Encrypted config package (file) | `modeldock config export` → `config import` | one-time migration & backup; WeChat / USB transfer |
 | One-time LAN link | console "Phone Remote" panel → "Share config to nearby computers…" | migration on the same Wi-Fi; valid 10 minutes, void after one fetch |
-| Nearby-computer picker | new machine "Import from another computer" → "Search nearby computers…" | same subnet, no copy-paste (UDP broadcast; the old machine confirms) |
+| Nearby-computer picker | new machine "Import from another computer" → "Search nearby computers…" | same subnet, no copy-paste (UDP broadcast; the old machine confirms); cards show port/version so multiple instances on one machine are tellable apart |
 | **Drive-based continuous sync** | `modeldock sync setup` (this document) | **many machines staying in lockstep; change once, all follow** |
 | Cloud hub | `modeldock sync enroll --server … --code …` | self-hosted control plane, remote service switching from the phone ([deploy-cloud.md](deploy-cloud.md)) |

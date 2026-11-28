@@ -557,7 +557,9 @@ code{font-family:var(--mono);font-size:var(--fs-sm);background:var(--bg);border:
 /* 导入弹层选项卡：三个互斥来源各一页（走 kit 的 .seg.grow，选中蓝底白字） */
 #importTabs{margin:0 0 14px}
 #impPeers .peercard{display:flex;align-items:center;gap:10px;border:1px solid var(--border);border-radius:var(--r-sm);padding:10px 12px;margin:0 0 8px}
-#impPeers .peercard .pname{flex:1;min-width:0;word-break:break-all;font-weight:600}
+#impPeers .peercard .pcol{flex:1;min-width:0}
+#impPeers .peercard .pname{word-break:break-all;font-weight:600}
+#impPeers .peercard .psub{display:block;color:var(--muted);font-size:var(--fs-xs);margin-top:2px;word-break:break-all}
 .legacyrow{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--border)}
 .legacyrow:last-child{border-bottom:none}
 .legacyrow .lname{flex:1;min-width:0;word-break:break-all;font-size:var(--fs-base)}

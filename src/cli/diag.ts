@@ -7,6 +7,7 @@ import { loadConfig, mutateConfig } from '../config/store.js'
 import { DEFAULT_LOG_RETENTION_DAYS, type Config, type ProviderConfig } from '../config/types.js'
 import { getSecret, parseKeyRef, pickFileCipher, providerKeyRefs, verifySecretsStore } from '../config/secrets.js'
 import { debugEnabled } from '../gateway/state/debuglog.js'
+import { firewallFix, firewallManualCommand, firewallStatus, type FirewallStatus } from '../gateway/firewall.js'
 import { allAdapters } from '../adapters/registry.js'
 import { collectClientSecurityFindings } from '../mcp/security.js'
 import { autostartKind, installAutostart, parseRunCommandLine, windowsStartupPath, windowsRunValueMirrorFile,
@@ -81,7 +82,7 @@ export type DoctorLevel = 'ok' | 'warn' | 'bad' | 'info'
 export interface DoctorFix {
   /** 稳定 kind（--json 消费方按它识别修复动作） */
   kind: 'start-gateway' | 'restart-gateway' | 'model-refresh' | 'attach' | 'set-proxy'
-    | 'remove-dangling-profiles' | 'autostart-cleanup' | 'reinstall-autostart' | 'prune-logs'
+    | 'remove-dangling-profiles' | 'autostart-cleanup' | 'reinstall-autostart' | 'prune-logs' | 'firewall-allow'
   /** 修复对象（provider/harness id 或 profile 名单） */
   target?: string
   /** 需用户把关的修复（依赖外部环境/动第三方状态）：无 --yes 时先确认。attach 例外——自身 diff 确认流程已把关 */
@@ -442,6 +443,30 @@ async function gatewayE2ETest(live: GatewayStateFile, profileName: string): Prom
   }
 }
 
+/** win.firewall 检查项构造（纯函数，跨平台单测用）：missing → bad + 提权修复；ok → ok；unknown → null。 */
+export function winFirewallFinding(fw: FirewallStatus, manualCmd: string): DoctorFinding | null {
+  if (fw === 'missing') {
+    return {
+      id: 'win.firewall',
+      level: 'bad',
+      msg: t('Windows 防火墙未放行 ModelDock：附近电脑导入与手机远程都连不上本机', 'Windows Firewall has not allowed ModelDock: nearby import and the mobile console cannot reach this machine'),
+      hint: t('控制台「手机远程」卡可一键放行（弹一次 UAC）；或以管理员运行：{cmd}', 'Allow from the console "Mobile console" card (one UAC prompt), or run as administrator: {cmd}', { cmd: manualCmd }),
+      fix: {
+        kind: 'firewall-allow',
+        confirm: true, // 动系统防火墙状态，须用户把关（--yes 静默）
+        label: t('提权放行防火墙（弹一次 UAC 确认）', 'Allow through the firewall elevated (one UAC prompt)'),
+        run: async () => {
+          const r = await firewallFix()
+          if (!r.ok) throw new Error(r.message)
+          return r.message
+        },
+      },
+    }
+  }
+  if (fw === 'ok') return { id: 'win.firewall', level: 'ok', msg: t('Windows 防火墙已放行（入站限同网段）', 'Windows Firewall allows ModelDock (inbound from the local subnet only)') }
+  return null
+}
+
 export async function collectDoctorFindings(deps: DoctorDeps = {}, opts: { deep?: boolean } = {}): Promise<DoctorFinding[]> {
   const F: DoctorFinding[] = []
   const ok = (id: string, msg: string) => F.push({ id, level: 'ok', msg })
@@ -517,6 +542,13 @@ export async function collectDoctorFindings(deps: DoctorDeps = {}, opts: { deep?
         ),
       })
     }
+  }
+
+  // Windows 防火墙放行（2026-11）：win32 + 手机远程开启才检（未开 LAN 时 beacon/监听器都不在，无此依赖）。
+  // 非 SEA dev 进程（tsx/node.exe）firewallStatus 给 'unknown' → 不出检查项（程序级规则本就不适用）。
+  if (process.platform === 'win32' && cfg.lan?.enabled) {
+    const fwFinding = winFirewallFinding(await firewallStatus(true), firewallManualCommand())
+    if (fwFinding) F.push(fwFinding)
   }
 
   // ── 分组并行段（perf-p2-polish）：密钥库验证、跨机密文、网关存活/端口/watch/自启/悬空、

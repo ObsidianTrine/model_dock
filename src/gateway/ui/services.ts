@@ -223,8 +223,13 @@ export const UI_JS_SERVICES = `  function visibleServices() {
       var alt = document.getElementById('lanAlt')
       var altUrls = document.getElementById('lanAltUrls')
       var winHint = document.getElementById('lanWinHint')
+      var fwHint = document.getElementById('lanFwHint')
+      var fwBtn = document.getElementById('lanFwBtn')
       applyLanPill(r.enabled)
       if (winHint) winHint.hidden = r.platform !== 'win32'
+      // Windows 防火墙未放行（r.firewall='missing' 且平台为 win）：警示 + 一键放行；ok/unknown/非 win 一律隐藏
+      if (fwHint) fwHint.hidden = r.platform !== 'win32' || r.firewall !== 'missing'
+      if (fwBtn && !fwBtn.onclick) fwBtn.onclick = function () { fixFirewall(fwBtn) }
       if (r.enabled && r.qrcode) {
         qr.innerHTML = r.qrcode
         url.textContent = (r.urls && r.urls[0]) || ''
@@ -244,6 +249,22 @@ export const UI_JS_SERVICES = `  function visibleServices() {
         url.onclick = null
       }
     }).catch(function (e) { toast(t('获取手机远程状态失败：', 'Failed to load mobile console status: ') + e.message, false) })
+  }
+  // Windows 防火墙一键放行：UAC 提权写规则（用户点一次系统确认），完成后重查翻转警示显隐。
+  // 等待期最长可达 UAC 停留时长，timeoutMs 放宽到 120s（默认 8s 必超时——P14 同款坑）
+  function fixFirewall(btn) {
+    if (btn.disabled) return
+    btn.disabled = true
+    var old = btn.textContent
+    btn.textContent = t('放行中…', 'Allowing…')
+    api('/lan/firewall-fix', { method: 'POST', timeoutMs: 120000 })
+      .then(function () { toast(t('已放行：附近电脑与手机现在可以连上本机', 'Allowed: nearby computers and phones can now reach this machine'), true) })
+      .catch(function (e) { toast(t('未放行：', 'Not allowed: ') + e.message, false) })
+      .then(function () {
+        btn.disabled = false
+        btn.textContent = old
+        loadLanStatus()
+      })
   }
   loadLanStatus() // 初始开关状态（开/关一眼可见）
 

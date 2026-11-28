@@ -20,7 +20,7 @@ import { adminAuthorized, cookieValueRe, hostAllowed, safeCookieDecode } from '.
 import { hAttachApply, hAttachPlan, hDetach, hHarnessEnv, hHarnessMode, hHarnessRoute, hHarnessUsage, hProvisionHarness, hRenewHarness, hRevokeHarness } from './routes/harness.js'
 import { hModelAvailability, hProbeLedger, hProbeRun, hProbeRunProgress, hProbeTimeline, hProbeTrend, hProbeVerdicts } from './routes/probe.js'
 import { hAutoRoute, hFetchModels, hHolidaysCn, hImportApply, hImportDetect, hImportDismiss, hKey, hProfile, hRevealKey, hSchedule, hServiceAdd, hServiceDelete, hServiceModelFallback, hServiceUpdate, hSwitch, hUse } from './routes/services.js'
-import { hAutostart, hConfig, hLanGet, hLanPost, hModelCatalog, hMetrics, hReload, hReset, hRotate, hStatus, hTest, hTierValidate } from './routes/system.js'
+import { hAutostart, hConfig, hLanFirewallFix, hLanGet, hLanPost, hModelCatalog, hMetrics, hReload, hReset, hRotate, hStatus, hTest, hTierValidate } from './routes/system.js'
 import { hLogs, hLogsQuery, hPricingLookup, hUsage } from './routes/usage.js'
 import { getRenderedUI } from './ui-cache.js'
 import { t, type Bilingual } from '../util/i18n.js'
@@ -123,6 +123,7 @@ const ADMIN_ROUTES: Map<string, AdminHandler> = new Map(Object.entries({
   'POST /_modeldock/schedule/holidays-cn': hHolidaysCn,
   'GET /_modeldock/lan': hLanGet,
   'POST /_modeldock/lan': hLanPost,
+  'POST /_modeldock/lan/firewall-fix': hLanFirewallFix,
   'POST /_modeldock/sync/offer': hSyncOffer,
   'POST /_modeldock/sync/import': hSyncImport,
   'POST /_modeldock/config/export': hConfigExport,

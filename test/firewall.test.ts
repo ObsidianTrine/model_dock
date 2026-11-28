@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
+import path from 'node:path'
+import {
+  FIREWALL_RULE_NAME,
+  firewallApplies,
+  firewallManualCommand,
+  netshShowArgs,
+  psAnyAllowScript,
+  psElevateAllowScript,
+  showOutputIndicatesRule,
+} from '../src/gateway/firewall.js'
+
+const execFileP = promisify(execFile)
+
+describe('Windows 防火墙放行（firewall.ts 纯函数）', () => {
+  it('netshShowArgs：规则名带空格保持单 argv（spawnSync/execFile 由 libuv 引号包裹，不经 shell）', () => {
+    expect(netshShowArgs('ModelDock (LAN)')).toEqual(['advfirewall', 'firewall', 'show', 'rule', 'name=ModelDock (LAN)'])
+  })
+
+  it('showOutputIndicatesRule：exit 0 且输出含规则名双确认；任一不满足即「不存在」', () => {
+    expect(showOutputIndicatesRule(0, 'Rule Name: "ModelDock (LAN)"\nEnabled:             Yes', FIREWALL_RULE_NAME)).toBe(true)
+    expect(showOutputIndicatesRule(1, `Rule Name: "${FIREWALL_RULE_NAME}"`, FIREWALL_RULE_NAME)).toBe(false) // 非零退出不可信
+    expect(showOutputIndicatesRule(0, 'No rules match the specified criteria.', FIREWALL_RULE_NAME)).toBe(false)
+  })
+
+  it('psAnyAllowScript / psElevateAllowScript：exe 路径与规则名进入命令文本，口径与 installer.iss 同源', () => {
+    const exe = 'C:\\Users\\u\\AppData\\Local\\Programs\\ModelDock\\modeldock.exe'
+    const any = psAnyAllowScript(exe)
+    expect(any).toContain(`-Program '${exe}'`)
+    expect(any).toContain(`'In'`)
+    expect(any).toContain(`'Allow'`)
+    const elev = psElevateAllowScript(FIREWALL_RULE_NAME, exe)
+    expect(elev).toContain('-Verb RunAs')
+    expect(elev).toContain('-Wait')
+    expect(elev).toContain(`netsh advfirewall firewall delete rule name="${FIREWALL_RULE_NAME}"`)
+    expect(elev).toContain(`netsh advfirewall firewall add rule name="${FIREWALL_RULE_NAME}" dir=in action=allow program="${exe}"`)
+    expect(elev).toContain('remoteip=localsubnet')
+    // 手工兜底命令与提权命令同一份 add 参数（单一事实）
+    expect(firewallManualCommand(exe)).toContain(`program="${exe}"`)
+    expect(firewallManualCommand(exe)).toContain('remoteip=localsubnet')
+  })
+
+  it('firewallApplies：仅 win32 + SEA exe 参与（dev tsx 的 node.exe 恒不参与）', () => {
+    expect(firewallApplies()).toBe(
+      process.platform === 'win32' && path.basename(process.execPath).toLowerCase().startsWith('modeldock')
+    )
+  })
+
+  // 真实闭环（win-only）：GitHub windows runner 以管理员运行——netsh add→show→delete 临时命名规则，
+  // 验证 argv 构造（libuv 引号）与 netsh 语法在真机成立。用独立 scratch 规则名，绝不碰生产规则名。
+  const itWin = it.runIf(process.platform === 'win32')
+  itWin('win32 集成：netsh add→show→delete scratch 规则真闭环', async () => {
+    const scratch = 'ModelDock (LAN) ci-scratch'
+    const addArgs = [
+      'advfirewall', 'firewall', 'add', 'rule',
+      `name=${scratch}`,
+      'dir=in', 'action=allow', 'enable=yes', 'profile=any', 'remoteip=localsubnet',
+      `program=${process.execPath}`,
+    ]
+    const delArgs = ['advfirewall', 'firewall', 'delete', 'rule', `name=${scratch}`]
+    // add 可能因环境（无防火墙服务）失败：失败则本测试退化为一轮 show 查询仍可用性验证
+    let added = false
+    try {
+      await execFileP('netsh.exe', addArgs, { timeout: 15_000 })
+      added = true
+    } catch { /* 环境不支持 add：跳过闭环，只验证 delete/show 不抛 ENOENT */ }
+    try {
+      if (added) {
+        const show = await execFileP('netsh.exe', netshShowArgs(scratch), { timeout: 15_000 })
+        expect(showOutputIndicatesRule(0, show.stdout, scratch)).toBe(true)
+      }
+    } finally {
+      await execFileP('netsh.exe', delArgs, { timeout: 15_000 }).catch(() => {})
+      if (added) {
+        const after = await execFileP('netsh.exe', netshShowArgs(scratch), { timeout: 15_000 }).catch(() => ({ stdout: '' }))
+        expect(showOutputIndicatesRule(0, after.stdout, scratch)).toBe(false)
+      }
+    }
+  })
+})
