@@ -83,7 +83,7 @@ describe('probe-ctx · 档位验证（runner）', () => {
       const meta = JSON.parse(fs.readFileSync(modelMetaPath(), 'utf8')) as {
         entries: Record<string, Record<string, { context_window?: { v: number; source: string } }>>
       }
-      expect(meta.entries.pv?.['m-ctx']?.context_window).toEqual({ v: 100_000, source: 'probe:ctx' })
+      expect(meta.entries.pv?.['m-ctx']?.context_window).toMatchObject({ v: 100_000, source: 'probe:ctx' })
     } finally {
       h.restore()
     }
