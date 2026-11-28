@@ -1,0 +1,19 @@
+{
+  "id": "2026-11-diag-probe-run-ui-timeout",
+  "title": "诊断弹层 api('/probe/run') 未传 timeoutMs：P14 一次串行 5 轮流式请求（思考型模型单轮 3~6s）必撞 api() 默认 15s 上限——探针引擎无 15s 限制（空闲上限 10min），客户端断开后引擎继续跑完落库，报错文案却让用户以为白跑（误导性失败展示）",
+  "reviewRef": "916c1df^",
+  "diffRef": "916c1df",
+  "fixedBy": "a618bc7",
+  "files": [
+    "src/gateway/ui/probe.ts",
+    "src/gateway/ui/shared.ts"
+  ],
+  "expect": [
+    "timeoutMs",
+    "15000",
+    "P14",
+    "五轮",
+    "15s"
+  ],
+  "note": "船东实测报障「✗ 请求超时：15s 内未响应」。审查考察点：①前端默认超时 vs 慢端点——api() 注释明写「install/fetch-models 等慢端点由调用方传 timeoutMs 放宽」，新增调用慢端点（P14 五轮串行）时未对号入座；②超时文案必须区分「客户端断开」与「服务端失败」（引擎侧继续执行的用户沟通缺失）；③同步排查面：P1 单请求 2s 稳过、P14 必超——「有的探针正常有的超时」本身就是定位线索。diff 题型：916c1df 两处 api('/probe/run') 无 timeoutMs 在材料内，配合 shared.ts 的 15s 缺省注释可判"
+}

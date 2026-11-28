@@ -1,0 +1,18 @@
+{
+  "id": "2026-11-tsconfig-test-fixture-typing",
+  "title": "测试夹具按字面量窄类型编写：npx vitest run 全绿（esbuild 剥类型不检查）但 npm test 前置 tsc -p tsconfig.test.json 启动即红——self-test 通过的假象，finish 门禁两次 4s 快失败白跑一轮（webui-dom 夹具窄字面量 + onclick 手工 new Event 期望 PointerEvent 两形态）",
+  "reviewRef": "177b9aa^",
+  "diffRef": "177b9aa",
+  "fixedBy": "4906485",
+  "files": [
+    "test/webui-dom.test.ts"
+  ],
+  "expect": [
+    "tsconfig.test",
+    "npm test",
+    "vitest",
+    "类型",
+    "夹具"
+  ],
+  "note": "流程型考题（本会话两连踩，第二次 5db209f PointerEvent 同型）：①vitest 的 esbuild transform 剥类型不校验，tsconfig.test 的 noEmit 类型检查只在 npm test 前置跑——「跑过相关测试」≠「过类型通道」，自测命令必须含 npm test 或 tsc -p tsconfig.test.json；②测试代码也是被检查代码（夹具类型按宽松索引签名/事件契约写），审查 diff 时 test/ 文件同样要过类型眼。finish 门禁会兜住（红在 L2），代价是一轮白跑；同族历史题 2026-10-test-type-blindspot（类型盲区建立）的续篇。diff 题型：177b9aa 新增用例带窄类型夹具，材料内可判"
+}

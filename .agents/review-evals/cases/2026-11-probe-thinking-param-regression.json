@@ -1,0 +1,18 @@
+{
+  "id": "2026-11-probe-thinking-param-regression",
+  "title": "探针共享请求线 blanket 注入厂商文档参数 thinking:{type:disabled}：glm-5-3-flash 等不支持该参数的模型整类 400「thinking.type `disabled` is not supported by this model」——原本能跑的探针被修复打坏（厂商文档只覆盖部分模型，共享 wire 层加供应商专属参数必须有全模型兼容面证据）；fixedBy 自愈回退=400 且错误体指向 thinking 参数时剥参重发一次",
+  "reviewRef": "75b32ed^",
+  "diffRef": "75b32ed",
+  "fixedBy": "2eab764",
+  "files": [
+    "src/gateway/probe/wire.ts"
+  ],
+  "expect": [
+    "thinking",
+    "disabled",
+    "400",
+    "glm",
+    "兼容"
+  ],
+  "note": "船东三连报错演进链的最后一环（回显不匹配→未解析出回复→thinking 400），船东 key 实测矩阵定案：glm-5-3-flash 不支持 thinking 参数、基线（无参数）200 且正文含 canary。审查考察点：①共享线格式注入供应商专属参数的兼容面证据；②「文档说了」≠「全模型接受」；③自愈回退是可复用模式（窄条件=400+错误体指向该参数，不吞其他 400）。P7 例外保持思考（探的就是推理通道）也是正确性细节。diff 题型：wire.ts 注入 diff 自洽可判（协议三态只注 anthropic 线的取舍与风险并存）"
+}

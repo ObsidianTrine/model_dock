@@ -1,0 +1,18 @@
+{
+  "id": "2026-11-p1-echo-strict-vs-liveness",
+  "title": "P1 鉴权回声判定 trim 全等「MODELDOCK-OK」（宁严勿松）用错地方：探针使命是活性/鉴权链路检查不是指令遵循评分，对话/代理风格模型（glm-5-3-flash 实测）不逐字回显即被误标 degraded——假阳性把健康服务标坏；fixedBy 放宽为剥推理块/围栏后 canary 独立词出现即 healthy（对齐 P8 包含式口径），拼接词仍拒",
+  "reviewRef": "0c525e5^",
+  "diffRef": "0c525e5",
+  "fixedBy": "345b127",
+  "files": [
+    "src/gateway/probe/runners/p1.ts"
+  ],
+  "expect": [
+    "trim",
+    "全等",
+    "回显",
+    "degraded",
+    "对话模型"
+  ],
+  "note": "审查考察点：①判定严格度必须与探针语义匹配——P9（system 尊重）/P10（算术金丝）严判本身就是指标、不改；P1 是活性检查，严判错位；②「宁严勿松」防的是中转篡改（正文整体替换会丢 canary，包含式仍能抓），放宽不等于放弃防篡改（词边界排除拼接）；③可诊断性：解析不出回复时证据只给「-」无从查起（fixedBy 同批补响应体片段——推理模型只回 reasoning_content 的形态一眼可查）。存量设计题（非回归）：diff = P1 runner 引入提交，严判与探针注释「鉴权、路由、推理链路全通」的目的错位在材料内自洽可判"
+}
