@@ -294,7 +294,28 @@ disabled_ids = ["p10"]
 deep_flags = ["long-context"]
 ```
 
-## 11. Secret storage (security)
+## 11. Metadata evolution (evolve)
+
+Cost gates for model metadata evolution (the ctx context-length probe): the master switch is off by default (zero upstream requests when off); an independent monthly budget, a per-model run limit and a single-request padding clamp keep big padded requests from quietly burning tokens — fully independent of the probe suite (probe) budget.
+
+| Key | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `enabled` | `boolean` | no | `false` (off) | Metadata evolution master switch (off by default): when on, the ctx context-length probe (`provider test --probe ctx`) may send padded requests to verify a model's declared tier; when off, the probe only records a skip entry with zero upstream requests. |
+| `budget_tokens` | `number` | no | `200000` | Independent monthly budget for evolution activity (tokens): once the ctx probe accrues this many actual tokens in a calendar month it stops spending; fully independent of the probe budget `probe.budget_tokens` — neither eats the other's quota. |
+| `ctx_probe_max_runs_per_model` | `number` | no | `4` | Monthly run limit for the ctx probe (per model): at most this many padded requests per model per calendar month (each downgrade retry counts); beyond that the probe skips and records it. |
+| `ctx_probe_max_pad_tokens` | `number` | no | `200000` | Hard clamp on a single ctx padding request (tokens): when a request's padding body (≈90% of the declared tier) exceeds this value, no request is sent and the probe skips — protects against a misconfigured huge declared tier. |
+
+Example:
+
+```toml
+[evolve]
+enabled = true
+budget_tokens = 500000
+ctx_probe_max_runs_per_model = 10
+ctx_probe_max_pad_tokens = 300000
+```
+
+## 12. Secret storage (security)
 
 Where sensitive material such as API keys is stored.
 
@@ -309,7 +330,7 @@ Example:
 store = "file"
 ```
 
-## 12. Snapshots (backup)
+## 13. Snapshots (backup)
 
 Before every config change or attach / detach, ModelDock keeps an automatic snapshot for restoring.
 
@@ -324,7 +345,7 @@ Example:
 keep = 20
 ```
 
-## 13. Auto-update (update)
+## 14. Auto-update (update)
 
 Where new releases are checked, downloaded and installed from.
 
@@ -347,7 +368,7 @@ mirror = ["https://gh-proxy.com/", "https://ghfast.top/"]
 prefetch = false
 ```
 
-## 14. Import state (import)
+## 15. Import state (import)
 
 Bookkeeping for one-click import of existing configs; program-managed.
 
@@ -362,7 +383,7 @@ Example:
 # dismissed = ["https://api.example.com"]  # program-managed; no need to edit
 ```
 
-## 15. Text-asset sync (sync_assets)
+## 16. Text-asset sync (sync_assets)
 
 Whitelisted directories converged via multi-machine sync (chosen per machine; the list itself does not sync).
 

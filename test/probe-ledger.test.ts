@@ -62,8 +62,10 @@ describe('probe-ledger · registry 成本档', () => {
     // 预估 = Σ(该次运行内全部请求的档位上限)：P10 = 20×S、P14 = 5×M
     expect(probeEstimateTokens(getProbeDef('p10')!)).toBe(20 * PROBE_TIER_TOKENS.S)
     expect(probeEstimateTokens(getProbeDef('p14')!)).toBe(5 * PROBE_TIER_TOKENS.M)
-    // ctx 预留槽位 not-implemented；P15 零 token
-    expect(getProbeDef('ctx')?.status).toBe('reserved')
+    // ctx 已激活（model-meta-evolution 任务 2，runner 见 runners/ctx.ts）；P15 零 token
+    expect(getProbeDef('ctx')?.status).toBe('active')
+    expect(getProbeDef('ctx')?.kind).toBe('canary')
+    expect(getProbeDef('ctx')?.cost).toBe('L')
     expect(getProbeDef('p15')?.cost).toBe('none')
     expect(probeEstimateTokens(getProbeDef('p15')!)).toBe(0)
     // jittery 名单与 design 一致

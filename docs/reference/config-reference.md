@@ -294,7 +294,28 @@ disabled_ids = ["p10"]
 deep_flags = ["long-context"]
 ```
 
-## 11. 密钥存储（security）
+## 11. 元数据自进化（evolve）
+
+模型元数据自进化（ctx 上下文长度实证探针）的成本三闸：总闸默认关（关闭时 ctx 探针零上游请求）；独立月预算、月度次数与单次垫包硬钳防止大垫包悄悄烧 token，与探针套件（probe）的预算互不挤占。
+
+| 键 | 类型 | 必填 | 默认值 | 说明 |
+|---|---|---|---|---|
+| `enabled` | `boolean` | 否 | `false`（关） | 元数据自进化总闸（默认关）：开启后 ctx 上下文长度探针（`provider test --probe ctx`）才允许实际发垫包请求验证模型声明档位；关闭时该探针只留 skip 记录、零上游请求。 |
+| `budget_tokens` | `number` | 否 | `200000` | 进化活动独立月预算（tokens）：自然月内 ctx 探针累计实际 tokens 达到该值即停发；与探针月度预算 `probe.budget_tokens` 完全独立、互不挤占。 |
+| `ctx_probe_max_runs_per_model` | `number` | 否 | `4` | ctx 探针月度次数闸（每模型）：自然月内对同一模型最多发几次垫包请求（降档重试逐次计次），超出即 skip 留痕。 |
+| `ctx_probe_max_pad_tokens` | `number` | 否 | `200000` | ctx 探钢单次垫包硬钳（tokens）：单次请求的垫包体（≈声明档位×90%）超过该值即不发请求、直接 skip 留痕，防误配的超大声明值烧钱。 |
+
+示例：
+
+```toml
+[evolve]
+enabled = true
+budget_tokens = 500000
+ctx_probe_max_runs_per_model = 10
+ctx_probe_max_pad_tokens = 300000
+```
+
+## 12. 密钥存储（security）
 
 API Key 等敏感信息的存放方式。
 
@@ -309,7 +330,7 @@ API Key 等敏感信息的存放方式。
 store = "file"
 ```
 
-## 12. 快照（backup）
+## 13. 快照（backup）
 
 每次改动配置或接入 / 断开客户端前，ModelDock 会自动留一份快照供还原。
 
@@ -324,7 +345,7 @@ store = "file"
 keep = 20
 ```
 
-## 13. 自动更新（update）
+## 14. 自动更新（update）
 
 新版本检查与下载安装的来源。
 
@@ -347,7 +368,7 @@ mirror = ["https://gh-proxy.com/", "https://ghfast.top/"]
 prefetch = false
 ```
 
-## 14. 导入状态（import）
+## 15. 导入状态（import）
 
 一键导入（存量配置收编）的记忆数据，由程序维护。
 
@@ -362,7 +383,7 @@ prefetch = false
 # dismissed = ["https://api.example.com"]  # 程序维护，无需手改
 ```
 
-## 15. 文本资产同步（sync_assets）
+## 16. 文本资产同步（sync_assets）
 
 多机同步时随包收敛的白名单目录清单（每台机器自选，清单本身不随包同步）。
 

@@ -21,7 +21,7 @@ export const P13_USER_PROMPT = 'Reply with exactly OK and nothing else.'
 
 /** 垫料：提示词缓存普遍有最小可缓存长度（openai/anthropic 均为千 token 量级），太短的 prompt
  *  永远不会命中缓存——垫到千 token 量级给缓存成立的机会，仍压在 M 档单请求 2000 上限内。 */
-const P13_PADDING_LINE = 'ModelDock prompt-cache probe padding line for upstream KV reuse. '
+export const P13_PADDING_LINE = 'ModelDock prompt-cache probe padding line for upstream KV reuse. '
 export const P13_PADDING = P13_PADDING_LINE.repeat(90)
 
 /** 判定用缓存读数（card 口径两字段任一 >0 即命中）。无该字段/非 JSON 返回 undefined（从严按

@@ -18,6 +18,7 @@ import { runP7 } from './p7.js'
 import { runP8 } from './p8.js'
 import { runP9 } from './p9.js'
 import { runP13 } from './p13.js'
+import { runCtx } from './ctx.js'
 
 const RUNNERS: Readonly<Record<string, ProbeRunner>> = {
   p1: runP1,
@@ -35,6 +36,7 @@ const RUNNERS: Readonly<Record<string, ProbeRunner>> = {
   p8: runP8,
   p9: runP9,
   p13: runP13,
+  ctx: runCtx,
 }
 
 export function getProbeRunner(id: string): ProbeRunner | undefined {

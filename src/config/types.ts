@@ -156,6 +156,19 @@ export interface ProbeConfig {
   deep_flags?: string[]
 }
 
+/** 元数据自进化配置（model-meta-evolution spec，见 src/gateway/probe/ctxgate.ts）。全字段有缺省，
+ *  不配即按缺省工作；总闸默认关（opt-in）。 */
+export interface EvolveConfig {
+  /** 进化总闸（默认 false）：false 时 ctx 探针零上游请求（skip 留痕）、差异检测器不跑（二期） */
+  enabled?: boolean
+  /** 进化活动独立月预算（tokens，自然月；按账本 probe_id=ctx 条目过滤核算，与 [probe].budget_tokens 完全独立、互不挤占，默认 200000） */
+  budget_tokens?: number
+  /** ctx 探针月度次数闸（每模型；账本条目粒度=单次上游调用，降档重试逐次计次，默认 4） */
+  ctx_probe_max_runs_per_model?: number
+  /** ctx 探钢单次垫包硬钳（tokens）：首档垫包（≈声明值×90%）超过即不发请求、skip 留痕，默认 200000 */
+  ctx_probe_max_pad_tokens?: number
+}
+
 export interface Config {
   version: number
   /** 界面语言（CLI 输出 / 报错 / 网关日志消息）：zh | en，缺省 zh；--lang 与环境变量 MODELRDOCK_LANG 可临时覆盖 */
@@ -176,6 +189,8 @@ export interface Config {
   sync_assets?: { dirs?: string[] }
   /** 探针套件（provider-probe-suite，见 src/gateway/probe/）；缺省整段不落盘，读取时按 ProbeConfig 字段缺省兜底 */
   probe?: ProbeConfig
+  /** 元数据自进化（model-meta-evolution）；缺省整段不落盘 = 总闸关，ctx 探针 skip 留痕零请求 */
+  evolve?: EvolveConfig
 }
 
 /** 一键导入（存量收编）状态 */
@@ -233,6 +248,12 @@ export const PROBE_CONCURRENCY_MIN = 2
 export const PROBE_CONCURRENCY_MAX = 4
 /** 探针月度预算缺省（[probe].budget_tokens，tokens；见 probe/ledger.ts 预算闸） */
 export const DEFAULT_PROBE_BUDGET_TOKENS = 50_000
+/** 进化活动月度预算缺省（[evolve].budget_tokens，tokens；按 probe_id=ctx 过滤核算，与探针预算互不挤占） */
+export const DEFAULT_EVOLVE_BUDGET_TOKENS = 200_000
+/** ctx 探针月度次数闸缺省（[evolve].ctx_probe_max_runs_per_model，次/模型） */
+export const DEFAULT_EVOLVE_CTX_MAX_RUNS_PER_MODEL = 4
+/** ctx 探钢单次垫包硬钳缺省（[evolve].ctx_probe_max_pad_tokens，tokens） */
+export const DEFAULT_EVOLVE_CTX_MAX_PAD_TOKENS = 200_000
 
 export function emptyConfig(): Config {
   return { version: CONFIG_VERSION, providers: {}, profiles: {}, harness: {} }
