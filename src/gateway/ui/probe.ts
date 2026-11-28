@@ -604,42 +604,105 @@ export const UI_JS_PROBE = `  // ===== 服务探针：verdict 徽标 + 统一诊
       { slot: 'msg', id: 'probeLedgerMsg', kind: 'err' },
     ],
   })
+  var probeLedgerData = null // 最近一次 /probe/ledger 完整响应缓存：预算编辑回显与保存后重渲染复用
+  // 预算行（probe-budget-edit，2026-11-28）：展示态含「改」入口，编辑态 = input+保存/取消。
+  // 编辑态收起已用/剩余/耗尽警示——它们随旧预算渲染，输入过程中是陈旧值；保存/取消重渲染即恢复
+  function ledgerBudgetLineHtml(bu, bd, edit) {
+    if (edit) {
+      return '<p class="shint" id="probeBudgetLine">' + esc(t('月预算 ', 'Monthly budget ')) +
+        '<input id="probeBudgetInput" type="number" min="1" step="1" inputmode="numeric" value="' + esc(String(bu.budget)) + '"> ' +
+        '<button class="btn small" id="probeBudgetSave">' + esc(t('保存', 'Save')) + '</button> ' +
+        '<button class="btn small" id="probeBudgetCancel">' + esc(t('取消', 'Cancel')) + '</button></p>'
+    }
+    var exhausted = bu.exhausted ? ' · <b class="hint-warn">' + esc(t('预算耗尽：探针硬停', 'Budget exhausted: probes hard-stop')) + '</b>' : ''
+    return '<p class="shint" id="probeBudgetLine">' + esc(t('月预算 ', 'Monthly budget ')) + esc(fmtTok(bu.budget)) + ' · ' + esc(t('已用 ', 'spent ')) + esc(fmtTok(bu.spent)) + ' · ' + esc(t('剩余 ', 'remaining ')) + esc(fmtTok(bu.remaining)) + exhausted +
+      ' <button class="btn small" id="probeBudgetEditBtn">' + esc(t('改', 'Edit')) + '</button>' + ctxScopeHint(bd) + '</p>'
+  }
+  function ledgerFoot(msg, ok) {
+    var el = document.getElementById('probeLedgerMsg')
+    if (!el) return
+    el.textContent = msg || ''
+    el.className = ok ? 'testline ok' : 'mferr'
+  }
+  function renderProbeLedgerBody(j, editBudget) {
+    var bd = j.breakdown
+    var bu = j.budget
+    var pct = bu.budget > 0 ? Math.min(100, Math.round((bu.spent / bu.budget) * 100)) : 0
+    var ids = Object.keys(bd.by_probe || {}).sort()
+    var rows = ''
+    if (!ids.length) {
+      rows = '<tr><td colspan="3" class="empty">' + esc(t('本月暂无探针调用', 'No probe calls this month')) + '</td></tr>'
+    } else {
+      for (var i = 0; i < ids.length; i++) {
+        var pid = ids[i]
+        var lbl = j.probe_labels && j.probe_labels[pid] ? i18nPick(j.probe_labels[pid]) : pid
+        var req = bd.by_probe_requests && bd.by_probe_requests[pid] != null ? bd.by_probe_requests[pid] : '-'
+        rows += '<tr><td><span class="mono">' + esc(pid) + '</span> ' + esc(lbl) + '</td>' +
+          '<td class="mono">' + esc(fmtTok(bd.by_probe[pid])) + '</td>' +
+          '<td>' + req + '</td></tr>'
+      }
+    }
+    probeLedgerM.body.innerHTML =
+      '<p class="shint">' + esc(t('账期 ', 'Period ')) + esc(bd.month) +
+      ' · ' + esc(t('月度总花费 ', 'Monthly spend ')) + '<b class="mono">' + esc(fmtTok(bd.total)) + '</b> tokens' +
+      ' · ' + esc(t('预估 ', 'estimated ')) + esc(fmtTok(bd.estimated_total)) +
+      ' · ' + bd.requests + esc(t(' 次调用', ' calls')) + '</p>' +
+      '<p class="help">' + esc(t('探针花费记独立账本，不进请求日志与今日用量；tokens 为上游 usage 合计。', 'Probe spend is kept in a separate ledger, outside the request log and daily usage; tokens are upstream usage totals.')) + '</p>' +
+      '<div class="progress" title="' + esc(t('月预算 ', 'Monthly budget ') + fmtTok(bu.budget)) + '"><div class="progress-fill" style="width:' + pct + '%"></div></div>' +
+      ledgerBudgetLineHtml(bu, bd, editBudget) +
+      '<div class="tablescroll"><table id="probeLedgerTable"><thead><tr><th>' + esc(t('探针', 'Probe')) + '</th><th>tokens</th><th>' + esc(t('调用', 'Calls')) + '</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
+    wireProbeBudget(editBudget)
+  }
+  // 预算编辑流：展示态「改」→ input+保存/取消；保存 POST /_modeldock/probe/budget
+  // （mutateConfig 落盘 + reloadRuntime，预算闸下轮调用即按新值判）。成功同步 probeLedgerData
+  // 与 pill 缓存 probeLedgerLite（exhausted 随新预算翻转，#health 重建点取新值）；失败留在编辑态
+  // 可改正；反馈一律写弹层 foot msg 槽（弹层开着不走全局 toast，ui-kit §9）
+  function wireProbeBudget(edit) {
+    if (!edit) {
+      var btn = document.getElementById('probeBudgetEditBtn')
+      if (btn) btn.onclick = function () { renderProbeLedgerBody(probeLedgerData, true) }
+      return
+    }
+    var inp = document.getElementById('probeBudgetInput')
+    var save = document.getElementById('probeBudgetSave')
+    var cancel = document.getElementById('probeBudgetCancel')
+    if (!inp || !save || !cancel) return
+    cancel.onclick = function () { renderProbeLedgerBody(probeLedgerData, false) }
+    save.onclick = function () {
+      var n = Number(inp.value)
+      if (!Number.isFinite(n) || n <= 0) {
+        ledgerFoot(t('预算必须为正数（tokens/自然月）', 'Budget must be a positive number (tokens per calendar month)'))
+        return
+      }
+      save.disabled = true
+      cancel.disabled = true
+      api('/probe/budget', { method: 'POST', body: JSON.stringify({ budget_tokens: n }) })
+        .then(function (j2) {
+          if (j2 && j2.budget) {
+            probeLedgerData.budget = j2.budget
+            var lite = probeLedgerLite
+            if (lite && lite.budget) lite.budget = j2.budget // pill/耗尽警示随新预算翻转（#health 重建点共用）
+          }
+          renderProbeLedgerBody(probeLedgerData, false)
+          ledgerFoot('✓ ' + t('已保存，预算闸下轮探针调用即按新值判', 'Saved; the budget gate applies from the next probe call'), true)
+        })
+        .catch(function (e) {
+          save.disabled = false
+          cancel.disabled = false
+          ledgerFoot(t('预算保存失败：', 'Failed to save budget: ') + probeErrMsg(e))
+        })
+    }
+  }
   function loadProbeLedger() {
     fetch('/_modeldock/probe/ledger', { headers: { 'x-modeldock-lang': LANG } }).then(function (r) {
       if (!r.ok) throw new Error('HTTP ' + r.status)
       return r.json()
     }).then(function (j) {
       if (!j || !j.breakdown || !j.budget) throw new Error('bad payload')
-      var bd = j.breakdown
-      var bu = j.budget
-      var pct = bu.budget > 0 ? Math.min(100, Math.round((bu.spent / bu.budget) * 100)) : 0
-      var ids = Object.keys(bd.by_probe || {}).sort()
-      var rows = ''
-      if (!ids.length) {
-        rows = '<tr><td colspan="3" class="empty">' + esc(t('本月暂无探针调用', 'No probe calls this month')) + '</td></tr>'
-      } else {
-        for (var i = 0; i < ids.length; i++) {
-          var pid = ids[i]
-          var lbl = j.probe_labels && j.probe_labels[pid] ? i18nPick(j.probe_labels[pid]) : pid
-          var req = bd.by_probe_requests && bd.by_probe_requests[pid] != null ? bd.by_probe_requests[pid] : '-'
-          rows += '<tr><td><span class="mono">' + esc(pid) + '</span> ' + esc(lbl) + '</td>' +
-            '<td class="mono">' + esc(fmtTok(bd.by_probe[pid])) + '</td>' +
-            '<td>' + req + '</td></tr>'
-        }
-      }
-      var exhausted = bu.exhausted ? ' · <b class="hint-warn">' + esc(t('预算耗尽：探针硬停', 'Budget exhausted: probes hard-stop')) + '</b>' : ''
-      probeLedgerM.body.innerHTML =
-        '<p class="shint">' + esc(t('账期 ', 'Period ')) + esc(bd.month) +
-        ' · ' + esc(t('月度总花费 ', 'Monthly spend ')) + '<b class="mono">' + esc(fmtTok(bd.total)) + '</b> tokens' +
-        ' · ' + esc(t('预估 ', 'estimated ')) + esc(fmtTok(bd.estimated_total)) +
-        ' · ' + bd.requests + esc(t(' 次调用', ' calls')) + '</p>' +
-        '<p class="help">' + esc(t('探针花费记独立账本，不进请求日志与今日用量；tokens 为上游 usage 合计。', 'Probe spend is kept in a separate ledger, outside the request log and daily usage; tokens are upstream usage totals.')) + '</p>' +
-        '<div class="progress" title="' + esc(t('月预算 ', 'Monthly budget ') + fmtTok(bu.budget)) + '"><div class="progress-fill" style="width:' + pct + '%"></div></div>' +
-        '<p class="shint">' + esc(t('月预算 ', 'Monthly budget ')) + esc(fmtTok(bu.budget)) + ' · ' + esc(t('已用 ', 'spent ')) + esc(fmtTok(bu.spent)) + ' · ' + esc(t('剩余 ', 'remaining ')) + esc(fmtTok(bu.remaining)) + exhausted + ctxScopeHint(bd) + '</p>' +
-        '<div class="tablescroll"><table id="probeLedgerTable"><thead><tr><th>' + esc(t('探针', 'Probe')) + '</th><th>tokens</th><th>' + esc(t('调用', 'Calls')) + '</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
+      probeLedgerData = j
+      renderProbeLedgerBody(j, false)
     }).catch(function (e) {
-      var msg = document.getElementById('probeLedgerMsg')
-      if (msg) msg.textContent = t('账本加载失败：', 'Failed to load the ledger: ') + ((e && e.message) || e)
+      ledgerFoot(t('账本加载失败：', 'Failed to load the ledger: ') + ((e && e.message) || e))
     })
   }
   function openProbeLedger() {

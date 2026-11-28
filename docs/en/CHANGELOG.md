@@ -17,6 +17,7 @@ This file records ModelDock's version history. The format follows [Keep a Change
 - **Empty import results now explain themselves**: when every candidate is unimportable, the dialog used to show only "No importable legacy configs found" with no reasons; it now lists the skipped entries with causes (already in ModelDock, points to a local proxy, no key, config parse failure, and so on).
 - **Nearby computers are now tellable apart**: each computer card shows a "port · version · this computer" line — multiple ModelDock instances on one machine (production + a dev sandbox) no longer render as two identical names, and local instances are flagged "this computer".
 - **Windows Firewall auto-allow**: installs and updates now check and add the inbound allow rule automatically (same-subnet only; existing rules are left alone). When the firewall has not allowed ModelDock, the "Phone Remote" card shows a warning with an **"Allow now"** button — one click, one system confirmation; `modeldock doctor` gains a matching check.
+- **Probe monthly budget default raised to 2M tokens, now editable in the console**: the old default of 50k was tight for active usage — normal use could hard-stop all active probes within a month. The new default is roughly 10× observed manual monthly spend: effectively unlimited day to day while still capping runaway loops. The monthly-budget line in the "Probe self-usage" dialog gains an **Edit** button; changes take effect immediately, no restart needed (previously config.toml had to be edited by hand).
 
 ### Fixed
 

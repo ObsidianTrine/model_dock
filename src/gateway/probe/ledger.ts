@@ -2,7 +2,7 @@
 // 探针的花费绝不进真实流量请求日志/usageToday（引擎不调 logRequest，双向隔离），改记独立
 // JSONL（logsDir/probe-ledger.jsonl，tag=probe）：八字段条目（probe_id/provider/key 指纹/model/
 // 实际 tokens/预估 tokens/耗时/时间戳），每次上游调用一条。预算闸 = 自然月（本地时间）累计
-// 实际 tokens 达 [probe].budget_tokens（缺省 50000）即硬停——读数只有本文件一个来源，与请求
+// 实际 tokens 达 [probe].budget_tokens（缺省 2M，2026-11-28 起；控制台探针自耗弹层可改）即硬停——读数只有本文件一个来源，与请求
 // 日志零耦合，探针花费永远不会污染燃油账，反之亦然。
 // 写盘走 state/logs.appendLog（util/fsx 常驻流池）；读侧先关流再读（缓冲未刷盘会漏最后几条，
 // 预算闸读数错漏会直接放行超额探针）。

@@ -1576,6 +1576,82 @@ describe('桌面控制台 DOM（happy-dom 挂载）', () => {
     }
   })
 
+  it('探针自耗预算编辑（probe-budget-edit）：「改」→ input+保存/取消；保存 POST /probe/budget 即时生效并同步 pill 缓存；非法值前端先拦，服务端 400 留编辑态写 msg 槽', async () => {
+    seedLedger(18240, 17, 18240, 31760, false)
+    const prev = globalThis.fetch
+    const posts: Array<Record<string, unknown>> = []
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+      const p = String(url).split('?')[0]
+      if (p === '/_modeldock/probe/budget' && init?.method === 'POST') {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>
+        posts.push(body)
+        const tokens = Number(body.budget_tokens)
+        if (!(Number.isFinite(tokens) && tokens > 0)) {
+          return Promise.resolve({ ok: false, status: 400, json: () => Promise.resolve({ error: { message: '预算必须为正数（tokens/自然月）' } }), text: () => Promise.resolve('') })
+        }
+        // 服务端语义镜像：落盘 + 返回新预算闸读数；GET ledger（重开弹层）同样回新值
+        const nb = { month: '2026-11', budget: tokens, spent: 18240, remaining: Math.max(0, tokens - 18240), exhausted: tokens <= 18240 }
+        PROBE_LEDGER_FIXTURE.budget = nb
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true, budget: nb }), text: () => Promise.resolve(JSON.stringify({ ok: true, budget: nb })) })
+      }
+      return (prev as (u: string, i?: RequestInit) => unknown)(String(url), init)
+    })
+    try {
+      await mountAndConverge()
+      ;(document.getElementById('probeSelfPill') as HTMLElement).click()
+      await flush()
+      // 展示态：预算行含「改」入口
+      const editBtn = document.getElementById('probeBudgetEditBtn') as HTMLButtonElement | null
+      expect(editBtn).not.toBeNull()
+      // 进入编辑态：input 回显当前值；已用/剩余收起（随旧预算渲染的陈旧值不误读）
+      editBtn!.click()
+      const inp = document.getElementById('probeBudgetInput') as HTMLInputElement
+      expect(inp).not.toBeNull()
+      expect(inp.value).toBe('50000')
+      expect(document.getElementById('probeBudgetLine')!.textContent).not.toContain('剩余')
+      // 保存 → POST body 正确、行回展示态显示新预算（fmtTok 2M=2.0M）、msg 槽成功反馈
+      inp.value = '2000000'
+      ;(document.getElementById('probeBudgetSave') as HTMLButtonElement).click()
+      await flush()
+      expect(posts).toEqual([{ budget_tokens: 2000000 }])
+      expect(document.getElementById('probeBudgetLine')!.textContent).toContain('月预算 2.0M · 已用 18.2k · 剩余 2.0M')
+      expect(document.getElementById('probeLedgerMsg')?.textContent ?? '').toContain('已保存')
+      expect(document.getElementById('probeSelfPill')).not.toBeNull() // pill 仍在（编辑流不中断自耗展示）
+      // 取消：回展示态、零请求
+      ;(document.getElementById('probeBudgetEditBtn') as HTMLButtonElement).click()
+      ;(document.getElementById('probeBudgetCancel') as HTMLButtonElement).click()
+      await flush()
+      expect(posts.length).toBe(1)
+      expect(document.getElementById('probeBudgetLine')!.textContent).toContain('月预算 2.0M')
+      // 非法输入：前端先拦（零请求）
+      ;(document.getElementById('probeBudgetEditBtn') as HTMLButtonElement).click()
+      const inp2 = document.getElementById('probeBudgetInput') as HTMLInputElement
+      inp2.value = '-5'
+      ;(document.getElementById('probeBudgetSave') as HTMLButtonElement).click()
+      await flush()
+      expect(posts.length).toBe(1)
+      expect(document.getElementById('probeLedgerMsg')?.textContent ?? '').toContain('预算必须为正数')
+      // 服务端 400：留在编辑态可改正，msg 槽就近报错
+      vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+        const p = String(url).split('?')[0]
+        if (p === '/_modeldock/probe/budget' && init?.method === 'POST') {
+          posts.push(JSON.parse(String(init.body)) as Record<string, unknown>)
+          return Promise.resolve({ ok: false, status: 400, json: () => Promise.resolve({ error: { message: '预算必须为正数（tokens/自然月）' } }), text: () => Promise.resolve('') })
+        }
+        return (prev as (u: string, i?: RequestInit) => unknown)(String(url), init)
+      })
+      inp2.value = '50000'
+      ;(document.getElementById('probeBudgetSave') as HTMLButtonElement).click()
+      await flush()
+      expect(posts.length).toBe(2)
+      expect(document.getElementById('probeBudgetInput')).not.toBeNull() // 编辑态保持
+      expect(document.getElementById('probeLedgerMsg')?.textContent ?? '').toContain('预算保存失败')
+    } finally {
+      vi.stubGlobal('fetch', prev)
+      resetLedger()
+    }
+  })
+
   it('入口收敛：探针账本/趋势两按钮与趋势弹层壳从页面消失（费用并入探针 pill、健康历史并入服务徽标）', async () => {
     mountPage()
     await flush()

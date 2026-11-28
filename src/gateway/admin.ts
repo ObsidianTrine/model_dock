@@ -18,7 +18,7 @@ import { hSyncRemoteStatus, hSyncRequestRemote, registerWebDevice } from './remo
 import { hUpdateApply, hUpdateCheck, hUpdateStatus } from './update-panel.js'
 import { adminAuthorized, cookieValueRe, hostAllowed, safeCookieDecode } from './routes/admin-auth.js'
 import { hAttachApply, hAttachPlan, hDetach, hHarnessEnv, hHarnessMode, hHarnessRoute, hHarnessUsage, hProvisionHarness, hRenewHarness, hRevokeHarness } from './routes/harness.js'
-import { hModelAvailability, hProbeLedger, hProbeRun, hProbeRunProgress, hProbeTimeline, hProbeTrend, hProbeVerdicts } from './routes/probe.js'
+import { hModelAvailability, hProbeBudget, hProbeLedger, hProbeRun, hProbeRunProgress, hProbeTimeline, hProbeTrend, hProbeVerdicts } from './routes/probe.js'
 import { hEvolveApprove, hEvolveConfirm, hEvolveProposals, hEvolveReject, hEvolveSweepPendings } from './routes/evolve.js'
 import { hAutoRoute, hFetchModels, hHolidaysCn, hImportApply, hImportDetect, hImportDismiss, hKey, hProfile, hRevealKey, hSchedule, hServiceAdd, hServiceDelete, hServiceModelFallback, hServiceUpdate, hSwitch, hUse } from './routes/services.js'
 import { hAutostart, hConfig, hLanFirewallFix, hLanGet, hLanPost, hModelCatalog, hMetrics, hReload, hReset, hRotate, hStatus, hTest, hTierValidate } from './routes/system.js'
@@ -166,6 +166,7 @@ const ADMIN_ROUTES: Map<string, AdminHandler> = new Map(Object.entries({
   'POST /_modeldock/reload': hReload,
   'POST /_modeldock/test': hTest,
   'POST /_modeldock/probe/run': hProbeRun,
+  'POST /_modeldock/probe/budget': hProbeBudget,
   'GET /_modeldock/probe/run-progress': hProbeRunProgress,
   'GET /_modeldock/probe/verdicts': hProbeVerdicts,
   'GET /_modeldock/probe/ledger': hProbeLedger,
