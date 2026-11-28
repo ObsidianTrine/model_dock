@@ -15,6 +15,7 @@ export const UI_JS_APP = `  function load() {
       if (tor > lastTrayLiteRequestSeen) { lastTrayLiteRequestSeen = tor; enterTrayLite() }
       loadCatalog()
       render()
+      loadEvolve() // 元数据进化区块首屏数据（提案低频变化，不进 5s 轮询；可见性恢复时重拉）
       // pollOverview 只管后续轮询，首屏刷新在这里
       $('#health').innerHTML = healthHtml()
       pollLive() // 首屏即拉一次实时字段（用量徽标/服务延迟不必等下一轮 5s）
@@ -318,7 +319,7 @@ export const UI_JS_BOOT = `  setInterval(function () { if (!document.hidden) ref
   pollProbeLedgerLite() // 探针自耗 pill 首屏数据（60s 档：账本读是全文件同步读，不进 5s 热路径）
   setInterval(function () { if (!document.hidden) pollProbeLedgerLite() }, 60000)
   document.addEventListener('visibilitychange', function () {
-    if (!document.hidden) { pollHealth(); pollOverview(); pollLive(); loadLogs(); pollProbe() }
+    if (!document.hidden) { pollHealth(); pollOverview(); pollLive(); loadLogs(); pollProbe(); loadEvolve() }
   })
   uiPresence(false)
   setInterval(function () { uiPresence(false) }, 15000)

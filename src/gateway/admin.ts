@@ -19,6 +19,7 @@ import { hUpdateApply, hUpdateCheck, hUpdateStatus } from './update-panel.js'
 import { adminAuthorized, cookieValueRe, hostAllowed, safeCookieDecode } from './routes/admin-auth.js'
 import { hAttachApply, hAttachPlan, hDetach, hHarnessEnv, hHarnessMode, hHarnessRoute, hHarnessUsage, hProvisionHarness, hRenewHarness, hRevokeHarness } from './routes/harness.js'
 import { hModelAvailability, hProbeLedger, hProbeRun, hProbeRunProgress, hProbeTimeline, hProbeTrend, hProbeVerdicts } from './routes/probe.js'
+import { hEvolveApprove, hEvolveProposals, hEvolveReject } from './routes/evolve.js'
 import { hAutoRoute, hFetchModels, hHolidaysCn, hImportApply, hImportDetect, hImportDismiss, hKey, hProfile, hRevealKey, hSchedule, hServiceAdd, hServiceDelete, hServiceModelFallback, hServiceUpdate, hSwitch, hUse } from './routes/services.js'
 import { hAutostart, hConfig, hLanFirewallFix, hLanGet, hLanPost, hModelCatalog, hMetrics, hReload, hReset, hRotate, hStatus, hTest, hTierValidate } from './routes/system.js'
 import { hLogs, hLogsQuery, hPricingLookup, hUsage } from './routes/usage.js'
@@ -163,6 +164,9 @@ const ADMIN_ROUTES: Map<string, AdminHandler> = new Map(Object.entries({
   'GET /_modeldock/probe/ledger': hProbeLedger,
   'GET /_modeldock/probe/trend': hProbeTrend,
   'GET /_modeldock/probe/timeline': hProbeTimeline,
+  'GET /_modeldock/evolve/proposals': hEvolveProposals,
+  'POST /_modeldock/evolve/approve': hEvolveApprove,
+  'POST /_modeldock/evolve/reject': hEvolveReject,
   'POST /_modeldock/tier-validate': hTierValidate,
   'POST /_modeldock/pricing-lookup': hPricingLookup,
   'POST /_modeldock/reset': hReset,

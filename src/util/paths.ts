@@ -30,10 +30,11 @@ export const modelCatalogCachePath = () => path.join(modeldockDir(), 'model-cata
 export const pricingJsonPath = () => path.join(modeldockDir(), 'pricing.json')
 /** 模型元数据沉淀层（L4，实测固化值；schema 见 spec model-meta-evolution design §2.2，读写纪律同 config.toml） */
 export const modelMetaPath = () => path.join(modeldockDir(), 'model-meta.json')
-/** 元数据自进化工作目录：提案队列（proposals/）+ 状态账本（state.json，冷却/拒绝记忆） */
+/** 元数据自进化工作目录：提案队列（proposals/）+ 状态账本（state.json，冷却/拒绝记忆）+ 事件留痕（events.jsonl） */
 export const evolutionDir = () => path.join(modeldockDir(), 'evolution')
 export const evolutionProposalsDir = () => path.join(evolutionDir(), 'proposals')
 export const evolutionStatePath = () => path.join(evolutionDir(), 'state.json')
+export const evolutionEventsPath = () => path.join(evolutionDir(), 'events.jsonl')
 /** 更新预取 staging（单版本槽：下载中/已就绪的适配安装包 + meta.json；见 src/update/staging.ts） */
 export const updatesStagingDir = () => path.join(modeldockDir(), 'updates', 'staging')
 /** 更新还原回滚目录（win-setup 旧版 exe 备份落点：<dir>/<version>/；mac/bare 旧版留安装位置 .old，见 src/update/rollback.ts） */

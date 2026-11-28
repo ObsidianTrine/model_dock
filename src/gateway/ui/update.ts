@@ -11,6 +11,7 @@ export const UI_JS_UPDATE = `  function render() {
     renderAutoRoute()
     refreshSchedSvcOptions()
     renderClients()
+    renderEvolve()
     renderShareRequest()
   }
 
