@@ -196,9 +196,30 @@ export const UI_JS_MERGE = `  // ===== 多包合并（融入「配置包文件�
     'overwrite': { cls: 'err', zh: '覆盖本机', en: 'Overwrites', tip: ['勾选 = 接受覆盖本机同名服务（服务 id 保留，路由引用不断）', 'Checking overwrites the same-id local service (id kept so profile references stay intact)'] },
     'same-source': { cls: 'warn', zh: '已有同源', en: 'Same source', tip: ['base_url + key 与本机某服务相同但 id 不同；勾选将新增一条同源服务', 'Same base_url + key as a local service under a different id; checking adds it as another same-source service'] },
   }
-  function mgRelationBadge(rel) {
-    var m = MG_REL[rel || 'new'] || MG_REL['new']
-    return '<span class="pill ' + m.cls + '">' + esc(t(m.zh, m.en)) + '</span>'
+  // ===== v2 覆盖行逐字段 diff（2026-11-28 船东拍板）：带本机快照的覆盖行 badge 可点击展开
+  // 地址/Key/模型 三字段对拍（本机 vs 包内），点收起。展开态是行内瞬态，重渲染/重预览即收起。
+  var mgDiffOpen = {}
+  function mgModelDiff(localModels, pkgModels) {
+    var localSet = {}
+    var pkgSet = {}
+    localModels.forEach(function (m) { localSet[m] = 1 })
+    pkgModels.forEach(function (m) { pkgSet[m] = 1 })
+    var added = pkgModels.filter(function (m) { return !localSet[m] })
+    var removed = localModels.filter(function (m) { return !pkgSet[m] })
+    var parts = [t('本机 {n} 个 · 包内 {m} 个', '{n} local · {m} in package', { n: localModels.length, m: pkgModels.length })]
+    if (added.length) parts.push(t('将新增 ', 'will add ') + esc(added.join(t('、', ', '))))
+    if (removed.length) parts.push(t('将不再收录 ', 'will drop ') + esc(removed.join(t('、', ', '))))
+    if (!added.length && !removed.length) parts.push(t('目录一致', 'identical'))
+    return parts.join(t('；', '; '))
+  }
+  function mgDiffRowHtml(c) {
+    var loc = c.local || {}
+    return '<tr class="mgDiffRow"><td colspan="6"><table class="mgDiffTable">' +
+      '<tr><th>' + esc(t('字段', 'Field')) + '</th><th>' + esc(t('本机（将被覆盖）', 'Local (overwritten)')) + '</th><th>' + esc(t('包内', 'In package')) + '</th></tr>' +
+      '<tr><td>' + esc(t('地址', 'Endpoint')) + '</td><td class="mono">' + esc(loc.base_url || '-') + '</td><td class="mono">' + esc(c.base_url) + '</td></tr>' +
+      '<tr><td>' + esc(t('Key', 'Key')) + '</td><td class="mono">' + esc(loc.key_fp ? '…' + loc.key_fp : t('（无 Key）', '(no key)')) + '</td><td class="mono">' + esc(c.key_fp ? '…' + c.key_fp : t('（无 Key）', '(no key)')) + '</td></tr>' +
+      '<tr><td>' + esc(t('模型', 'Models')) + '</td><td colspan="2">' + mgModelDiff(loc.models || [], c.models || []) + '</td></tr>' +
+      '</table></td></tr>'
   }
   // 勾选默认按模式：替换=建议保留的（历史口径）；追加=全新且建议保留的（覆盖/重复是显式决策）
   function mgDefaultChecked(c) {
@@ -213,8 +234,10 @@ export const UI_JS_MERGE = `  // ===== 多包合并（融入「配置包文件�
   function mgRenderPreview(j) {
     mgLastPreview = j.preview || {}
     mgPendingToken = j.confirmToken || ''
-    // 每次预览重置为追加默认（radio 与勾选默认随之重置——换模式是重语义操作，回默认最可预期）
+    // 每次预览重置为追加默认（radio 与勾选默认随之重置——换模式是重语义操作，回默认最可预期）；
+    // diff 展开态一并收起（重预览=新内容，旧对拍失效）
     mgMode = 'add'
+    mgDiffOpen = {}
     var rAdd = document.getElementById('mgModeAdd')
     var rRep = document.getElementById('mgModeReplace')
     if (rAdd) rAdd.checked = true
@@ -232,12 +255,17 @@ export const UI_JS_MERGE = `  // ===== 多包合并（融入「配置包文件�
       var srcs = (c.sources || []).join(', ')
       var dupTxt = c.duplicateCount > 1 ? t('同源 ×{n}', 'same-source ×{n}', { n: c.duplicateCount }) : ''
       var rel = MG_REL[c.relation || 'new'] || MG_REL['new']
+      // 覆盖行带本机快照 → badge 变点击钮展开逐字段对拍（▾ 提示可展开；无快照的旧形态退化为纯 pill）
+      var relBadge = c.relation === 'overwrite' && c.local
+        ? '<button type="button" class="pill err mgDiffBtn" data-mgdiff="' + esc(c.id) + '" title="' + esc(rel.tip ? t(rel.tip[0], rel.tip[1]) + t('；点击展开与本机逐字段对比', '; click to compare fields with local') : '') + '">' + esc(t(rel.zh, rel.en)) + (mgDiffOpen[c.id] ? ' ▴' : ' ▾') + '</button>'
+        : '<span class="pill ' + rel.cls + '" title="' + esc(rel.tip ? t(rel.tip[0], rel.tip[1]) : '') + '">' + esc(t(rel.zh, rel.en)) + '</span>'
       rows += '<tr><td><input type="checkbox" class="mgKeep" data-id="' + esc(c.id) + '"' + (mgDefaultChecked(c) ? ' checked' : '') + '></td>' +
         '<td title="' + esc(c.id + (srcs ? ' · ' + srcs : '')) + '"><b>' + esc(c.id) + '</b></td>' +
         '<td class="mgurl"><span class="mgu" title="' + esc(c.base_url) + '">' + esc(c.base_url.replace(/^https?:\\/\\//, '')) + '</span><span class="mgsub">key ' + esc(c.key_fp || '-') + (dupTxt ? ' · <span class="mgdup">' + esc(dupTxt) + '</span>' : '') + '</span></td>' +
         '<td>' + mgVerdictBadge(c.verdict_state) + '</td>' +
         '<td>' + mgSuggestionBadge(c.suggestion) + '</td>' +
-        '<td title="' + esc(rel.tip ? t(rel.tip[0], rel.tip[1]) : '') + '">' + mgRelationBadge(c.relation) + '</td></tr>'
+        '<td>' + relBadge + '</td></tr>'
+      if (c.relation === 'overwrite' && c.local && mgDiffOpen[c.id]) rows += mgDiffRowHtml(c)
     }
     if (!cands.length) rows = '<tr><td colspan="6" class="empty">' + esc(t('包内没有可合并的服务', 'No services to merge in the packages')) + '</td></tr>'
     var tbody = document.getElementById('mgReviewRows')
@@ -302,6 +330,16 @@ export const UI_JS_MERGE = `  // ===== 多包合并（融入「配置包文件�
   var mgReviewRowsBody = document.getElementById('mgReviewRows')
   if (mgReviewRowsBody) mgReviewRowsBody.addEventListener('change', function (e) {
     if (e.target && e.target.classList && e.target.classList.contains('mgKeep')) { mgSyncSelAll(); mgRenderSummary() }
+  })
+  // 覆盖行 diff 展开/收起（v2）：badge 点击经 tbody click 委托（innerHTML 重建不丢监听），翻转
+  // mgDiffOpen 后整表重渲染（勾选/展开态各自保留——勾选在 DOM、展开在 mgDiffOpen，均按 id 对齐）
+  if (mgReviewRowsBody) mgReviewRowsBody.addEventListener('click', function (e) {
+    var btn = e.target && e.target.closest ? e.target.closest('.mgDiffBtn') : null
+    if (!btn) return
+    var id = btn.getAttribute('data-mgdiff')
+    if (!id) return
+    mgDiffOpen[id] = !mgDiffOpen[id]
+    mgRenderRows()
   })
   function mgSetErr(msg) {
     var el = document.getElementById('mgReviewErr')

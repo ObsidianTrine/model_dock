@@ -33,6 +33,10 @@ export interface MergeCandidate {
    *  overwrite=id 撞名（勾选即覆盖，id 保留路由引用不断）；same-source=base_url+key 指纹同源异名；
    *  new=全新。缺省（CLI 直调/旧调用方）视为 new 口径。 */
   relation?: 'new' | 'overwrite' | 'same-source'
+  /** 覆盖行的本机现值快照（v2 逐字段 diff 预览，2026-11-28）：relation='overwrite' 时由端点侧
+   *  classifyRelations 附上本机同名服务的地址/key 指纹/模型目录，供 UI 展开对拍；其余关系不带。
+   *  key 只出指纹（红线同 key_fp）。 */
+  local?: { base_url: string; key_fp: string | null; models: string[] }
 }
 
 export interface MergePackageSummary {
