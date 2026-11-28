@@ -23,6 +23,7 @@ import {
 import { migrateSandboxKeyRefsToLocal } from '../src/config/sandbox.js'
 import { loadConfig, mutateConfig } from '../src/config/store.js'
 import { reloadRuntime, buildRuntime } from '../src/gateway/state.js'
+import { buildDispatcher } from '../src/util/net.js'
 import { emptyConfig, type Config } from '../src/config/types.js'
 
 const cfg: Config = {
@@ -241,22 +242,29 @@ describe('keychainArgValue（darwin 转义纯函数）', () => {
 })
 
 describe('reloadRuntime 关闭旧 dispatcher', () => {
-  it('proxy dispatcher 被 close、direct 单例不被 close', async () => {
+  it('自有 ProxyAgent 被 close；共享 directAgent 单例无论落在哪个键都按身份豁免（2026-11-28 事故键型 env 也豁免），假对象不再按键豁免', async () => {
     const h = fakeHome()
-    const directClose = vi.fn(() => Promise.resolve())
     const proxyClose = vi.fn(() => Promise.resolve())
+    const shared = buildDispatcher('direct')
+    const sharedClose = vi.fn(() => Promise.resolve())
+    const origClose = (shared as { close: unknown }).close
     try {
       const rt = buildRuntime(cfg, 'tok')
-      const direct = { close: directClose } as never
+      // 真共享单例（buildDispatcher('direct') 返回模块级同一实例），落在事故键型 'env' 下
+      ;(shared as { close: unknown }).close = sharedClose
       const proxy = { close: proxyClose } as never
-      rt.dispatchers.set('direct', direct)
+      rt.dispatchers.set('direct', { close: vi.fn(() => Promise.resolve()) } as never) // 假对象：按键豁免已废除
+      rt.dispatchers.set('env', shared as never)
       rt.dispatchers.set('http://proxy.example.com:7890', proxy)
       await reloadRuntime(rt)
       expect(proxyClose).toHaveBeenCalledTimes(1)
-      expect(directClose).not.toHaveBeenCalled()
+      expect(sharedClose).not.toHaveBeenCalled()
       expect(rt.dispatchers.size).toBe(0)
     } finally {
-      directClose.mockRestore()
+      // 守护恢复：单例 close 换回原实现，避免污染同 fork 后续用例
+      if ((shared as { close: unknown }).close === sharedClose) {
+        ;(shared as { close: unknown }).close = origClose
+      }
       proxyClose.mockRestore()
       h.restore()
     }

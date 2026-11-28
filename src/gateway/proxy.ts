@@ -11,15 +11,20 @@
 import type { ProviderConfig } from '../config/types.js'
 import type { GatewayRuntime } from './state.js'
 import type { Dispatcher } from 'undici'
-import { buildDispatcher } from '../util/net.js'
+import { buildDispatcher, resolveProxyUrl } from '../util/net.js'
 
 export { buildDispatcher } from '../util/net.js'
 
-/** per-provider 代理：direct 直连；env 读环境变量；字符串视为代理 URL（兼容 clash） */
+/** per-provider 代理：direct 直连；env 读环境变量；字符串视为代理 URL（兼容 clash）。
+ *  缓存键 = 解析后的代理 URL（无代理归 'direct'，与 providers/fetch.ts 同款、util/net.ts 头注
+ *  口径）：拿原始 'env' 字符串当键会把首次解析结果冻结（环境变量变了仍走旧代理）；更致命的是
+ *  'env' 无代理环境变量时 buildDispatcher 回落共享 directAgent 单例，键成 'env' 后 reload 的
+ *  disposeDispatchers 按「非 direct 键即销毁」会把单例连带 close，全进程直连从此报
+ *  「client is destroyed」直到重启网关（2026-11-28 沙箱实测）。 */
 export function dispatcherFor(rt: GatewayRuntime, provider: ProviderConfig): Dispatcher | undefined {
-  const mode = provider.proxy ?? 'direct'
-  if (rt.dispatchers.has(mode)) return rt.dispatchers.get(mode)
+  const key = resolveProxyUrl(provider.proxy) ?? 'direct'
+  if (rt.dispatchers.has(key)) return rt.dispatchers.get(key)
   const created = buildDispatcher(provider.proxy)
-  rt.dispatchers.set(mode, created)
+  rt.dispatchers.set(key, created)
   return created
 }

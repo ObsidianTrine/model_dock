@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Agent, ProxyAgent } from 'undici'
-import { buildDispatcher } from '../src/util/net.js'
+import { buildDispatcher, isSharedDirectAgent } from '../src/util/net.js'
 
 /** 与 hotpath.test.ts 的「direct 单例 + env 分流冒烟」互补：这里补环境变量变体与非法输入。
  *
@@ -72,5 +72,19 @@ describe('net · buildDispatcher 代理分流', () => {
   it('非法 / 空代理值在构造期就抛，不静默退回直连（避免「以为走代理其实直连」）', () => {
     expect(() => buildDispatcher('')).toThrow()
     expect(() => buildDispatcher('not-a-url')).toThrow()
+  })
+
+  it('isSharedDirectAgent：direct 与 env 无代理回落在册，URL ProxyAgent 不在册（销毁豁免锚点）', () => {
+    expect(isSharedDirectAgent(buildDispatcher('direct'))).toBe(true)
+    withProxyEnv({}, () => {
+      // 'env' 无代理变量回落共享单例——缓存方若把它连带销毁，全进程直连 client is destroyed
+      expect(isSharedDirectAgent(buildDispatcher('env'))).toBe(true)
+    })
+    withProxyEnv({ HTTPS_PROXY: 'http://127.0.0.1:7890' }, () => {
+      const owned = buildDispatcher('env')
+      expect(isSharedDirectAgent(owned)).toBe(false)
+      void owned.close?.()
+    })
+    expect(isSharedDirectAgent(new Agent())).toBe(false)
   })
 })
