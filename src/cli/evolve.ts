@@ -56,10 +56,11 @@ function days(n: number): string {
   return t('{n} 天', '{n}d', { n })
 }
 
-/** evolve 总闸读数（缺省 false）：未开启时列表给引导文案（同控制台面板口径），避免「怎么一条都没有」的困惑 */
+/** evolve 模式读数（evolve-confirm-mode 三态）：off/confirm/auto——confirm（缺省）与 auto 都展示
+ *  提案队列（confirm 模式待确认花费单在控制台面板看，CLI 进程与网关内存不互通、看不到挂起单） */
 async function evolveEnabled(): Promise<boolean> {
   const cfg = await loadCfg()
-  return cfg.evolve?.enabled === true
+  return cfg.evolve?.enabled !== false
 }
 
 /** modeldock evolve list：列出待审提案（空态 / 列表成功态 / 总闸未开引导；--json 机器可读）。 */
@@ -74,8 +75,8 @@ export async function cmdEvolveList(opts: { json?: boolean } = {}): Promise<void
     console.log(
       c.gray(
         t(
-          '元数据进化未开启：在 config.toml 里加 [evolve] 段并设 enabled = true 后，实测/目录差异才会生成提案。',
-          'Metadata evolution is off: add an [evolve] section with enabled = true in config.toml; only then do probe/catalog diffs become proposals.'
+          '元数据进化已关闭：在 config.toml [evolve] 段删掉 enabled = false（或设 true）后恢复——缺省为确认模式，读类活动自动跑。',
+          'Metadata evolution is off: remove enabled = false from the [evolve] section of config.toml (or set true) to restore — the default confirm mode runs read-only activity automatically.'
         )
       )
     )
