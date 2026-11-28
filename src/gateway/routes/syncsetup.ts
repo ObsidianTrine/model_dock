@@ -141,11 +141,10 @@ export async function hSyncDetach(c: AdminCtx): Promise<void> {
   }
   await stopSyncEngine()
   await updateSyncState({ mode: 'off', paused: false, lastError: null, lastConflictTs: null })
-  audit(
-    bi('多机同步解除', 'Multi-machine sync detached'),
-    dir,
-    bi('仅本机退出：引擎已停、状态已备份', 'local detach only: engine stopped, state backed up') + (backup ? '（' + backup + '）' : '（无状态文件可备份）')
-  )
+  const detail = backup
+    ? bi('仅本机退出：引擎已停、状态已备份（' + backup + '）', 'local detach only: engine stopped, state backed up (' + backup + ')')
+    : bi('仅本机退出：引擎已停（无状态文件可备份）', 'local detach only: engine stopped (no state file to back up)')
+  audit(bi('多机同步解除', 'Multi-machine sync detached'), dir, detail)
   res.writeHead(200, { 'content-type': 'application/json' })
   res.end(JSON.stringify({ ok: true, backup: backup ?? null }))
 }
@@ -160,7 +159,7 @@ export async function hSyncMembers(c: AdminCtx): Promise<void> {
   }
   let manifest: { devices?: Record<string, string> } | null = null
   try {
-    manifest = await createLocaldirTarget(st.target.dir).readManifest()
+    manifest = await createLocaldirTarget(st.target.dir ?? '-').readManifest()
   } catch (e) {
     return sendError(res, 400, (e as Error).message)
   }
