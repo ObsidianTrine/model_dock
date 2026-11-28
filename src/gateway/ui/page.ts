@@ -134,6 +134,10 @@ export const UI_BODY_HTML = `<div class="wrap">
         </div>
         <p class="shint" data-i18n="手机与电脑连同一 Wi-Fi，扫码或输入地址进入；页面只含「看状态 + 切服务」，不含 Key。仅限可信网络：明文 HTTP 易被同网段嗅探，公共 Wi-Fi 勿开。||Phone on the same Wi-Fi: scan or type the address. The page is view &amp; switch only — no keys. Trusted networks only: plain HTTP can be sniffed on the same network, so avoid public Wi-Fi.">手机与电脑连同一 Wi-Fi，扫码或输入地址进入；页面只含「看状态 + 切服务」，不含 Key。仅限可信网络：明文 HTTP 易被同网段嗅探，公共 Wi-Fi 勿开。</p>
         <p class="shint" id="lanWinHint" hidden data-i18n="Windows 首次开启手机远程会弹防火墙提示：请点「允许访问」，且把「专用网络」「公用网络」都勾上；漏点或点「取消」会导致手机打不开。||On Windows, enabling the mobile console pops a firewall alert the first time: click 'Allow access' and keep both Private and Public networks checked. Dismissing it makes the phone page unreachable.">Windows 首次开启手机远程会弹防火墙提示：请点「允许访问」，且把「专用网络」「公用网络」都勾上；漏点或点「取消」会导致手机打不开。</p>
+        <p class="shint hint-warn" id="lanFwHint" hidden>
+          <span data-i18n="Windows 防火墙未放行 ModelDock：附近电脑与手机将连不上本机。||Windows Firewall has not allowed ModelDock — nearby computers and phones cannot reach this machine.">Windows 防火墙未放行 ModelDock：附近电脑与手机将连不上本机。</span>
+          <button type="button" class="btn small" id="lanFwBtn" data-i18n="一键放行||Allow now">一键放行</button>
+        </p>
       </div>
     </div>
   </div>

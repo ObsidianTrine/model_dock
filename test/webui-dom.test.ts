@@ -103,6 +103,9 @@ const MERGE_PREVIEW_FIXTURE: Record<string, any> = { ok: true }
 /** /_modeldock/sync/discover 夹具（附近电脑区分标识用例按需改写） */
 const SYNC_DISCOVER_FIXTURE: Record<string, any> = { ok: true, peers: [] }
 
+/** /_modeldock/lan 夹具（防火墙警示显隐用例按需改写；enabled/platform/firewall 三键） */
+const LAN_STATUS_FIXTURE: Record<string, any> = { ok: true, enabled: false, platform: 'win32', firewall: 'ok' }
+
 /** stub fetch：已知端点回夹具，未知端点回 {ok:true} 并打日志（spike 期便于发现漏配） */
 function stubFetch(): void {
   const routes: Record<string, () => { body: unknown; raw?: string }> = {
@@ -114,7 +117,7 @@ function stubFetch(): void {
     '/_modeldock/usage-live': () => ({ body: USAGE_LIVE_FIXTURE }),
     '/_modeldock/usage': () => ({ body: USAGE_AGG_FIXTURE }),
     '/_modeldock/logs': () => ({ body: LOGS_FIXTURE }),
-    '/_modeldock/lan': () => ({ body: { ok: true, enabled: false } }),
+    '/_modeldock/lan': () => ({ body: LAN_STATUS_FIXTURE }),
     '/_modeldock/ui-presence': () => ({ body: { ok: true } }),
     '/_modeldock/probe/verdicts': () => ({ body: PROBE_VERDICTS_FIXTURE }),
     '/_modeldock/probe/timeline': () => ({ body: PROBE_TIMELINE_FIXTURE }),
@@ -521,6 +524,43 @@ describe('桌面控制台 DOM（happy-dom 挂载）', () => {
     } finally {
       SYNC_DISCOVER_FIXTURE.peers = []
     }
+  })
+
+  it('Windows 防火墙未放行：手机远程卡显示警示+一键放行，放行成功后翻转隐藏', async () => {
+    LAN_STATUS_FIXTURE.platform = 'win32'
+    LAN_STATUS_FIXTURE.firewall = 'missing'
+    try {
+      mountPage()
+      await flush()
+      const hint = document.getElementById('lanFwHint') as HTMLElement
+      const btn = document.getElementById('lanFwBtn') as HTMLButtonElement
+      expect(hint.hidden).toBe(false)
+      expect(btn.textContent).toBe('一键放行')
+      // 点一键放行（fetch 已 stub 成功）→ toast 成功 + 重查后警示翻转隐藏
+      // （先翻夹具再冲刷：fixFirewall 完成后会重拉 /lan，stub 必须返回放行后的新状态）
+      btn.click()
+      LAN_STATUS_FIXTURE.firewall = 'ok'
+      await flush()
+      const toastEl = document.getElementById('toastWrap')
+      expect(toastEl?.textContent).toContain('已放行')
+      expect((document.getElementById('lanFwHint') as HTMLElement).hidden).toBe(true)
+    } finally {
+      LAN_STATUS_FIXTURE.firewall = 'ok'
+    }
+  })
+
+  it('Windows 防火墙已放行 / 非 win 平台：警示行隐藏', async () => {
+    LAN_STATUS_FIXTURE.platform = 'win32'
+    LAN_STATUS_FIXTURE.firewall = 'ok'
+    mountPage()
+    await flush()
+    expect((document.getElementById('lanFwHint') as HTMLElement).hidden).toBe(true)
+    LAN_STATUS_FIXTURE.platform = 'darwin'
+    LAN_STATUS_FIXTURE.firewall = 'missing' // 非 win 即使 missing 也隐藏（字段应缺省）
+    mountPage()
+    await flush()
+    expect((document.getElementById('lanFwHint') as HTMLElement).hidden).toBe(true)
+    expect((document.getElementById('lanWinHint') as HTMLElement).hidden).toBe(true)
   })
 
   it('清空模型 3s 未再击自动还原（假定时器推进），还原后再击=重新武装而非执行', async () => {

@@ -5,7 +5,7 @@ import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { describe, expect, it, vi, afterEach } from 'vitest'
 import { fakeHome } from './helpers.js'
-import { cmdDoctor, cmdEnv, cmdStatus, cmdTest, collectDoctorFindings, diffFindings, diskUsageFinding, fakeHomeMisconfig, logsPruneFix, runFixes, upstreamAuthProbe, withPruneFix, type DoctorFinding } from '../src/cli/diag.js'
+import { cmdDoctor, cmdEnv, cmdStatus, cmdTest, collectDoctorFindings, diffFindings, diskUsageFinding, fakeHomeMisconfig, logsPruneFix, runFixes, upstreamAuthProbe, winFirewallFinding, withPruneFix, type DoctorFinding } from '../src/cli/diag.js'
 import { __testSetExternalReader, invalidateSecretsCache, verifySecretsStore } from '../src/config/secrets.js'
 import { loadConfig, mutateConfig } from '../src/config/store.js'
 import { DEFAULT_GATEWAY_PORT, type ProviderConfig } from '../src/config/types.js'
@@ -1039,6 +1039,35 @@ describe('doctor 修复后复核与退出码', () => {
       const f = jsonFindings().findings.find((x) => x.id === 'gateway.port_busy')
       expect(f?.level).toBe('warn')
       expect(f?.msg).toContain('pid 4321（node）')
+    } finally {
+      h.restore()
+    }
+  })
+})
+
+describe('doctor win.firewall 检查项（winFirewallFinding 纯函数）', () => {
+  it('missing → bad + firewall-allow 修复（confirm 把关，run 走 firewallFix）', () => {
+    const f = winFirewallFinding('missing', 'netsh advfirewall firewall add rule ...')
+    expect(f).toBeTruthy()
+    expect(f!.id).toBe('win.firewall')
+    expect(f!.level).toBe('bad')
+    expect(f!.hint).toContain('netsh advfirewall firewall add rule')
+    expect(f!.fix?.kind).toBe('firewall-allow')
+    expect(f!.fix?.confirm).toBe(true)
+  })
+  it('ok → ok 项；unknown → null（非 SEA/dev 进程不出检查项）', () => {
+    const okF = winFirewallFinding('ok', 'netsh ...')
+    expect(okF?.level).toBe('ok')
+    expect(winFirewallFinding('unknown', 'netsh ...')).toBeNull()
+  })
+  it('collectDoctorFindings：非 win 平台不出 win.firewall 项（平台分支收口）', async () => {
+    const h = fakeHome()
+    try {
+      await mutateConfig((c) => {
+        c.lan = { enabled: true }
+      })
+      const findings = await collectDoctorFindings({})
+      expect(findings.some((f) => f.id === 'win.firewall')).toBe(process.platform === 'win32')
     } finally {
       h.restore()
     }

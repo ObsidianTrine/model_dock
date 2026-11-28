@@ -13,6 +13,7 @@ import { modeldockDir, secretsPath } from '../../util/paths.js'
 import { AdminCtx, errorReply, jsonRequestBody, maxBodyBytes, readBody, sendError } from '../admin-shared.js'
 import { providerConcurrencyIds, providerConcurrencyLimit, providerConcurrencyStats } from '../concurrency.js'
 import { buildLanStatus, refreshPreferredAddress, resolveLanToken, startLanServer, stopLan } from '../lan.js'
+import { firewallFix, firewallStatus } from '../firewall.js'
 import { buildConfigView, invalidateOverviewCache } from '../overview-view.js'
 import { probe, probePing } from '../probe/direct.js'
 import { eventLoopLagMs, keyPoolHealthView, latencyQuantiles, logRequest, mutateGatewayState, readGatewayState, reloadRuntime, resolveByProfile, resolveTarget, seaStateSnapshot, seaWindowView, unregisterEphemeralHarness, SEA_WINDOW_5M_MS, SEA_WINDOW_60M_MS, type GatewayRuntime, type ResolvedTarget } from '../state.js'
@@ -83,7 +84,19 @@ export async function hLanGet(c: AdminCtx): Promise<void> {
   // 顺带重算默认出口地址：换 Wi-Fi / 起停 VPN 后该用哪块网卡会变，面板一刷新即纠正二维码
   await refreshPreferredAddress()
   res.writeHead(200, { 'content-type': 'application/json' })
-  res.end(JSON.stringify({ ok: true, ...buildLanStatus(rt) }))
+  res.end(JSON.stringify({ ok: true, ...buildLanStatus(rt), firewall: await firewallStatus() }))
+  return
+}
+
+/** Windows 防火墙一键放行：UAC 提权写「ModelDock (LAN)」入站放行规则（firewall.ts），完成后回新状态。
+ *  非 win32 / 非 SEA / 已放行时给出可操作报错；UAC 取消按 400 报前端展示（200+ok:false 会被 api() 吞掉）。 */
+export async function hLanFirewallFix(c: AdminCtx): Promise<void> {
+  const { res, audit } = c
+  const r = await firewallFix()
+  audit(bi('Windows 防火墙放行', 'Windows firewall allow'), r.ok ? bi('已放行', 'allowed') : '-', undefined, r.ok ? undefined : r.message)
+  if (!r.ok) return sendError(res, 400, r.message)
+  res.writeHead(200, { 'content-type': 'application/json' })
+  res.end(JSON.stringify({ ok: true, status: r.status }))
   return
 }
 
@@ -106,7 +119,7 @@ export async function hLanPost(c: AdminCtx): Promise<void> {
       )
       audit(bi('手机远程', 'Mobile console'), bi('开启', 'on'), bi('端口 {port}', 'port {port}', { port: rt.lan?.port ?? 0 }))
       res.writeHead(200, { 'content-type': 'application/json' })
-      res.end(JSON.stringify({ ok: true, ...buildLanStatus(rt) }))
+      res.end(JSON.stringify({ ok: true, ...buildLanStatus(rt), firewall: await firewallStatus(true) }))
     } else {
       stopLan(rt)
       await mutateConfig((c) => {
@@ -116,7 +129,7 @@ export async function hLanPost(c: AdminCtx): Promise<void> {
       await mutateGatewayState((refreshed) => (refreshed ? { ...refreshed, lan_port: undefined } : null))
       audit(bi('手机远程', 'Mobile console'), bi('关闭', 'off'))
       res.writeHead(200, { 'content-type': 'application/json' })
-      res.end(JSON.stringify({ ok: true, ...buildLanStatus(rt) }))
+      res.end(JSON.stringify({ ok: true, ...buildLanStatus(rt), firewall: await firewallStatus() }))
     }
   } catch (e) {
     audit(bi('手机远程', 'Mobile console'), '-', undefined, (e as Error).message)
