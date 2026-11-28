@@ -13,7 +13,7 @@ import { logsDir } from '../../util/paths.js'
 import { localDateStr } from '../../util/time.js'
 import { appendLog } from '../state/logs.js'
 import { closeAppendStream } from '../../util/fsx.js'
-import { PROBE_BUDGET_TOKENS_DEFAULT } from './registry.js'
+import { CTX_PROBE_ID, PROBE_BUDGET_TOKENS_DEFAULT } from './registry.js'
 import type { GatewayRuntime } from '../state/types.js'
 
 export const PROBE_LEDGER_FILE = 'probe-ledger.jsonl'
@@ -105,6 +105,9 @@ export interface ProbeMonthBreakdown {
   by_probe_requests: Record<string, number>
 }
 
+/** 月度聚合（观测面）：total/by_probe 含全部探针条目（ctx 的真实花费照常入观测——分解表、
+ *  趋势曲线都要看到它）。注意与预算口径区分：[probe].budget 的 spent/exhausted 读数只算
+ *  非 ctx 条目（见 probeBudgetState），「月度总花费 > 月预算剩余」不矛盾。 */
 export function probeMonthBreakdown(entries: ProbeLedgerEntry[], monthKey = probeMonthKey()): ProbeMonthBreakdown {
   const byProbe: Record<string, number> = {}
   const byProbeRequests: Record<string, number> = {}
@@ -157,10 +160,16 @@ export interface ProbeBudgetState {
   exhausted: boolean
 }
 
-/** 月度预算读数（账本全量扫描；探针触发是人工低频动作，不缓存） */
+/** 月度预算读数（账本全量扫描；探针触发是人工低频动作，不缓存）。spent/exhausted 剔除
+ *  probe_id=ctx 条目——ctx 走 [evolve].budget_tokens 独立额度（互不挤占），读数面与引擎
+ *  核算（engine.ts 同款过滤）必须同口径，否则 ctx 大垫包会把本读数烧穿、误报「探针硬停」
+ *  并连带禁用诊断动作。ctx 自身读数走 ctxgate.ts ctxMonthUsage。 */
 export async function probeBudgetState(rt: GatewayRuntime, now = new Date()): Promise<ProbeBudgetState> {
   const budget = probeBudgetTokens(rt)
   const month = probeMonthKey(now)
-  const spent = probeMonthSpend(await readProbeLedger(), month)
+  const spent = probeMonthSpend(
+    (await readProbeLedger()).filter((e) => e.probe_id !== CTX_PROBE_ID),
+    month
+  )
   return { month, budget, spent, remaining: Math.max(0, budget - spent), exhausted: spent >= budget }
 }

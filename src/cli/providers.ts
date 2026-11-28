@@ -17,6 +17,7 @@ import { buildProbePlan, makeRelayProbeTransport, probeConfigView, runProbeSuite
 import { getProbeRunner } from '../gateway/probe/runners/index.js'
 import { PROBE_REGISTRY, getProbeDef, probeTitle } from '../gateway/probe/registry.js'
 import { probeBudgetState, probeMonthBreakdown, readProbeLedger } from '../gateway/probe/ledger.js'
+import { CTX_PROBE_ID, ctxClaimTokens, ctxLadderTokens, ctxMonthUsage, ctxPadTarget, evolveGateView } from '../gateway/probe/ctxgate.js'
 import { probeVerdictView } from '../gateway/probe/verdict.js'
 import { buildRuntime } from '../gateway/state.js'
 import type { ProbeVerdictState } from '../gateway/state/types.js'
@@ -570,6 +571,12 @@ function probeSkipReasonLabel(reason: string): string {
     case 'cancelled': return t('已取消', 'cancelled')
     case 'disabled': return t('探针已停用', 'probes disabled')
     case 'no-key': return t('无可用 key', 'no usable key')
+    // ctx 三闸（model-meta-evolution 任务 2）：文案带修复指引，缺省回落裸串不可接受
+    case 'evolve-disabled': return t('自进化未开启（config.toml [evolve] 段设 enabled = true 后重试）', 'self-evolution is off (set enabled = true under [evolve] in config.toml and retry)')
+    case 'no-claim': return t('模型无声明上下文档位，无从验证', 'model has no declared context tier; nothing to verify')
+    case 'ctx-clamp': return t('声明档位超出垫包硬钳（[evolve] ctx_probe_max_pad_tokens），已拒发', 'declared tier exceeds the pad clamp ([evolve] ctx_probe_max_pad_tokens); request not sent')
+    case 'evolve-budget-exhausted': return t('ctx 独立月预算耗尽（调 [evolve] budget_tokens，与探针月预算 [probe] 独立）', 'ctx independent monthly budget exhausted (raise [evolve] budget_tokens; independent of the [probe] budget)')
+    case 'run-limit': return t('该模型本月探针次数已达上限（[evolve] ctx_probe_max_runs_per_model）', 'model reached its monthly probe run limit ([evolve] ctx_probe_max_runs_per_model)')
     default: return reason
   }
 }
@@ -597,6 +604,19 @@ async function printProbeLedger(rt: ReturnType<typeof buildRuntime>, json: boole
       r: budget.remaining,
     })
   )
+  if (breakdown.by_probe[CTX_PROBE_ID] != null) {
+    // ctx 垫包不占上方 [probe] 月预算（互不挤占，probeBudgetState 读数已剔除 ctx）：单列一行
+    // 防用户拿「月度总花费 > 月预算」误判烧穿
+    console.log(
+      c.gray(
+        t(
+          'ctx 垫包花费 {c} tokens 计 [evolve] 独立预算，不计入上方月预算',
+          'ctx padding spend of {c} tokens is billed to the independent [evolve] budget, outside the monthly probe budget',
+          { c: breakdown.by_probe[CTX_PROBE_ID] }
+        )
+      )
+    )
+  }
   const ids = Object.keys(breakdown.by_probe).sort()
   if (ids.length === 0) {
     console.log(c.gray(t('本月暂无探针调用', 'No probe calls this month')))
@@ -696,6 +716,19 @@ export async function cmdProviderTest(
       const def = getProbeDef(id)
       if (!def) continue
       const n = plan.perProbeCost[id] ?? 0
+      if (id === CTX_PROBE_ID) {
+        // ctx 真实成本口径（≠ L 档 10k 名义值）：单请求 ≈首档×90%（可到十万量级），
+        // 全档降档重试上限 = 阶梯合计；扣的是 [evolve] 独立预算，下方单列读数
+        const ladder = ctxLadderTokens(ctxClaimTokens(rt, pid, plan.model))
+        if (ladder.length > 0) {
+          const m = plan.units.filter((u) => u.probeId === id).length
+          const worst = ladder.reduce((a, x) => a + ctxPadTarget(x), 0)
+          console.log(
+            `  ${id} ${probeTitle(def)}：${t('垫包 ≈{p} tokens/请求（声明档位 {c} × 90%），全档降档重试上限 ≈{w} tokens × {m} 目标', 'padding ≈{p} tokens/request (declared tier {c} × 90%), full-ladder retry cap ≈{w} tokens × {m} target(s)', { p: ctxPadTarget(ladder[0]), c: ladder[0], w: worst, m })}`
+          )
+          continue
+        }
+      }
       console.log(
         `  ${id} ${probeTitle(def)}：${def.cost} × ${plan.units.filter((u) => u.probeId === id).length} ${t('目标', 'target(s)')} = ${n} tokens`
       )
@@ -707,6 +740,19 @@ export async function cmdProviderTest(
         { e: plan.estimate, b: budget.budget, s: budget.spent, r: budget.remaining }
       )
     )
+    if (probeIds.includes(CTX_PROBE_ID)) {
+      // ctx 扣 [evolve].budget_tokens 独立额度（互不挤占）：确认面前单列读数，防误以为上面
+      // 的 [probe] 月预算兜底
+      const eg = evolveGateView(rt)
+      const usage = ctxMonthUsage(await readProbeLedger())
+      console.log(
+        t(
+          'ctx 独立预算（[evolve].budget_tokens）：{b} · 本月已用 {s} · 剩余 {r}',
+          'ctx independent budget ([evolve].budget_tokens): {b} · {s} spent this month · {r} remaining',
+          { b: eg.budgetTokens, s: usage.spend, r: Math.max(0, eg.budgetTokens - usage.spend) }
+        )
+      )
+    }
     if (opts.yes && !autoConfirm) {
       console.log(c.yellow(t('--yes 仅对单探针单目标生效：本次运行仍需逐次确认', '--yes only covers single-probe single-target runs; this run still asks for confirmation')))
     }
@@ -784,6 +830,20 @@ export async function cmdProviderTest(
         { n: result.upstreamRequests, tok: result.tokens, r: (await probeBudgetState(rt)).remaining }
       )
     )
+    if (probeIds.includes(CTX_PROBE_ID)) {
+      // ctx 花的是 [evolve] 独立额度（上方「月预算剩余」是 [probe] 口径），单列读数防误读
+      const eg = evolveGateView(rt)
+      const usage = ctxMonthUsage(await readProbeLedger())
+      console.log(
+        c.gray(
+          t(
+            'ctx 独立预算剩余 {r}（[evolve].budget_tokens）',
+            'ctx independent budget remaining {r} ([evolve].budget_tokens)',
+            { r: Math.max(0, eg.budgetTokens - usage.spend) }
+          )
+        )
+      )
+    }
     if (badStates.length > 0) {
       console.error(
         c.red(t('✗ {n} 项结论异常（{states}）', '✗ {n} verdict(s) unhealthy ({states})', {

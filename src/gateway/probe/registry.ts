@@ -1,5 +1,5 @@
 // registry.ts — 探针域声明式目录（provider-probe-suite 任务 1）。
-// 15 项探针（P1–P15）+ 预留上下文长度槽位（id=ctx，not-implemented）。本文件只做数据声明与
+// 15 项探针（P1–P15）+ ctx 上下文长度探针（model-meta-evolution 任务 2 激活）。本文件只做数据声明与
 // 纯函数换算：成本预估、请求基数、共识类别——判定实现（runners/）与执行引擎（engine.ts）按
 // 此目录驱动，新增探针先落目录再补 runner，防「实现先行、目录漂移」。
 // 成本档口径（design 硬约束）：S/M/L = 单请求 token 上限 200/2000/10000，预估 = Σ(该次运行内
@@ -31,12 +31,16 @@ export interface ProbeDef {
   kind: ProbeDeterminism
   /** 累计口径：预估与预算扣减一律按「单次运行内全部请求」合计（design registry 表硬约束） */
   cumulative: 'run-total'
-  /** reserved = 预留槽位（ctx）：目录占位、引擎拒绝派发（not-implemented） */
+  /** reserved = 预留槽位：目录占位、引擎拒绝派发（not-implemented）；未来新槽位先占位后激活（ctx 先例） */
   status: 'active' | 'reserved'
 }
 
 /** 档位 token 上限（requirements「成本知情」节：S≤200 / M≤2000 / L≤10000） */
 export const PROBE_TIER_TOKENS: Record<ProbeCostTier, number> = { S: 200, M: 2000, L: 10000, none: 0 }
+
+/** ctx 探针 id（registry 同源单一事实；[probe] 预算读数/核算剔除该 id——ctx 走 [evolve] 独立预算，
+ *  互不挤占。定义在本文件防 ledger↔ctxgate 循环依赖：ctxgate 与 ledger 都消费它，registry 两头不依赖） */
+export const CTX_PROBE_ID = 'ctx'
 
 /** 月度预算缺省（[probe].budget_tokens；数值唯一事实来源在 config/types.ts DEFAULT_PROBE_BUDGET_TOKENS，此处保留既有导入路径） */
 export const PROBE_BUDGET_TOKENS_DEFAULT = DEFAULT_PROBE_BUDGET_TOKENS
@@ -59,8 +63,11 @@ export const PROBE_REGISTRY: readonly ProbeDef[] = [
   { id: 'p13', name: 'cache', titleZh: '缓存探测', titleEn: 'Prompt cache', cost: 'M', unitTokens: PROBE_TIER_TOKENS.M, requests: 2, kind: 'jittery', cumulative: 'run-total', status: 'active' },
   { id: 'p14', name: 'perf', titleZh: '性能画像', titleEn: 'Performance profile', cost: 'M', unitTokens: PROBE_TIER_TOKENS.M, requests: 5, kind: 'jittery', cumulative: 'run-total', status: 'active' },
   { id: 'p15', name: 'passive', titleZh: '被动聚合', titleEn: 'Passive signals', cost: 'none', unitTokens: 0, requests: 0, kind: 'passive', cumulative: 'run-total', status: 'active' },
-  // 预留槽位：上下文长度实证（成本极高，等任务拆解后再实现；引擎对 reserved 一律拒发）
-  { id: 'ctx', name: 'context-length', titleZh: '上下文长度', titleEn: 'Context length', cost: 'L', unitTokens: PROBE_TIER_TOKENS.L, requests: 1, kind: 'canary', cumulative: 'run-total', status: 'reserved' },
+  // ctx 上下文长度实证（model-meta-evolution 任务 2，档位验证式）：成本档口径 L=单请求 10000
+  // tokens，实际垫包 ≈声明值×90%（可远超档位上限，与 P11 预估/实际差值同思路由账本对账面暴露）；
+  // 真实成本由 ctx 三闸钳制（[evolve] 总闸/独立预算/次数与硬钳，见 ctxgate.ts），请求基数 1 =
+  // 单请求判定（降档重试的后续请求在 runner 内展开，闸门按账本逐次核算）
+  { id: 'ctx', name: 'context-length', titleZh: '上下文长度', titleEn: 'Context length', cost: 'L', unitTokens: PROBE_TIER_TOKENS.L, requests: 1, kind: 'canary', cumulative: 'run-total', status: 'active' },
 ]
 
 export function getProbeDef(id: string): ProbeDef | undefined {

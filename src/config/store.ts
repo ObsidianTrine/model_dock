@@ -57,6 +57,7 @@ function migrate(raw: Record<string, unknown>): Config {
     import: normalizable(raw.import, 'import'),
     sync_assets: normalizable(raw.sync_assets, 'sync_assets'),
     probe: normalizeProbe(normalizable(raw.probe, 'probe')),
+    evolve: normalizable(raw.evolve, 'evolve'),
   }
   return cfg
 }
