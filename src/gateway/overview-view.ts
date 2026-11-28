@@ -13,7 +13,7 @@ import { PRESETS } from '../presets/data.js'
 import { autoRouteInfo, isMeltdown, parseFallbackEntry, type GatewayRuntime } from './state.js'
 import { resolveProbeModel } from './probe/engine.js'
 import { usageTodayView } from './state/logs.js'
-import { probeCapabilityView } from './probe/verdict.js'
+import { probeCapabilityView, probeContextWindowView } from './probe/verdict.js'
 import { ensurePresetsLoaded, presetModels, presetsGenerationNow } from '../presets/data.js'
 import { markUiLeaving, markUiPing, pendingTrayLiteRequest, requestTrayLite, trayLiteActive } from './presence.js'
 import { peekSyncRequest } from './lan.js'
@@ -260,10 +260,18 @@ export async function buildOverview(rt: GatewayRuntime): Promise<Record<string, 
       meltdown_until: melted ? (h?.meltdown_until ?? null) : null,
       // lastMs 不进 overview：每请求都变的字段会击穿 UI 文本 diff（有流量时串恒变 → 每轮询全量
       // 重传 + 全页重绘），与 usageToday 一并拆到 /usage-live 轻端点（hUsageLive）按需更新
-      // 探针实测能力按 (provider, model) 派生进投影：能力徽标据此区分 实测（带探针时间）/目录
+      // 探针实测能力按 (provider, model) 派生进投影：能力徽标据此区分 实测（带探针时间）/目录；
+      // ctx 档位实测同构派生（两级回退，model-meta-evolution 任务 3）进 context_window 投影位
       models: Object.entries(p.models ?? {}).map(([mid, meta]) => {
         const pc = probeCapabilityView(rt, id, mid)
-        return projectModel(mid, meta, { includeCapabilities: true, probe: pc ? { capabilities: pc.capabilities, at: pc.at } : undefined })
+        const cw = probeContextWindowView(rt, id, mid)
+        // at 归 capabilities 徽标（capability_at）；context_window 只带值（ctx 徽标一期无消费面）
+        const probe = pc
+          ? { capabilities: pc.capabilities, at: pc.at, ...(cw ? { context_window: cw.context_window } : {}) }
+          : cw
+            ? { context_window: cw.context_window, at: cw.at }
+            : undefined
+        return projectModel(mid, meta, { includeCapabilities: true, ...(probe ? { probe } : {}) })
       }),
     })
   }

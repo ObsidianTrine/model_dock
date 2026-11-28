@@ -402,6 +402,9 @@ export interface ProbeVerdict {
   /** 能力实证记录（P3–P7，按能力标记累积；healthy/degraded 样本才记，其余状态不发明结论）。
    *  resolveModelMeta 探针层（probeCapabilityView 派生）与控制台「实测/目录」徽标的数据源 */
   capabilities?: Record<string, ProbeCapabilityRecord>
+  /** ctx 探针档位实测记录（model-meta-evolution：probe:ctx 样本携带，档位验证通过的上界值）。
+   *  probeContextWindowView 的鲜活腿素材；沉淀层（evolve/store）context_window 字段的实测来源 */
+  ctxWindow?: { value: number; at: number }
 }
 
 /** 探针引擎运行态：cooldown = providerId → 探针冷却截止 ms（429 负缓存 10 分钟，与 keypool

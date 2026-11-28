@@ -16,13 +16,15 @@ import { providerKeyRefs, resolveProviderKeys } from '../../config/secrets.js'
 import { profileRefForProvider } from '../admin-shared.js'
 import { getProbeDef, probeEstimateTokens } from './registry.js'
 import { probeWire } from './wire.js'
-import { applyVerdictEvidence, keyFingerprint, pruneOrphanKeyVerdicts, sanitizeErrorSummary, verdictKey } from './verdict.js'
+import { applyVerdictEvidence, capabilityProbeSource, capabilityStanceFromRecords, keyFingerprint, PROBE_VERDICT_STALE_MS, pruneOrphanKeyVerdicts, sanitizeErrorSummary, verdictKey } from './verdict.js'
+import { evolveEnabled, settleEvolveMeta } from '../evolve/store.js'
+import type { EvolvePatch } from '../evolve/store.js'
 import { probeBudgetTokens, probeMonthKey, probeMonthSpend, readProbeLedger, recordProbeLedgerEntry } from './ledger.js'
 import type { ProbeLedgerEntry } from './ledger.js'
 import { CTX_PROBE_ID, ctxDispatchGate } from './ctxgate.js'
 import { DEFAULT_PROBE_CONCURRENCY, PROBE_CONCURRENCY_MAX, PROBE_CONCURRENCY_MIN } from '../../config/types.js'
 import type { ProbeConfig } from '../../config/types.js'
-import type { GatewayRuntime, ProbeEngineRuntime, ProbeVerdict, ProbeVerdictState, ResolvedTarget } from '../state/types.js'
+import type { GatewayRuntime, ProbeCapabilityRecord, ProbeEngineRuntime, ProbeVerdict, ProbeVerdictState, ResolvedTarget } from '../state/types.js'
 
 /** 全局并发闸缺省/上限（数值唯一事实来源在 config/types.ts DEFAULT_PROBE_CONCURRENCY / PROBE_CONCURRENCY_MAX，此处保留既有导入路径） */
 export const PROBE_CONCURRENCY_DEFAULT = DEFAULT_PROBE_CONCURRENCY
@@ -99,6 +101,9 @@ export interface ProbeUnitOutcome {
   /** 本样本无新证据（P15 窗口内零活动等）：跳过证据落账——空刷新会把 freshness 顶新，
    *  架空「7 天无证据转 stale」 */
   noEvidence?: boolean
+  /** ctx 探针档位实测（model-meta-evolution，probe:ctx 样本携带）：档位验证通过的上界值，
+   *  经 verdict.ctxWindow 落热态与 JSONL，随沉淀钩子固化进 L4（ctx runner 任务接线） */
+  ctxWindow?: { value: number }
 }
 
 export type ProbeRunner = (ctx: ProbeUnitContext) => Promise<ProbeUnitOutcome>
@@ -792,6 +797,32 @@ export async function runProbeSuite(rt: GatewayRuntime, opts: ProbeRunOptions): 
   const verdicts = [...touched]
     .map((k) => rt.probeVerdicts?.get(k))
     .filter((v): v is ProbeVerdict => !!v)
+
+  // 沉淀写入（model-meta-evolution 任务 3，design §2.2）：[evolve].enabled 时把本轮触达 verdict
+  // 的实测结论落 L4 沉淀层（探针 7 天保鲜过期后不塌回内置旧值的持久投影）。未启用零写盘；
+  // 只沉淀鲜活记录（超 7 天保鲜的旧标记不固化）；能力值过 vision 表态门（capabilityStanceFromRecords，
+  // 与 probeCapabilityView 同一口径），source 记供给探针（vision 门 = probe:p4）。写失败静默——
+  // 沉淀是增益不是关键路径，不影响探测结果返回（at 较新者胜、同 at 不覆盖，重复 run 幂等）。
+  if (evolveEnabled(rt.config) && verdicts.length > 0) {
+    const nowMs = Date.now()
+    const patch: EvolvePatch = {}
+    for (const v of verdicts) {
+      const freshCaps: Record<string, ProbeCapabilityRecord> = {}
+      for (const [token, rec] of Object.entries(v.capabilities ?? {})) {
+        if (nowMs - rec.at <= PROBE_VERDICT_STALE_MS) freshCaps[token] = rec
+      }
+      const stance = capabilityStanceFromRecords(freshCaps)
+      const ctxWin = v.ctxWindow
+      if (!stance && !ctxWin) continue
+      const fields: NonNullable<EvolvePatch[string][string]> = {
+        ...(stance ? { capabilities: { v: stance.capabilities, source: `probe:${capabilityProbeSource('vision') ?? 'p4'}`, at: stance.at } } : {}),
+        ...(ctxWin ? { context_window: { v: ctxWin.value, source: 'probe:ctx', at: ctxWin.at } } : {}),
+      }
+      ;(patch[v.provider] ??= {})[v.model] = fields
+    }
+    if (Object.keys(patch).length > 0) await settleEvolveMeta(patch).catch(() => {})
+  }
+
   const reason: ProbeRunResult['reason'] = anyCancelled ? 'cancelled' : confirmStopped ? 'unconfirmed' : budgetStopped ? 'budget-exhausted' : 'ok'
   return { ok: reason === 'ok', reason, planned, dispatched, upstreamRequests, tokens: tokensTotal, estimate, skipped, verdicts }
 }

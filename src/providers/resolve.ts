@@ -9,7 +9,10 @@ export interface ResolveOpts {
   upstream?: { context_window?: number; max_output?: number; capabilities?: string[] }
   /** 探针实测能力（probe/verdict.ts probeCapabilityView 从 rt.probeVerdicts 派生），位次
    *  夹在 upstream /models 与内置表之间：config 显式 > /models > 探针 > 内置表，永不覆盖前两级。
-   *  三态同 upstream.capabilities：undefined=探针未实测（落内置表）、[]=实测明确无（短路内置表） */
+   *  三态同 upstream.capabilities：undefined=探针未实测（落内置表）、[]=实测明确无（短路内置表）。
+   *  context_window 无本层探针位（五级链形状不变，model-meta-evolution 任务 3）：ctx 档位实测
+   *  （probeContextWindowView，鲜活 verdict → 沉淀层 → undefined 两级回退）由投影层（shared.ts
+   *  projectModel）应用，config 显式值仍最高 */
   probeCapabilities?: string[]
   /** 服务 base_url：目录按厂商 host 精确匹配用 */
   baseUrl?: string

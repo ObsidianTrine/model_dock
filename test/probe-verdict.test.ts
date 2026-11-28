@@ -15,12 +15,18 @@ import {
   getProbeVerdict,
   keyFingerprint,
   pruneOrphanKeyVerdicts,
+  probeCapabilityView,
+  probeContextWindowView,
   replayProbeVerdicts,
   sanitizeErrorSummary,
   sweepStaleVerdicts,
   verdictKey,
 } from '../src/gateway/probe/verdict.js'
 import type { ProbeVerdictInput } from '../src/gateway/probe/verdict.js'
+import { clearEvolveMetaMemo, EVOLVE_META_TTL_MS, EVOLVE_META_VERSION } from '../src/gateway/evolve/store.js'
+import { modelMetaPath, modeldockDir } from '../src/util/paths.js'
+import { resolveModelMeta } from '../src/providers/resolve.js'
+import { projectModel } from '../src/gateway/shared.js'
 
 // 探针 verdict 状态机（provider-probe-suite 任务 1）：
 // - 三元组键 = (provider, sha256(key) 前 8 位指纹, model)，绝不含 key 明文
@@ -219,6 +225,137 @@ describe('probe-verdict · JSONL 回放', () => {
       const n = await replayProbeVerdicts(rt)
       expect(n).toBe(1)
       expect(getProbeVerdict(rt, 'p', 'fp', 'm')?.state).toBe('healthy')
+    } finally {
+      h.restore()
+    }
+  })
+
+  it('ctx 档位实测（ctx_window）落盘回放往返；回放较新者胜、坏值过滤', async () => {
+    const h = fakeHome()
+    try {
+      const rt = mkRt()
+      applyVerdictEvidence(rt, { provider: 'acme', keyFp: 'fp1', model: 'm1', source: 'probe:ctx', kind: 'canary', state: 'healthy', evidence: { at: now - 2000, status: 200 }, ctxWindow: { value: 65536 } })
+      applyVerdictEvidence(rt, { provider: 'acme', keyFp: 'fp1', model: 'm1', source: 'probe:ctx', kind: 'canary', state: 'healthy', evidence: { at: now, status: 200 }, ctxWindow: { value: 131072 } })
+      await drainAppendStreams()
+      // 回放较新者胜：131072（at=now）压过 65536（at=now-2000）
+      const rt2 = mkRt()
+      await replayProbeVerdicts(rt2)
+      expect(getProbeVerdict(rt2, 'acme', 'fp1', 'm1')?.ctxWindow).toEqual({ value: 131072, at: now })
+      expect(probeContextWindowView(rt2, 'acme', 'm1')).toEqual({ context_window: 131072, at: now })
+      // 非探针 ctx 样本与坏值不落账
+      const rt3 = mkRt()
+      applyVerdictEvidence(rt3, { provider: 'acme', keyFp: 'fp2', model: 'm1', source: 'probe:p1', kind: 'canary', state: 'healthy', evidence: { at: now, status: 200 }, ctxWindow: { value: 999 } })
+      expect(getProbeVerdict(rt3, 'acme', 'fp2', 'm1')?.ctxWindow).toBeUndefined()
+      applyVerdictEvidence(rt3, { provider: 'acme', keyFp: 'fp3', model: 'm1', source: 'probe:ctx', kind: 'canary', state: 'healthy', evidence: { at: now, status: 200 }, ctxWindow: { value: -1 } })
+      applyVerdictEvidence(rt3, { provider: 'acme', keyFp: 'fp4', model: 'm1', source: 'probe:ctx', kind: 'canary', state: 'healthy', evidence: { at: now, status: 200 }, ctxWindow: { value: 1.5 } })
+      expect(getProbeVerdict(rt3, 'acme', 'fp3', 'm1')?.ctxWindow).toBeUndefined()
+      expect(getProbeVerdict(rt3, 'acme', 'fp4', 'm1')?.ctxWindow).toBeUndefined()
+    } finally {
+      h.restore()
+    }
+  })
+})
+
+// ---- 探针层两级回退（model-meta-evolution 任务 3，design §2.2）：
+// 鲜活 verdict（<7天）→ 沉淀层固化值（evolve store，未过 ttl 90 天）→ undefined（未测，塌内置表）
+
+/** 直接落一份沉淀文件（测试夹具）；写后清进程内 memo（memo 按 path+mtime 判缓存） */
+function writeSettled(entries: Record<string, Record<string, unknown>>): void {
+  fs.mkdirSync(modeldockDir(), { recursive: true })
+  fs.writeFileSync(modelMetaPath(), JSON.stringify({ version: EVOLVE_META_VERSION, entries, updated_at: Date.now() }), 'utf8')
+  clearEvolveMetaMemo()
+}
+
+describe('probe-verdict · 两级回退（capabilities）', () => {
+  it('鲜活压沉淀：任一鲜活动力证据存在即整体采用，沉淀值不掺和', () => {
+    const h = fakeHome()
+    try {
+      writeSettled({ acme: { m1: { capabilities: { v: ['tools'], source: 'probe:p4', at: now - 1000 }, updated_at: now - 1000 } } })
+      const rt = mkRt()
+      applyVerdictEvidence(rt, { provider: 'acme', keyFp: 'fp1', model: 'm1', source: 'probe:p4', kind: 'canary', state: 'healthy', evidence: { at: now, status: 200 } })
+      expect(probeCapabilityView(rt, 'acme', 'm1')).toEqual({ capabilities: ['vision'], at: now })
+    } finally {
+      h.restore()
+    }
+  })
+
+  it('过期读沉淀：探针证据超 7 天弃权后，未过 ttl 的沉淀值续上（带沉淀 at）', () => {
+    const h = fakeHome()
+    try {
+      writeSettled({ acme: { m1: { capabilities: { v: ['tools', 'vision'], source: 'probe:p4', at: now - 1000 }, updated_at: now - 1000 } } })
+      const rt = mkRt()
+      applyVerdictEvidence(rt, { provider: 'acme', keyFp: 'fp1', model: 'm1', source: 'probe:p4', kind: 'canary', state: 'healthy', evidence: { at: now - PROBE_VERDICT_STALE_MS - 60_000, status: 200 } })
+      expect(probeCapabilityView(rt, 'acme', 'm1')).toEqual({ capabilities: ['tools', 'vision'], at: now - 1000 })
+      // 无任何 verdict 同样读沉淀
+      const rt2 = mkRt()
+      expect(probeCapabilityView(rt2, 'acme', 'm1')).toEqual({ capabilities: ['tools', 'vision'], at: now - 1000 })
+    } finally {
+      h.restore()
+    }
+  })
+
+  it('沉淀过期塌未测：沉淀值超 ttl 90 天 → undefined（塌回内置表，R1.3）', () => {
+    const h = fakeHome()
+    try {
+      writeSettled({ acme: { m1: { capabilities: { v: ['vision'], source: 'probe:p4', at: now - EVOLVE_META_TTL_MS - 1000 }, updated_at: now - EVOLVE_META_TTL_MS - 1000 } } })
+      const rt = mkRt()
+      expect(probeCapabilityView(rt, 'acme', 'm1')).toBeUndefined()
+      // 无沉淀无 verdict 同样 undefined
+      const rt2 = mkRt()
+      expect(probeCapabilityView(rt2, 'acme', 'm1')).toBeUndefined()
+    } finally {
+      h.restore()
+    }
+  })
+})
+
+describe('probe-verdict · 两级回退（context_window，与 capabilities 同构）', () => {
+  it('鲜活 ctx 档位压沉淀；过期读沉淀；沉淀过期塌未测', () => {
+    const h = fakeHome()
+    try {
+      // 鲜活压沉淀
+      writeSettled({ acme: { m1: { context_window: { v: 131072, source: 'probe:ctx', at: now - 1000 }, updated_at: now - 1000 } } })
+      const rt = mkRt()
+      applyVerdictEvidence(rt, { provider: 'acme', keyFp: 'fp1', model: 'm1', source: 'probe:ctx', kind: 'canary', state: 'healthy', evidence: { at: now, status: 200 }, ctxWindow: { value: 65536 } })
+      expect(probeContextWindowView(rt, 'acme', 'm1')).toEqual({ context_window: 65536, at: now })
+      // 过期读沉淀（无鲜活档位，探针能力证据过期不影响 ctx 链）
+      const rt2 = mkRt()
+      expect(probeContextWindowView(rt2, 'acme', 'm1')).toEqual({ context_window: 131072, at: now - 1000 })
+      // 沉淀过期塌未测
+      writeSettled({ acme: { m1: { context_window: { v: 131072, source: 'probe:ctx', at: now - EVOLVE_META_TTL_MS - 1000 }, updated_at: now - EVOLVE_META_TTL_MS - 1000 } } })
+      const rt3 = mkRt()
+      expect(probeContextWindowView(rt3, 'acme', 'm1')).toBeUndefined()
+      expect(probeContextWindowView(mkRt(), 'acme', 'm2')).toBeUndefined()
+    } finally {
+      h.restore()
+    }
+  })
+
+  it('config 显式仍最高：capabilities 显式压沉淀实测；context_window 显式压探针位（投影层）', () => {
+    const h = fakeHome()
+    try {
+      writeSettled({
+        acme: {
+          m1: {
+            capabilities: { v: ['vision'], source: 'probe:p4', at: now - 1000 },
+            context_window: { v: 131072, source: 'probe:ctx', at: now - 1000 },
+            updated_at: now - 1000,
+          },
+        },
+      })
+      const rt = mkRt()
+      const caps = probeCapabilityView(rt, 'acme', 'm1')?.capabilities
+      expect(caps).toEqual(['vision']) // 沉淀实测到位
+      // config 显式 [] 仍最高：探针/沉淀实测不覆盖用户显式值
+      expect(resolveModelMeta('gpt-4o', { capabilities: [] }, { probeCapabilities: caps })).toEqual({ context_window: 128_000, max_output: 16_384 })
+      // context_window：config 显式值压探针位（探针位在投影层应用，resolve 五级链形状不变）
+      const cwv = probeContextWindowView(rt, 'acme', 'm1')
+      expect(cwv).toEqual({ context_window: 131072, at: now - 1000 })
+      expect(projectModel('m1', { source: 'manual', context_window: 777 }, { probe: { context_window: cwv!.context_window, at: cwv!.at } }).context_window).toBe(777)
+      // 无显式值时探针位生效（压内置表/目录值）
+      expect(projectModel('zz-none', { source: 'manual' }, { probe: { context_window: cwv!.context_window, at: cwv!.at } }).context_window).toBe(131072)
+      // 探针位缺席零行为变化：照旧走 resolve 链
+      expect(projectModel('gpt-4o', { source: 'manual' }, {}).context_window).toBe(128_000)
     } finally {
       h.restore()
     }
