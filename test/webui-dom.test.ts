@@ -1713,7 +1713,6 @@ describe('多机同步徽标与设置向导（sync-setup-wizard）', () => {
       badge.click()
       expect((document.getElementById('syncOverlay') as HTMLElement).hidden).toBe(false)
       expect(document.getElementById('syncBody')!.textContent).toContain('目标类型')
-      ;(document.getElementById('syncCloseBtn') as HTMLElement).click()
 
       // ② 已开启：绿 pill → 状态面板（暂停按钮 + 目标行）
       OVERVIEW_FIXTURE.sync = { mode: 'target', paused: false, lastAppliedRev: 41, targetLabel: '~/drive', devid: 'mdksync_x', lastPushTs: null, lastPullTs: null, lastConflictTs: null, lastError: null }
@@ -1745,6 +1744,8 @@ describe('多机同步徽标与设置向导（sync-setup-wizard）', () => {
       vi.advanceTimersByTime(800) // 防抖窗口
       await flush()
       expect(document.getElementById('syncPreSlot')!.textContent).toContain('发现已有同步谱系')
+      // 步骤点单行动态推进：整弹层恰 3 颗（两行重复即回归，2026-11-28 船东反馈）
+      expect(document.querySelectorAll('#syncOverlay .stepdot').length).toBe(3)
       const p1 = document.getElementById('syncPass1') as HTMLInputElement
       const go = document.getElementById('syncGoBtn') as HTMLButtonElement
       expect(go.disabled).toBe(true)

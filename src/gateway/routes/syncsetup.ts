@@ -7,7 +7,7 @@
  * 加入 / 新建 / 孤岛警示 / 目录不可读 四态（消灭「路径填错静默变孤岛」的 CLI 时代陷阱）。
  */
 import fs from 'node:fs'
-import { expandHome } from '../../util/paths.js'
+import { expandRealHome } from '../../util/paths.js'
 import { t, bi } from '../../util/i18n.js'
 import { AdminCtx, jsonRequestBody, sendError } from '../admin-shared.js'
 import { createLocaldirTarget } from '../../sync/targets/localdir.js'
@@ -19,7 +19,9 @@ export async function hSyncPrecheck(c: AdminCtx): Promise<void> {
   const b = await jsonRequestBody(req)
   const dir = typeof b.dir === 'string' ? b.dir.trim() : ''
   if (!dir) return sendError(res, 400, t('目录不能为空', 'Directory cannot be empty'))
-  const abs = expandHome(dir)
+  // 同步目标指向机器上真实的网盘挂载点：~ 必须按真实系统主目录展开（沙箱语义的 expandHome
+  // 会把 ~/… 展开进 FAKE_HOME，dev 沙箱里整个向导全废——2026-11-28 实测）。预检只读不写。
+  const abs = expandRealHome(dir)
   let dirExists = false
   try {
     dirExists = fs.statSync(abs).isDirectory()
@@ -28,12 +30,12 @@ export async function hSyncPrecheck(c: AdminCtx): Promise<void> {
   }
   res.writeHead(200, { 'content-type': 'application/json' })
   if (!dirExists) {
-    res.end(JSON.stringify({ state: 'notfound' }))
+    res.end(JSON.stringify({ state: 'notfound', resolved: abs }))
     return
   }
   let manifest: { rev: number; ts: string; byDevid: string } | null = null
   try {
-    manifest = await createLocaldirTarget(dir).readManifest()
+    manifest = await createLocaldirTarget(abs).readManifest()
   } catch (e) {
     // manifest 存在但损坏：如实报错（不动目标）——用户可换目录或走 CLI 排障
     return sendError(res, 400, (e as Error).message)
@@ -52,8 +54,11 @@ export async function hSyncSetup(c: AdminCtx): Promise<void> {
   const passphrase = typeof b.passphrase === 'string' ? b.passphrase : ''
   if (!dir) return sendError(res, 400, t('目录不能为空', 'Directory cannot be empty'))
   if (!passphrase) return sendError(res, 400, t('同步口令不能为空', 'Sync passphrase cannot be empty'))
+  // 与预检同口径：~ 按真实系统主目录展开成绝对路径再落 sync.json（sync.json 存绝对路径，
+  // 引擎后续 readBlob/writeBlob 不再依赖任何 home 语义）
+  const abs = expandRealHome(dir)
   try {
-    const r = await setupSyncTarget({ kind: 'localdir', dir } as import('../../sync/state.js').SyncTargetConfig, passphrase)
+    const r = await setupSyncTarget({ kind: 'localdir', dir: abs } as import('../../sync/state.js').SyncTargetConfig, passphrase)
     // 口令绝不进审计：只记目录、加入/新建与版本号
     audit(
       bi('多机同步设置', 'Multi-machine sync setup'),

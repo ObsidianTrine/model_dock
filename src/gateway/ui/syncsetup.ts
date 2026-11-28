@@ -10,11 +10,11 @@ export const UI_JS_SYNCSETUP = `  // ===== 多机同步：徽标入口 + 状态�
     modalClass: 'svcmodal',
     bodyId: 'syncBody',
     bodyHtml: '<p class="testline" data-i18n="加载中…||Loading…"></p>',
-    // 表单类弹层：遮罩点击不关（防误丢口令输入）；Esc 仍可关（关路径口径见 ui-kit §9）
+    // 表单类弹层：遮罩点击不关（防误丢口令输入）；Esc 仍可关（关路径口径见 ui-kit §9）。
+    // foot 只留 msg 槽——顶栏已有 ✕（船东拍板：底部关闭按钮多余）
     closeOnScrim: false,
     foot: [
       { slot: 'msg', id: 'syncMsg', kind: 'err' },
-      { id: 'syncCloseBtn', label: '关闭||Close' },
     ],
   })
   var syncPreState = null // 最近一次预检结果 {state, rev, ts, byDevid, dir}
@@ -83,7 +83,7 @@ export const UI_JS_SYNCSETUP = `  // ===== 多机同步：徽标入口 + 状态�
     var s = view && view.sync
     var prefill = s && s.targetLabel ? s.targetLabel : ''
     document.getElementById('syncBody').innerHTML =
-      '<div style="margin-bottom:12px">' + syncStepDots(1) + '</div>' +
+      '<div id="syncSteps" style="margin-bottom:12px">' + syncStepDots(1) + '</div>' +
       '<div style="margin-bottom:14px">' +
         '<span class="flabel">' + esc(t('同步目标类型', 'Sync target type')) + '</span>' +
         '<div class="seg" style="margin-top:4px"><button type="button" class="on">' + esc(t('本地同步盘目录（iCloud / OneDrive / Google Drive…）', 'Local sync folder (iCloud / OneDrive / Google Drive…)')) + '</button><button type="button" disabled title="' + esc(t('后续版本提供', 'Coming in a later version')) + '">WebDAV</button></div>' +
@@ -103,10 +103,20 @@ export const UI_JS_SYNCSETUP = `  // ===== 多机同步：徽标入口 + 状态�
     if (prefill) syncDoPrecheck(prefill)
   }
 
+  // 步骤点单行动态推进（syncRenderPre 不再自带第二行——2026-11-28 船东反馈预检后出现两行重复）
+  function syncSetSteps(active) {
+    var el = document.getElementById('syncSteps')
+    if (el) el.innerHTML = syncStepDots(active)
+  }
+
   function syncDoPrecheck(dir) {
     var d = (dir || '').trim()
     syncPreState = null
-    if (!d) { document.getElementById('syncPreSlot').innerHTML = ''; return }
+    if (!d) {
+      document.getElementById('syncPreSlot').innerHTML = ''
+      syncSetSteps(1)
+      return
+    }
     var seq = ++syncPreSeq
     api('/sync/precheck', { method: 'POST', body: JSON.stringify({ dir: d }) })
       .then(function (j) {
@@ -142,8 +152,8 @@ export const UI_JS_SYNCSETUP = `  // ===== 多机同步：徽标入口 + 状态�
       card = '<div class="syncpre errp"><div class="t">✗ ' + esc(t('目录不存在或无法读取', 'Folder does not exist or is unreadable')) + '</div><div class="kv">' +
         esc(t('请确认路径拼写与网盘客户端的同步状态后再试。', 'Check the path spelling and your drive client sync status, then retry.')) + '</div></div>'
     }
-    document.getElementById('syncPreSlot').innerHTML =
-      '<div style="margin-bottom:12px">' + syncStepDots(2) + '</div>' + card + '<div id="syncPassArea"></div>'
+    syncSetSteps(2)
+    document.getElementById('syncPreSlot').innerHTML = card + '<div id="syncPassArea"></div>'
     var area = document.getElementById('syncPassArea')
     if (j.state === 'join') area.innerHTML = syncPassOne()
     else if (j.state === 'new') area.innerHTML = syncPassTwo('')

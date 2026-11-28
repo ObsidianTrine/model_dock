@@ -49,6 +49,17 @@ export function expandHome(p: string): string {
   return p
 }
 
+/** 展开 ~ 到【真实系统主目录】（os.homedir()，无视沙箱重定向）：专用于「用户指向机器上真实
+ *  文件」的路径——典型是多机同步的网盘目录。expandHome 的 ~ 按沙箱语义展开（FAKE_HOME 下
+ *  落进沙箱，测试隔离依赖它），但同步目标是真实网盘的挂载点，展开进沙箱等于指到一个不存在的
+ *  目录——2026-11-28 dev 沙箱实测：向导填 ~/Library/CloudStorage/… 报「目录不存在」。
+ *  测试注意：真实 home 下的路径在用例里只做只读预检，不得对其写盘（写入门禁 + 测试纪律）。 */
+export function expandRealHome(p: string): string {
+  if (p === '~') return os.homedir()
+  if (p.startsWith('~/') || p.startsWith('~\\')) return path.join(os.homedir(), p.slice(2))
+  return p
+}
+
 /** 用户可见的展示路径：仅对真实系统 home 缩写为 ~。沙箱/自定义目录（MODELRDOCK_FAKE_HOME、
  *  MODELRDOCK_HOME）保持绝对路径——对它们缩写会把提示又变回误导性的 ~/.modeldock */
 export function displayPath(p: string): string {
