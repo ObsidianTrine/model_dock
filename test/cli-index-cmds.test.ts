@@ -22,7 +22,7 @@ describe('buildProgram 注册面', () => {
     const names = prog.commands.map((c) => c.name()).sort()
     expect(names).toEqual(
       [
-        'adapter', 'attach', 'config', 'detach', 'doctor', 'env', 'gateway', 'harness',
+        'adapter', 'attach', 'config', 'detach', 'doctor', 'env', 'evolve', 'gateway', 'harness',
         'import', 'init', 'mcp', 'model', 'presets', 'profile', 'provider', 'reset', 'restore',
         'status', 'sync', 'test', 'token', 'ui', 'uninstall', 'update', 'usage',
       ].sort()
