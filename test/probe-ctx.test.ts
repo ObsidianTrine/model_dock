@@ -4,7 +4,7 @@ import type { GatewayRuntime } from '../src/gateway/state.js'
 import { runProbeSuite } from '../src/gateway/probe/engine.js'
 import type { ProbeTransport } from '../src/gateway/probe/engine.js'
 import { getProbeRunner } from '../src/gateway/probe/runners/index.js'
-import { ctxLadderTokens, ctxPadTarget, evolveGateView } from '../src/gateway/probe/ctxgate.js'
+import { ctxLadderTokens, ctxPadTarget, ctxPendingConfirmTake, evolveGateView } from '../src/gateway/probe/ctxgate.js'
 import { isCtxLengthRejection } from '../src/gateway/probe/runners/ctx.js'
 import { getProbeVerdict } from '../src/gateway/probe/verdict.js'
 import { readProbeLedger, recordProbeLedgerEntry } from '../src/gateway/probe/ledger.js'
@@ -151,11 +151,11 @@ describe('probe-ctx · 档位验证（runner）', () => {
 })
 
 describe('probe-ctx · 三闸（ctxgate 派发期裁决）', () => {
-  it('总闸关（[evolve] 缺省不配）→ skip evolve-disabled，零上游请求零账本新增', async () => {
+  it('确认模式（[evolve] 缺省不配）→ skip pending-confirm + 待确认单，零上游请求零账本；确认后放行；显式 false 才 evolve-disabled', async () => {
     const h = fakeHome()
     try {
-      const rt = mkRt() // 不配 evolve 段
-      expect(evolveGateView(rt).enabled).toBe(false)
+      const rt = mkRt() // 不配 evolve 段 = confirm 确认模式（2026-11-28 船东决策「默认开+确认」）
+      expect(evolveGateView(rt).mode).toBe('confirm')
       let calls = 0
       const transport: ProbeTransport = async () => {
         calls++
@@ -163,10 +163,48 @@ describe('probe-ctx · 三闸（ctxgate 派发期裁决）', () => {
       }
       const r = await run(rt, transport)
       expect(r.skipped).toHaveLength(1)
-      expect(r.skipped[0].reason).toBe('evolve-disabled')
+      expect(r.skipped[0].reason).toBe('pending-confirm')
       expect(r.upstreamRequests).toBe(0)
       expect(calls).toBe(0)
       expect(await readProbeLedger()).toHaveLength(0)
+      // 待确认单已入 rt（确定性 id；estimate = 首档垫包目标 100k×90%）
+      expect(rt.ctxPendingConfirms?.size).toBe(1)
+      const [pid, pe] = [...(rt.ctxPendingConfirms ?? new Map()).entries()][0]
+      expect(pe.provider).toBe('pv')
+      expect(pe.model).toBe('m-ctx')
+      expect(pe.estimate).toBe(90_000)
+      // 显式 false = 彻底关：evolve-disabled 且零待确认单
+      const rt2 = mkRt({ enabled: false })
+      expect(evolveGateView(rt2).mode).toBe('off')
+      const r2 = await run(rt2, transport)
+      expect(r2.skipped[0].reason).toBe('evolve-disabled')
+      expect(rt2.ctxPendingConfirms?.size ?? 0).toBe(0)
+      // 确认放行：take 单后重放 → 直入派发、上游真调用（30 分钟内有效）
+      const taken = ctxPendingConfirmTake(rt, pid)
+      expect(taken?.estimate).toBe(90_000)
+      const r3 = await run(rt, transport)
+      expect(r3.dispatched).toBe(1)
+      expect(r3.upstreamRequests).toBe(1)
+      expect(calls).toBe(1)
+      // 陈旧单拒绝执行
+      expect(ctxPendingConfirmTake(rt, pid, Date.now() + 31 * 60_000)).toBeUndefined()
+    } finally {
+      h.restore()
+    }
+  })
+
+  it("enabled = 'confirm' 显式与缺省同路；enabled = true = auto 不弹确认直接放行", async () => {
+    const h = fakeHome()
+    try {
+      const rtC = mkRt({ enabled: 'confirm' })
+      expect(evolveGateView(rtC).mode).toBe('confirm')
+      const rc = await run(rtC, seqTransport([200]))
+      expect(rc.skipped[0]?.reason).toBe('pending-confirm')
+      const rtA = mkRt({ enabled: true })
+      expect(evolveGateView(rtA).mode).toBe('auto')
+      const ra = await run(rtA, seqTransport([200]))
+      expect(ra.dispatched).toBe(1)
+      expect(ra.skipped).toHaveLength(0)
     } finally {
       h.restore()
     }

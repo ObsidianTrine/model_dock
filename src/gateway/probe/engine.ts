@@ -21,7 +21,7 @@ import { evolveEnabled, settleEvolveMeta } from '../evolve/store.js'
 import type { EvolvePatch } from '../evolve/store.js'
 import { probeBudgetTokens, probeMonthKey, probeMonthSpend, readProbeLedger, recordProbeLedgerEntry } from './ledger.js'
 import type { ProbeLedgerEntry } from './ledger.js'
-import { CTX_PROBE_ID, ctxDispatchGate } from './ctxgate.js'
+import { CTX_PROBE_ID, ctxClaimTokens, ctxDispatchGate, ctxIsConfirmed, ctxLadderTokens, ctxPadTarget, ctxPendingConfirmAdd } from './ctxgate.js'
 import { DEFAULT_PROBE_CONCURRENCY, PROBE_CONCURRENCY_MAX, PROBE_CONCURRENCY_MIN } from '../../config/types.js'
 import type { ProbeConfig } from '../../config/types.js'
 import type { GatewayRuntime, ProbeCapabilityRecord, ProbeEngineRuntime, ProbeVerdict, ProbeVerdictState, ResolvedTarget } from '../state/types.js'
@@ -142,12 +142,15 @@ export type ProbeSkipReason =
   | 'disabled'
   // ctx 三闸（model-meta-evolution 任务 2，ctxgate.ts 裁决）：任一触发 skip 留痕零请求。
   // evolve-budget-exhausted = ctx 独立预算（[evolve].budget_tokens）耗尽，与 [probe] 的
-  // budget-exhausted 同形不同源：文案各自指向自己的配置段，修复入口不混
+  // budget-exhausted 同形不同源：文案各自指向自己的配置段，修复入口不混。
+  // pending-confirm = confirm 模式（enabled 缺省）花钱动作转待确认：待确认单已记（rt.ctxPendingConfirms，
+  // 控制台弹窗数据源），用户确认后放行——不是错误态，skipReasonText 给「等待确认」文案
   | 'evolve-disabled'
   | 'no-claim'
   | 'ctx-clamp'
   | 'evolve-budget-exhausted'
   | 'run-limit'
+  | 'pending-confirm'
 
 export interface ProbeRunSkip {
   probeId: string
@@ -531,8 +534,17 @@ export async function runProbeSuite(rt: GatewayRuntime, opts: ProbeRunOptions): 
       }
       if (def.id === CTX_PROBE_ID) {
         // ctx 三闸（ctxgate.ts，design §2.3/§2.4）：[evolve] 总闸 / 声明档位·硬钳 / 独立预算·次数，
-        // 任一触发 skip 留痕零请求；ctx 不占 [probe].budget（互不挤占），预估照常入账面
-        const gateReason = ctxDispatchGate(rt, target.providerId, target.model, ledgerEntries, monthKey)
+        // 任一触发 skip 留痕零请求；ctx 不占 [probe].budget（互不挤占），预估照常入账面。
+        // confirm 模式（缺省）+ 用户已确认放行（30 分钟内）→ 跳过闸直入派发；否则 pending-confirm
+        // 记待确认单（控制台弹窗数据源）并 skip 留痕。
+        const confirmed = ctxIsConfirmed(rt, target.providerId, target.model)
+        const gateReason = confirmed ? undefined : ctxDispatchGate(rt, target.providerId, target.model, ledgerEntries, monthKey)
+        if (gateReason === 'pending-confirm') {
+          const ladder = ctxLadderTokens(ctxClaimTokens(rt, target.providerId, target.model))
+          ctxPendingConfirmAdd(rt, target.providerId, target.model, ladder.length ? ctxPadTarget(ladder[0]) : 0)
+          skip('pending-confirm')
+          continue
+        }
         if (gateReason) {
           skip(gateReason)
           continue
@@ -761,11 +773,18 @@ export async function runProbeSuite(rt: GatewayRuntime, opts: ProbeRunOptions): 
           if (u.def.id === CTX_PROBE_ID) {
             // ctx 三闸派发期复核（in-run 累计）：同轮前序 ctx 单元的调用已入 ledgerLive，
             // 额度/次数在剩余不足时在此拦下（计划期闸只看快照；同 provider 链内串行有序，
-            // 跨 provider 并发窗口的超发受硬钳与阶梯合计 bounded）
-            const gateReason = ctxDispatchGate(rt, u.target.providerId, u.target.model, ledgerLive, monthKey)
-            if (gateReason) {
-              skipped.push({ probeId: u.def.id, providerId: u.target.providerId, model: u.target.model, reason: gateReason })
-              continue
+            // 跨 provider 并发窗口的超发受硬钳与阶梯合计 bounded）。确认放行（30 分钟内）
+            // 跳过闸——本次运行内的后续降档重试同享放行（闸本就按条目从紧，重试已计入次数）。
+            if (!ctxIsConfirmed(rt, u.target.providerId, u.target.model)) {
+              const gateReason = ctxDispatchGate(rt, u.target.providerId, u.target.model, ledgerLive, monthKey)
+              if (gateReason) {
+                if (gateReason === 'pending-confirm') {
+                  const ladder = ctxLadderTokens(ctxClaimTokens(rt, u.target.providerId, u.target.model))
+                  ctxPendingConfirmAdd(rt, u.target.providerId, u.target.model, ladder.length ? ctxPadTarget(ladder[0]) : 0)
+                }
+                skipped.push({ probeId: u.def.id, providerId: u.target.providerId, model: u.target.model, reason: gateReason })
+                continue
+              }
             }
           }
           // runner 计划期解析（runnerFor 优先）：未实现 id 记 not-implemented 跳过、零上游请求——
