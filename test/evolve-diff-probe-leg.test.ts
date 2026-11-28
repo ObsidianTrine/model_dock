@@ -20,7 +20,7 @@ function mkRt(verdicts: Array<Partial<ProbeVerdict>>): GatewayRuntime {
   } as unknown as Config, 'tok')
   const store = new Map<string, ProbeVerdict>()
   for (const v of verdicts) {
-    const key = `${v.provider}:${v.model}:${v.key_fp ?? '-'}`
+    const key = `${v.provider}:${v.model}:${v.keyFp ?? '-'}`
     store.set(key, {
       provider: v.provider!, model: v.model!, keyFp: v.keyFp ?? '-',
       state: v.state ?? 'healthy',
