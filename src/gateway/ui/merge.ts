@@ -48,6 +48,7 @@ export const UI_JS_MERGE = `  // ===== 多包合并（融入「配置包文件�
   })
   var mgFiles = []   // multi 模式的 File 清单：chips/口令行/上传共用同一来源，避免「行删了、input 还有」的不一致
   var mgPendingToken = ''
+  var mgApplyInFlight = false // apply 在途闸：请求期间禁 radio、mgRenderSummary 早退、onclick 重入拒绝
   // 追加/替换模式（2026-11-27 导入预览统一）：add=追加所选（默认）；replace=整体替换（迁移）
   var mgMode = 'add'
   var mgLastPreview = null // 最近一次预览响应的 preview 对象（汇总行/勾选默认随模式重渲染的依据）
@@ -277,6 +278,7 @@ export const UI_JS_MERGE = `  // ===== 多包合并（融入「配置包文件�
     return Array.prototype.map.call(document.querySelectorAll('#mgReviewRows .mgKeep:checked'), function (el) { return el.getAttribute('data-id') })
   }
   function mgRenderSummary() {
+    if (mgApplyInFlight) return // 在途闸：checkbox change 不得重新点亮已禁用的应用按钮（二次提交防线）
     var pv = mgLastPreview || {}
     var cands = pv.candidates || []
     var line = document.getElementById('mgReviewLine')
@@ -350,23 +352,34 @@ export const UI_JS_MERGE = `  // ===== 多包合并（融入「配置包文件�
   // 应用所选/替换为所选：成功=关审阅弹层+关配置包弹层 → 主页面 toast（动作关闭了弹层，toast 归宿合规）→ 整页刷新；
   // 失败=同样关审阅弹层回 tab，错误写 pkgErr 槽位（pkgM 仍开着，就近反馈；重试=再点一次预览，口令行原样保留）。
   // 载荷构造器 mgApplySourceFn 由 configpack.ts 在预览成功时注入（packages 重传 / url·ticket 暂存票据），
-  // mode 随 radio（追加默认）；服务端 confirmToken 绑定内容摘要——预览与应用间内容变化即 400 重预览
+  // mode 快照自点击时刻（在途切 radio 不改已发请求，成功 toast 也按快照报——评测首跑发现：读实时
+  // mgMode 会把追加误报成替换）；mgApplyInFlight 在途闸：应用期间禁用 radio 与重入（mgRenderSummary
+  // 同步早退，防 checkbox change 经 !ids.length 判定重新点亮按钮构成二次提交——追加+替换混发双重变更）
   var mgReviewApplyBtn = document.getElementById('mgReviewApply')
   if (mgReviewApplyBtn) {
     mgReviewApplyBtn.onclick = function () {
+      if (mgApplyInFlight) return
       var ids = mgCheckedIds()
       if (!ids.length) { mgSetErr(t('请至少勾选一个要保留的服务', 'Select at least one service to keep')); return }
       if (!mgApplySourceFn) { mgSetErr(t('预览来源已失效，请重新预览', 'Preview source expired; preview again')); return }
+      mgApplyInFlight = true
+      var modeAtClick = mgMode
+      ;[document.getElementById('mgModeAdd'), document.getElementById('mgModeReplace')].forEach(function (b) { if (b) b.disabled = true })
       mgReviewApplyBtn.disabled = true
       mgSetErr('')
+      var done = function () {
+        mgApplyInFlight = false
+        ;[document.getElementById('mgModeAdd'), document.getElementById('mgModeReplace')].forEach(function (b) { if (b) b.disabled = false })
+        mgReviewApplyBtn.disabled = false
+      }
       Promise.resolve(mgApplySourceFn()).then(function (src) {
-        return api('/merge/apply', { method: 'POST', body: JSON.stringify(Object.assign({ keep: ids, mode: mgMode, confirmToken: mgPendingToken }, src)) })
+        return api('/merge/apply', { method: 'POST', body: JSON.stringify(Object.assign({ keep: ids, mode: modeAtClick, confirmToken: mgPendingToken }, src)) })
       }).then(function (j) {
         if (mgM.isOpen()) mgM.close()
         importToggle(false)
         var rep = j.report || {}
         var dropped = (j.droppedProfiles || []).length
-        if (mgMode === 'add') {
+        if (modeAtClick === 'add') {
           var ov = (rep.overwrittenProviders || []).length
           var skipped = (rep.skippedProfiles || []).length
           toast(t('已追加导入：新增 {n} · 覆盖 {o} · 路由 {r} · 预设 {p} · 定时 {w}', 'Added: {n} new · {o} overwritten · {r} profiles · {p} presets · {w} schedule rules', { n: Math.max(0, (rep.providers || []).length - ov), o: ov, r: (rep.profiles || []).length, p: rep.presetsAdded != null ? rep.presetsAdded : rep.presetCount || 0, w: rep.scheduleRulesAdded != null ? rep.scheduleRulesAdded : rep.scheduleRules || 0 })
@@ -378,10 +391,9 @@ export const UI_JS_MERGE = `  // ===== 多包合并（融入「配置包文件�
         }
         setTimeout(function () { location.reload() }, 1200)
       }).catch(function (e) {
-        mgReviewApplyBtn.disabled = false
         if (mgM.isOpen()) mgM.close()
         setImpErr(t('应用失败：', 'Apply failed: ') + ((e && e.message) || e))
-      })
+      }).then(done, done)
     }
   }
 

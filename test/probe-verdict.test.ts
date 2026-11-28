@@ -129,6 +129,10 @@ describe('probe-verdict · 状态机', () => {
     applyVerdictEvidence(rt, input(now + 1))
     const v3 = applyVerdictEvidence(rt, input(now + 2))
     expect(v3.state).toBe('degraded') // 3/3 degraded 达成共识
+    // 共识翻转后胜出证据不带 unverified 残留（评测首跑发现：首样本曾存打标证据，
+    // 作为多数派胜出者时污染翻状态后的 evidence 并落盘回放）
+    expect(v3.evidence.unverified).toBeUndefined()
+    expect(v3.pending).toBeUndefined()
   })
 })
 

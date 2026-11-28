@@ -445,7 +445,7 @@ td{padding:5px 8px;border-bottom:1px solid var(--border);font-family:var(--mono)
 #mgReviewTable th:nth-child(6){width:116px}
 #mgReviewTable th,#mgReviewTable td{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #mgReviewTable td.mgurl .mgu{display:block;font-family:var(--mono);font-size:var(--fs-xs);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left}
-#mgReviewTable td.mgurl .mgsub{display:block;margin-top:3px;font-family:var(--mono);font-size:var(--fs-xs);color:var(--muted)}
+#mgReviewTable td.mgurl .mgsub{display:block;margin-top:3px;font-family:var(--mono);font-size:var(--fs-xs);color:var(--muted);overflow:hidden;text-overflow:ellipsis}
 #mgReviewTable td.mgurl .mgsub .mgdup{color:var(--accent)}
 /* 导入预览模式 radio（追加默认/整体替换迁移，2026-11-27）：面板底双色块；替换态 .warnmode 用
    warn 令牌着色警示。radio 本体吃 accent 既有样式，label 12.8px 跟 svcmodal 正文 */

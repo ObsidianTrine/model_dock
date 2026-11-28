@@ -39,8 +39,12 @@ function isStr(x: unknown): x is string {
  *  单值 passphrase 向后兼容 = 全部同口令（旧客户端/直调方）。2026-11-27 起放宽为 ≥1（单包=追加预览流的常态）。 */
 function pkgInputs(b: Record<string, unknown>): { inputs: MergePkgInput[]; passphrases: string[]; err?: string } {
   const raw = Array.isArray(b.packages) ? b.packages : []
+  // 上限显式报错而非静默截断（评测首跑发现：slice(0,16) 曾把第 17 个起无声丢弃，合并结果缺包且无从察觉）
+  if (raw.length > 16) {
+    return { inputs: [], passphrases: [], err: t('最多 16 个包（收到 {n} 个），请分批合并', 'At most 16 packages (got {n}); merge in batches', { n: String(raw.length) }) }
+  }
   const inputs: MergePkgInput[] = []
-  for (const item of raw.slice(0, 16)) {
+  for (const item of raw) {
     if (!item || typeof item !== 'object') continue
     const o = item as Record<string, unknown>
     const b64 = typeof o.content_b64 === 'string' ? o.content_b64 : ''

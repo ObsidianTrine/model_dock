@@ -608,6 +608,24 @@ describe('控制台合并入口收编（构建产物冒烟）', () => {
     // 产物在场：全选框与两行形态类名随 esbuild 进 bundle（属性名/字面量不改写）
     expect(min).toContain('mgSelAll')
     expect(min).toContain('mgsub')
+    // ⑤ 评测首跑发现修复：.mgsub 补 overflow/ellipsis（td 硬裁无省略号提示）
+    expect(styles).toMatch(/\.mgsub\{[^}]*overflow:hidden/)
+    expect(styles).toMatch(/\.mgsub\{[^}]*text-overflow:ellipsis/)
+  })
+
+  it('merge/preview 超 16 包显式报错而非静默截断（评测首跑发现）', async () => {
+    const h = await mkSandbox()
+    try {
+      const rt = buildRuntime(await loadConfig(), 'admin-token-x')
+      const packages = Array.from({ length: 17 }, (_, i) => ({ name: `p${i}.msync`, content_b64: b64('{}') }))
+      const pv = await callEndpoint(hMergePreview, rt, { packages, passphrase: PASS })
+      expect(pv.status).toBe(400)
+      const msg = String((pv.json.error as { message?: string } | undefined)?.message ?? '')
+      expect(msg).toContain('最多 16')
+      expect(msg).toContain('17')
+    } finally {
+      h.restore()
+    }
   })
 
   // merge-import-ux-polish（船东批准原型 /tmp/merge-proto/merge-flow.html Stage1 形态落地）：

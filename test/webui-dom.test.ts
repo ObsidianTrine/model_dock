@@ -835,6 +835,77 @@ describe('桌面控制台 DOM（happy-dom 挂载）', () => {
     }
   })
 
+  // apply 在途闸（评测首跑发现）：在途期间 radio 禁用 + 重复点击拒绝 + checkbox 变化不得重新点亮
+  // 应用按钮；完成（成功或失败）后恢复。手动 deferred 控制 /merge/apply 的完成时机
+  it('导入预览统一：apply 在途闸——radio 禁用、重入拒绝、checkbox 不重点亮、完成恢复', async () => {
+    MERGE_PREVIEW_FIXTURE.preview = {
+      candidates: [
+        { id: 'nw-svc', base_url: 'https://nw.example.com', key_fp: 'aabbccdd', protocol: 'openai', auth_style: 'bearer', models: ['m1'], sources: ['链接'], duplicateCount: 0, profiles: ['r1'], verdict_state: 'healthy', verdict_at: null, suggestion: 'keep', relation: 'new' },
+      ],
+      profileTotal: 1, presetCount: 0, scheduleRules: 0, duplicatesMerged: 0,
+      packages: [{ name: '链接', providers: 1, profiles: 1 }],
+      localProviders: 2,
+    }
+    MERGE_PREVIEW_FIXTURE.confirmToken = 'tok-flight'
+    MERGE_PREVIEW_FIXTURE.ticket = 'mdkticket-flight'
+    const savedServices = OVERVIEW_FIXTURE.services
+    OVERVIEW_FIXTURE.services = []
+    const applyCalls: any[] = []
+    const prev = globalThis.fetch
+    let resolveApply: ((v: unknown) => void) | null = null
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+      const p = String(url).split('?')[0]
+      if (p === '/_modeldock/merge/apply' && init?.body) {
+        applyCalls.push(JSON.parse(String(init.body)))
+        return new Promise((res) => {
+          resolveApply = () => res({ ok: true, json: () => Promise.resolve({ ok: true, report: { providers: ['nw-svc'], profiles: [], presetCount: 0, scheduleRules: 0, overwrittenProviders: [], skippedProfiles: [], presetsAdded: 1, scheduleRulesAdded: 0 } }), text: () => Promise.resolve('') })
+        })
+      }
+      return (prev as (u: string, i?: RequestInit) => unknown)(String(url), init)
+    })
+    try {
+      mountPage()
+      await flush()
+      ;(document.getElementById('svcImportBtn') as HTMLElement).click()
+      await flush()
+      ;(document.getElementById('segLink') as HTMLElement).click()
+      ;(document.getElementById('impUrl') as HTMLTextAreaElement).value = 'http://192.168.1.5:8787/modeldock/pull?t=abc#p=pw'
+      ;(document.getElementById('impUrl') as HTMLElement).dispatchEvent(new Event('input'))
+      ;(document.getElementById('impImportBtn') as HTMLButtonElement).click()
+      await flush()
+      // 应用点击 → 在途：radio+按钮全禁用
+      ;(document.getElementById('mgReviewApply') as HTMLElement).click()
+      await flush()
+      expect(applyCalls).toHaveLength(1)
+      expect((document.getElementById('mgModeAdd') as HTMLInputElement).disabled).toBe(true)
+      expect((document.getElementById('mgModeReplace') as HTMLInputElement).disabled).toBe(true)
+      expect((document.getElementById('mgReviewApply') as HTMLButtonElement).disabled).toBe(true)
+      // 在途重复点击 → 重入拒绝（不产生第二个请求）
+      ;(document.getElementById('mgReviewApply') as HTMLElement).click()
+      await flush()
+      expect(applyCalls).toHaveLength(1)
+      // 在途勾选变化 → mgRenderSummary 早退，不得重新点亮应用按钮
+      const box = document.querySelector('#mgReviewRows .mgKeep') as HTMLInputElement
+      box.checked = false
+      box.dispatchEvent(new Event('change'))
+      await flush()
+      expect((document.getElementById('mgReviewApply') as HTMLButtonElement).disabled).toBe(true)
+      // 完成 → 恢复可用（成功路径关弹层；reload 由 fake timers 冻结）
+      resolveApply!({ ok: true, json: () => Promise.resolve({ ok: true, report: { providers: ['nw-svc'], profiles: [], presetCount: 0, scheduleRules: 0, overwrittenProviders: [], skippedProfiles: [], presetsAdded: 1, scheduleRulesAdded: 0 } }), text: () => Promise.resolve('') })
+      await flush()
+      expect((document.getElementById('mgModeAdd') as HTMLInputElement).disabled).toBe(false)
+      expect((document.getElementById('mgModeReplace') as HTMLInputElement).disabled).toBe(false)
+      expect((document.getElementById('mgReviewApply') as HTMLButtonElement).disabled).toBe(false)
+      expect(applyCalls).toHaveLength(1) // 全程仅一次请求
+    } finally {
+      OVERVIEW_FIXTURE.services = savedServices
+      MERGE_PREVIEW_FIXTURE.preview = undefined
+      delete MERGE_PREVIEW_FIXTURE.confirmToken
+      delete MERGE_PREVIEW_FIXTURE.ticket
+      vi.stubGlobal('fetch', prev)
+    }
+  })
+
   it('健康下钻：模型过滤 select 按 (provider, model) 重渲染；该服务无翻转条目出「近 30 天无 verdict 变化」空态', async () => {
     PROBE_VERDICTS_FIXTURE.verdicts = [{ provider: 'alpha', state: 'degraded', evidence: { source: 'manual', at: Date.now() - 60000 } }]
     PROBE_TIMELINE_FIXTURE.timeline = [
