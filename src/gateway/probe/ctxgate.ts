@@ -37,22 +37,33 @@ export const CTX_PAD_RATIO = 0.9
 export const CTX_CHARS_PER_TOKEN = 4
 
 export interface EvolveGateView {
-  enabled: boolean
+  /** 三态模式（2026-11-28 缺省开+确认）：'off' = 关（零活动）；'confirm' = 确认模式（缺省）——
+   *  读类活动自动跑、花钱动作（ctx 垫包）转待确认；'auto' = 全自动（enabled=true）。 */
+  mode: 'off' | 'confirm' | 'auto'
   budgetTokens: number
   ctxMaxRunsPerModel: number
   ctxMaxPadTokens: number
 }
 
-/** [evolve] 段解析视图：全字段带缺省（总闸缺省关），取值语义在此兜底（store 只拦形状）。 */
+/** [evolve] 段解析视图：全字段带缺省（mode 缺省 'confirm'，船东决策「默认开+确认」），取值
+ *  语义在此兜底（store 只拦形状）。enabled 布尔兼容：true→auto、false→off、'confirm'→confirm、
+ *  不写→confirm。 */
 export function evolveGateView(rt: GatewayRuntime): EvolveGateView {
   const e = rt.config.evolve
   const num = (v: number | undefined, def: number): number => (v != null && Number.isFinite(v) && v > 0 ? v : def)
+  const raw = e?.enabled
+  const mode: EvolveGateView['mode'] = raw === false ? 'off' : raw === true ? 'auto' : 'confirm' // 'confirm' 与不写同路
   return {
-    enabled: e?.enabled === true,
+    mode,
     budgetTokens: num(e?.budget_tokens, DEFAULT_EVOLVE_BUDGET_TOKENS),
     ctxMaxRunsPerModel: num(e?.ctx_probe_max_runs_per_model, DEFAULT_EVOLVE_CTX_MAX_RUNS_PER_MODEL),
     ctxMaxPadTokens: num(e?.ctx_probe_max_pad_tokens, DEFAULT_EVOLVE_CTX_MAX_PAD_TOKENS),
   }
+}
+
+/** 兼容旧消费方的布尔投影（off=false，confirm/auto=true） */
+export function evolveEnabledOf(g: EvolveGateView): boolean {
+  return g.mode !== 'off'
 }
 
 /** 声明档位（resolve 五级链头三层：config 显式 > 内置表 > models.dev 目录；config 显式值也是
@@ -111,8 +122,11 @@ export function ctxMonthUsage(entries: readonly ProbeLedgerEntry[], monthKey = p
 /** 派发闸裁决（engine 计划期逐 ctx 单元调用；返回 undefined = 放行）。逐闸顺序：总闸 → 声明档位
  *  → 硬钳 → 独立预算 → 次数；reason 与引擎 ProbeSkipReason 同名。独立预算耗尽用 ctx 专属词
  *  evolve-budget-exhausted（不复用 [probe] 的 budget-exhausted）：文案要指向 [evolve].budget_tokens
- *  而非让用户去调 [probe] 段——额度不同源，修复入口必须不同。 */
-export type CtxGateReason = 'evolve-disabled' | 'no-claim' | 'ctx-clamp' | 'evolve-budget-exhausted' | 'run-limit'
+ *  而非让用户去调 [probe] 段——额度不同源，修复入口必须不同。
+ *  确认模式（mode='confirm'，缺省）：闸全过时返回 'pending-confirm' 而非放行——ctx 是花钱动作，
+ *  转待确认（engine 记 pending 事件 + 控制台弹窗，用户确认后以 confirmOverride 放行，见
+ *  ctxPendingConfirm）；'off' 才返回 'evolve-disabled'。 */
+export type CtxGateReason = 'evolve-disabled' | 'no-claim' | 'ctx-clamp' | 'evolve-budget-exhausted' | 'run-limit' | 'pending-confirm'
 
 export function ctxDispatchGate(
   rt: GatewayRuntime,
@@ -122,7 +136,7 @@ export function ctxDispatchGate(
   monthKey = probeMonthKey()
 ): CtxGateReason | undefined {
   const g = evolveGateView(rt)
-  if (!g.enabled) return 'evolve-disabled' // 总闸关：零请求（R2.3）
+  if (g.mode === 'off') return 'evolve-disabled' // 彻底关：零活动（R2.3）
   const ladder = ctxLadderTokens(ctxClaimTokens(rt, providerId, model))
   if (ladder.length === 0) return 'no-claim' // 无声明档位：无从验证
   if (ctxPadTarget(ladder[0]) > g.ctxMaxPadTokens) return 'ctx-clamp' // 首档垫包超硬钳：不发请求（R2.2）
@@ -130,5 +144,68 @@ export function ctxDispatchGate(
   if (usage.spend >= g.budgetTokens) return 'evolve-budget-exhausted' // 独立月预算耗尽（ctx 专属 skip 词）
   const runs = usage.runsByModel[`${providerId}\u0000${model}`] ?? 0
   if (runs >= g.ctxMaxRunsPerModel) return 'run-limit' // 月度次数闸（条目粒度，保守从紧）
-  return undefined
+  if (g.mode === 'confirm') return 'pending-confirm' // 确认模式：花钱动作转待确认（缺省行为）
+  return undefined // auto：放行
+}
+
+// ---------------------------------------------------------------- 待确认层（confirm 模式）
+
+/** 待确认条目（confirm 模式下 ctx 转待确认的落点）：id 确定性生成（provider\0model 维度——
+ *  同模型重复转待确认覆盖同条目，不堆积），at 为最近一次产生时刻，过期 30 分钟自动清理。 */
+export interface CtxPendingConfirm {
+  provider: string
+  model: string
+  /** 预估 tokens（首档垫包目标，供弹窗成本知情确认） */
+  estimate: number
+  at: number
+}
+
+const CTX_PENDING_TTL_MS = 30 * 60_000
+
+/** 待确认 id（provider\0model 的短哈希形）：确定性——同模型覆盖不堆积 */
+export function ctxPendingId(provider: string, model: string): string {
+  const k = `${provider}\u0000${model}`
+  let h = 0
+  for (let i = 0; i < k.length; i++) h = (h * 31 + k.charCodeAt(i)) | 0
+  return (h >>> 0).toString(16).padStart(8, '0')
+}
+
+/** 记一条待确认（engine 闸遇 pending-confirm 时调用；同模型覆盖写，30 分钟 TTL 由清扫兜底） */
+export function ctxPendingConfirmAdd(rt: GatewayRuntime, providerId: string, model: string, estimate: number, now = Date.now()): string {
+  if (!rt.ctxPendingConfirms) rt.ctxPendingConfirms = new Map()
+  const id = ctxPendingId(providerId, model)
+  rt.ctxPendingConfirms.set(id, { provider: providerId, model, estimate, at: now })
+  return id
+}
+
+/** 用户确认放行：从待确认表移除并返回条目（undefined = 已过期/不存在）；放行标记进
+ *  ctxConfirmedAt（engine 派发期复核读它放行单次运行，30 分钟内有效防无限重放）。 */
+export function ctxPendingConfirmTake(rt: GatewayRuntime, id: string, now = Date.now()): CtxPendingConfirm | undefined {
+  const e = rt.ctxPendingConfirms?.get(id)
+  if (!e || !rt.ctxPendingConfirms) return undefined
+  rt.ctxPendingConfirms.delete(id)
+  if (now - e.at > CTX_PENDING_TTL_MS) return undefined // 陈旧确认单：拒绝执行（弹窗挂太久）
+  if (!rt.ctxConfirmedAt) rt.ctxConfirmedAt = new Map()
+  rt.ctxConfirmedAt.set(`${e.provider}\u0000${e.model}`, now)
+  return e
+}
+
+/** 该 (provider, model) 最近 30 分钟内是否已有确认放行（engine 派发期复核） */
+export function ctxIsConfirmed(rt: GatewayRuntime, providerId: string, model: string, now = Date.now()): boolean {
+  const at = rt.ctxConfirmedAt?.get(`${providerId}\u0000${model}`)
+  return at != null && now - at <= CTX_PENDING_TTL_MS
+}
+
+/** 清扫过期待确认（scheduler 每日 tick 或读面顺带调用；返回清理数） */
+export function ctxPendingConfirmSweep(rt: GatewayRuntime, now = Date.now()): number {
+  const m = rt.ctxPendingConfirms
+  if (!m) return 0
+  let n = 0
+  for (const [k, v] of m) {
+    if (now - v.at > CTX_PENDING_TTL_MS) {
+      m.delete(k)
+      n++
+    }
+  }
+  return n
 }

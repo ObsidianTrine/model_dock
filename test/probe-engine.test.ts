@@ -321,7 +321,7 @@ describe('probe-engine · 闸门与派发形态', () => {
     }
   })
 
-  it('ctx 激活后走 [evolve] 三闸（总闸缺省关 → evolve-disabled 零请求）；无 runner 全部 not-implemented；主动探针缺 key 指纹拒发', async () => {
+  it('ctx 激活后走 [evolve] 闸序（无声明 no-claim 先于 confirm、显式关 evolve-disabled）；无 runner 全部 not-implemented；主动探针缺 key 指纹拒发', async () => {
     const h = fakeHome()
     try {
       const rt = mkRt()
@@ -331,10 +331,15 @@ describe('probe-engine · 闸门与派发形态', () => {
         return { status: 200, ms: 1 }
       }
       const target = { providerId: 'a', model: 'm', keyFp: 'fp' }
-      // ctx：[evolve] 总闸缺省关 → skip evolve-disabled，零上游请求（ctxgate.ts 派发闸）
+      // ctx 闸序（ctxgate.ts）：mkRt 无 provider models → 无声明档位 no-claim 先命中（无验证对象，
+      // confirm 弹窗无意义）；显式 enabled=false → evolve-disabled（关闸优先于一切）
       const r1 = await runProbeSuite(rt, { probeIds: ['ctx'], targets: [target], transport, runner: okRunner, confirmed: true })
-      expect(r1.skipped[0].reason).toBe('evolve-disabled')
+      expect(r1.skipped[0].reason).toBe('no-claim')
       expect(r1.upstreamRequests).toBe(0)
+      const rtOff = buildRuntime({ providers: {}, profiles: {}, harness: {}, evolve: { enabled: false } } as unknown as Config, 'tok')
+      const r1b = await runProbeSuite(rtOff, { probeIds: ['ctx'], targets: [target], transport, runner: okRunner, confirmed: true })
+      expect(r1b.skipped[0].reason).toBe('evolve-disabled')
+      expect(r1b.upstreamRequests).toBe(0)
       const r2 = await runProbeSuite(rt, { probeIds: ['p1'], targets: [target], transport, confirmed: true })
       expect(r2.skipped[0].reason).toBe('not-implemented')
       const r3 = await runProbeSuite(rt, { probeIds: ['p1'], targets: [{ providerId: 'a', model: 'm' }], transport, runner: okRunner, confirmed: true })

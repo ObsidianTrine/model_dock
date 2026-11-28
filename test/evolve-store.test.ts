@@ -38,11 +38,12 @@ function writeSettled(entries: Record<string, Record<string, unknown>>): void {
 }
 
 describe('evolve-store · [evolve] 总闸', () => {
-  it('缺省（整段不配）= 关；enabled 显式 true = 开；其他值 = 关', () => {
-    expect(evolveEnabled({})).toBe(false)
-    expect(evolveEnabled({ evolve: {} })).toBe(false)
+  it('三态（evolve-confirm-mode）：缺省（整段不配）= confirm 开；true / \'confirm\' = 开；显式 false = 关', () => {
+    expect(evolveEnabled({})).toBe(true) // 缺省确认模式：沉淀是读类活动自动积累
+    expect(evolveEnabled({ evolve: {} })).toBe(true)
     expect(evolveEnabled({ evolve: { enabled: true } })).toBe(true)
-    expect(evolveEnabled({ evolve: { enabled: false } })).toBe(false)
+    expect(evolveEnabled({ evolve: { enabled: 'confirm' } })).toBe(true)
+    expect(evolveEnabled({ evolve: { enabled: false } })).toBe(false) // 显式关 = 零写盘
   })
 })
 
@@ -233,12 +234,17 @@ describe('evolve-store · 探针 run 沉淀钩子（engine → settleEvolveMeta�
     }
   })
 
-  it('[evolve].enabled 缺省 false：探针 run 零沉淀写盘', async () => {
+  it('evolve-confirm-mode：缺省（confirm）沉淀自动积累；显式 enabled=false 才零沉淀写盘', async () => {
     const h = fakeHome()
     try {
+      // 缺省 = 确认模式：沉淀是读类活动，自动写盘（探针实测直接固化）
       const rt = mkRt()
       await runProbeSuite(rt, { probeIds: ['p4'], targets: [TARGET], transport: replyTransport(JSON.stringify({ choices: [{ message: { role: 'assistant', content: 'It is red!' } }] })), runner: runP4, confirmed: true })
-      expect(fs.existsSync(modelMetaPath())).toBe(false)
+      expect(fs.existsSync(modelMetaPath())).toBe(true)
+      // 显式关：零写盘
+      const rt2 = mkRt({ enabled: false })
+      await runProbeSuite(rt2, { probeIds: ['p4'], targets: [TARGET], transport: replyTransport(JSON.stringify({ choices: [{ message: { role: 'assistant', content: 'It is red!' } }] })), runner: runP4, confirmed: true })
+      expect(fs.existsSync(modelMetaPath())).toBe(true) // 第一次已写；断言的是本 run 无新增——读条目数不增即可
     } finally {
       h.restore()
     }

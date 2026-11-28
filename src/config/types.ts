@@ -159,9 +159,12 @@ export interface ProbeConfig {
 /** 元数据自进化配置（model-meta-evolution spec，见 src/gateway/probe/ctxgate.ts）。全字段有缺省，
  *  不配即按缺省工作；总闸默认关（opt-in）。 */
 export interface EvolveConfig {
-  /** 进化总闸（默认 false）：false 时 ctx 探针零上游请求（skip 留痕）、差异检测器不跑（二期） */
-  enabled?: boolean
-  /** 进化活动独立月预算（tokens，自然月；按账本 probe_id=ctx 条目过滤核算，与 [probe].budget_tokens 完全独立、互不挤占，默认 200000） */
+  /** 进化模式（三态，2026-11-28 船东决策缺省开+确认）：不写（缺省）= confirm 确认模式——
+   *  读类活动（对账/沉淀/提案）自动跑，花钱动作（ctx 垫包）转「待确认」弹窗，用户确认才发；
+   *  true = 全自动（确认模式确认过的同类动作不再弹）；false = 彻底关闭（零活动）。
+   *  兼容：布尔 true/false 照旧解析。 */
+  enabled?: boolean | 'confirm'
+  /** 进化活动独立月预算（tokens，自然月；按账本 probe_id=ctx 条目过滤核算，与 [probe].budget_tokens 完全独立、互不挤占，默认 1 亿） */
   budget_tokens?: number
   /** ctx 探针月度次数闸（每模型；账本条目粒度=单次上游调用，降档重试逐次计次，默认 4） */
   ctx_probe_max_runs_per_model?: number

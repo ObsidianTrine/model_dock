@@ -41,8 +41,11 @@ export interface EvolveMetaFile {
 export type EvolvePatch = Record<string, Record<string, Partial<Pick<EvolveMetaEntry, 'context_window' | 'capabilities'>>>>
 
 /** [evolve].enabled 总闸读取（缺省 false：一期 opt-in，不配整段即关） */
-export function evolveEnabled(cfg: { evolve?: { enabled?: boolean } }): boolean {
-  return cfg.evolve?.enabled === true
+/** 沉淀写面开关读数（evolve-confirm-mode 三态）：off=false；confirm（缺省）与 auto=true——
+ *  沉淀是读类活动（不花钱、不改动 config），确认模式下自动积累，无需弹窗。 */
+export function evolveEnabled(cfg: { evolve?: { enabled?: boolean | 'confirm' } }): boolean {
+  const v = cfg.evolve?.enabled
+  return v !== false // 不写（confirm）与 true / 'confirm' 都开；显式 false 关
 }
 
 /** 字段值形状校验（读取容错单条目粒度）：v = 正整数或字符串数组（空数组合法 = 实测「明确无」表态，

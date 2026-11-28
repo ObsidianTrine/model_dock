@@ -181,6 +181,11 @@ export interface GatewayRuntime {
    *  第 i/k 轮」的数据源。sample/samples 由引擎采样循环填（jittery 3 采样；0 = 已注册未开跑）。
    *  端点层注册建位/finally 删，引擎逐轮覆盖写；纯内存重启清零。 */
   probeRunProgress?: Map<string, { probe: string; provider: string; round: number; rounds: number; sample: number; samples: number; at: number }>
+  /** ctx 待确认单（evolve-confirm-mode）：confirm 模式（enabled 缺省）下垫包探测转待确认的
+   *  落点——控制台「确认花费」弹窗的数据源。ctxgate.ts 维护，30 分钟 TTL 纯内存清零。 */
+  ctxPendingConfirms?: Map<string, import('../probe/ctxgate.js').CtxPendingConfirm>
+  /** 用户确认放行时刻（key = provider\0model，30 分钟内单次有效）：engine 派发期复核读它放行。 */
+  ctxConfirmedAt?: Map<string, number>
   /** 探针引擎运行态（probe/engine.ts 维护；纯内存重启清零） */
   probeRuntime?: ProbeEngineRuntime
   /** providerId+model → 模型粒度熔断状态（key = `${providerId}\u0000${model}`）：模型级容灾
