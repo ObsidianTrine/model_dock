@@ -100,6 +100,9 @@ const PROBE_LEDGER_FIXTURE: {
 /** /_modeldock/merge/preview 夹具（导入预览统一用例按需改写；candidates 带 relation 碰撞标注） */
 const MERGE_PREVIEW_FIXTURE: Record<string, any> = { ok: true }
 
+/** /_modeldock/sync/discover 夹具（附近电脑区分标识用例按需改写） */
+const SYNC_DISCOVER_FIXTURE: Record<string, any> = { ok: true, peers: [] }
+
 /** stub fetch：已知端点回夹具，未知端点回 {ok:true} 并打日志（spike 期便于发现漏配） */
 function stubFetch(): void {
   const routes: Record<string, () => { body: unknown; raw?: string }> = {
@@ -117,6 +120,7 @@ function stubFetch(): void {
     '/_modeldock/probe/timeline': () => ({ body: PROBE_TIMELINE_FIXTURE }),
     '/_modeldock/probe/ledger': () => ({ body: PROBE_LEDGER_FIXTURE }),
     '/_modeldock/merge/preview': () => ({ body: MERGE_PREVIEW_FIXTURE }),
+    '/_modeldock/sync/discover': () => ({ body: SYNC_DISCOVER_FIXTURE }),
     '/_modeldock/merge/apply': () => ({ body: { ok: true, report: { providers: [], profiles: [], presetCount: 0, scheduleRules: 0, overwrittenProviders: [], skippedProfiles: [] }, droppedProfiles: [] } }),
   }
   vi.stubGlobal('fetch', (url: string) => {
@@ -495,6 +499,27 @@ describe('桌面控制台 DOM（happy-dom 挂载）', () => {
       expect('default_model' in cap.body!).toBe(false)
     } finally {
       restore()
+    }
+  })
+
+  it('附近电脑卡片：次级说明行显示 端口·版本·本机，旧版对端缺省字段自动省略', async () => {
+    SYNC_DISCOVER_FIXTURE.peers = [
+      { name: 'MacBook-Pro-3', port: 8788, ips: ['192.168.1.5'], id: '11111111-1111-4111-8111-111111111111', ver: '1.9.0-dev', plat: 'darwin', local: true },
+      { name: 'DESKTOP-N2EU61N', port: 8787, ips: ['192.168.1.6'] },
+    ]
+    try {
+      mountPage()
+      await flush()
+      ;(document.getElementById('pkgPill') as HTMLElement)!.click()
+      await flush()
+      ;(document.getElementById('pkgDirImport') as HTMLElement)!.click()
+      await flush()
+      const subs = Array.from(document.querySelectorAll('#impPeers .peercard .psub')).map((el) => el.textContent)
+      expect(subs).toEqual(['端口 8788 · v1.9.0-dev · 本机', '端口 8787'])
+      // 导入按钮仍在（布局没被次级行挤掉）
+      expect(document.querySelectorAll('#impPeers .peercard button.btn').length).toBe(2)
+    } finally {
+      SYNC_DISCOVER_FIXTURE.peers = []
     }
   })
 

@@ -20,6 +20,8 @@ export const gatewayStatePath = () => path.join(modeldockDir(), 'gateway.json')
 export const gatewayLockPath = () => path.join(modeldockDir(), 'gateway.lock')
 /** 多机同步本机凭据（docs/design/design-cloud-sync.md §4.4）：与被同步的 config.toml 分文件，凭据不随包同步 */
 export const syncJsonPath = () => path.join(modeldockDir(), 'sync.json')
+/** 实例唯一标识（附近电脑发现区分同机多实例）：独立小文件存 UUID，不入 sync 资产白名单 */
+export const instanceIdPath = () => path.join(modeldockDir(), 'instance-id')
 /** 法定节假日（holiday-cn）数据缓存：拉取结果 + 已并入 config 的数据指纹 */
 export const holidaysCachePath = () => path.join(modeldockDir(), 'holidays-cn.json')
 /** 模型元数据目录（models.dev 社区数据）缓存：refreshCatalog 的拉取结果 */

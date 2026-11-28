@@ -7,7 +7,8 @@ import { loadConfig, saveConfig } from '../src/config/store.js'
 import { buildRuntime, reloadRuntime, type GatewayRuntime } from '../src/gateway/state.js'
 import { createGatewayServer } from '../src/gateway/server.js'
 import { createSyncOffer, startLanServer, stopLan } from '../src/gateway/lan.js'
-import { discoverPeers } from '../src/gateway/discover.js'
+import { discoverPeers, markLocalPeers } from '../src/gateway/discover.js'
+import { VERSION } from '../src/version.js'
 import { getSecret, makeKeyRef, setSecret } from '../src/config/secrets.js'
 import { openEnvelope } from '../src/sync/crypto.js'
 import { validateSyncdoc } from '../src/sync/types.js'
@@ -408,6 +409,52 @@ describe('sync-nearby 附近电脑确认式直拉', () => {
     stopLan(rt)
     const afterStop = await discoverPeers({ timeoutMs: 1200 })
     expect(afterStop.some((p) => p.port === lan.port)).toBe(false)
+  })
+
+  it('发现应答带区分扩展字段（id/ver/plat 向后兼容）：同实例多路应答归组为一，且不含密钥', async () => {
+    useHome()
+    await seedShareMachine()
+    const rt = buildRuntime(await loadConfig(), ADMIN_A)
+    const lan = await startLanServer(rt, { port: 0, token: LAN_TOKEN, host: '127.0.0.1' })
+    cleanups.push(() => stopLan(rt))
+    const peers = await discoverPeers({ timeoutMs: 1500 })
+    const mine = peers.filter((p) => p.port === lan.port)
+    // 同实例经 127.0.0.1 单播 + 广播环回多路应答，按 id:端口 归组为一条
+    expect(mine.length).toBe(1)
+    expect(mine[0].id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i)
+    expect(mine[0].ver).toBe(VERSION)
+    expect(mine[0].plat).toBe(process.platform)
+    // 协议口径：应答不含任何密钥/令牌
+    expect(JSON.stringify(mine[0])).not.toContain(LAN_TOKEN)
+    stopLan(rt)
+  })
+
+  it('exclude 按实例 id 命中即排除（name/port 不匹配也排除）', async () => {
+    useHome()
+    await seedShareMachine()
+    const rt = buildRuntime(await loadConfig(), ADMIN_A)
+    const lan = await startLanServer(rt, { port: 0, token: LAN_TOKEN, host: '127.0.0.1' })
+    cleanups.push(() => stopLan(rt))
+    const peers = await discoverPeers({ timeoutMs: 1500 })
+    const self = peers.find((p) => p.port === lan.port)
+    expect(self?.id).toBeTruthy()
+    // 故意给错 name/port 只给 id：id 命中即排除（排除发起扫描实例自身的兜底口径）
+    const excluded = await discoverPeers({ timeoutMs: 1200, exclude: { name: 'no-such-host', port: 1, id: self!.id } })
+    expect(excluded.some((p) => p.id === self!.id)).toBe(false)
+    stopLan(rt)
+  })
+
+  it('markLocalPeers：广告 IP 与本机地址集求交标记本机（纯函数，不信任对端自报）', () => {
+    const peers = [
+      { ips: ['192.168.1.5'], port: 8787, name: 'self' },
+      { ips: ['192.168.1.6'], port: 8787, name: 'other' },
+      { ips: ['10.0.0.2', '192.168.1.5'], port: 8788, name: 'multi' },
+    ]
+    markLocalPeers(peers, ['192.168.1.5'])
+    expect(peers.map((p) => p.local)).toEqual([true, undefined, true])
+    // 空本机集：不新增标记也不清除既有标记（mark-only 语义）
+    markLocalPeers(peers, [])
+    expect(peers.map((p) => p.local)).toEqual([true, undefined, true])
   })
 
   it('端到端：B 搜到 A → request-remote 敲门 → A 确认卡允许 → B 自动拉取 granted → 票据导入成功', async () => {

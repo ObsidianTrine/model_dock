@@ -639,15 +639,26 @@ export const UI_JS_CONFIGPACK = `  function shareToggle(show) { if (show) pkgM.o
           peers.forEach(function (p) {
             var card = document.createElement('div')
             card.className = 'peercard'
+            var col = document.createElement('div')
+            col.className = 'pcol'
             var nm = document.createElement('span')
             nm.className = 'pname'
             nm.textContent = p.name || (p.ips && p.ips[0]) || '?'
+            col.appendChild(nm)
+            // 区分同机多实例：端口必有；版本与本机标记为旧版对端缺省字段，缺了就省略
+            var sub = document.createElement('span')
+            sub.className = 'psub'
+            var parts = [t('端口', 'Port') + ' ' + p.port]
+            if (p.ver) parts.push('v' + p.ver)
+            if (p.local) parts.push(t('本机', 'This computer'))
+            sub.textContent = parts.join(' · ')
+            col.appendChild(sub)
             var go = document.createElement('button')
             go.type = 'button'
             go.className = 'btn small primary'
             go.textContent = t('导入', 'Import')
             go.onclick = function () { requestNearby(p.ips || [p.ip], p.port, p.name || nm.textContent, card, go) }
-            card.appendChild(nm)
+            card.appendChild(col)
             card.appendChild(go)
             box.appendChild(card)
           })

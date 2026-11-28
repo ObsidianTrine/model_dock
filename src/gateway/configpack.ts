@@ -5,7 +5,9 @@ import { openEnvelope, sealEnvelope } from '../sync/crypto.js'
 import { applyImportedDoc, assertExportable, exportFileName, reportOfDoc } from '../sync/exportImport.js'
 import { fetchEnvelopeFromUrl } from './shared.js'
 import { clearSyncRequest, createSyncOffer, peekSyncRequest, putSyncGrant } from './lan.js'
-import { discoverPeers } from './discover.js'
+import { discoverPeers, markLocalPeers } from './discover.js'
+import { lanAddresses } from './lan.js'
+import { getInstanceId } from '../util/instance-id.js'
 import { putSyncTicket, takeSyncTicket } from './remote-device.js'
 import { validateSyncdoc } from '../sync/types.js'
 import { invalidateOverviewCache } from './overview-view.js'
@@ -109,9 +111,13 @@ export async function hConfigExport(c: AdminCtx): Promise<void> {
 
 export async function hSyncDiscover(c: AdminCtx): Promise<void> {
   const { rt, res } = c
-  // 搜寻附近运行 ModelDock 且开启手机远程的电脑（UDP 广播，1.5s 收集；排除自己）
+  // 搜寻附近运行 ModelDock 且开启手机远程的电脑（UDP 广播，1.5s 收集；排除发起扫描的实例自身，
+  // 同机其他实例照常显示并由 markLocalPeers 打上「本机」标记供前端区分）
   try {
-    const peers = await discoverPeers({ timeoutMs: 1500, exclude: { name: os.hostname(), port: rt.lan?.port } })
+    const peers = markLocalPeers(
+      await discoverPeers({ timeoutMs: 1500, exclude: { name: os.hostname(), port: rt.lan?.port, id: getInstanceId() } }),
+      lanAddresses()
+    )
     res.writeHead(200, { 'content-type': 'application/json' })
     res.end(JSON.stringify({ ok: true, peers }))
   } catch (e) {
