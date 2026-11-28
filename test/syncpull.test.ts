@@ -7,7 +7,7 @@ import { loadConfig, saveConfig } from '../src/config/store.js'
 import { buildRuntime, reloadRuntime, type GatewayRuntime } from '../src/gateway/state.js'
 import { createGatewayServer } from '../src/gateway/server.js'
 import { createSyncOffer, startLanServer, stopLan } from '../src/gateway/lan.js'
-import { discoverPeers, markLocalPeers } from '../src/gateway/discover.js'
+import { discoverPeers, markLocalPeers, type NearbyPeer } from '../src/gateway/discover.js'
 import { VERSION } from '../src/version.js'
 import { getSecret, makeKeyRef, setSecret } from '../src/config/secrets.js'
 import { openEnvelope } from '../src/sync/crypto.js'
@@ -445,7 +445,7 @@ describe('sync-nearby 附近电脑确认式直拉', () => {
   })
 
   it('markLocalPeers：广告 IP 与本机地址集求交标记本机（纯函数，不信任对端自报）', () => {
-    const peers = [
+    const peers: NearbyPeer[] = [
       { ips: ['192.168.1.5'], port: 8787, name: 'self' },
       { ips: ['192.168.1.6'], port: 8787, name: 'other' },
       { ips: ['10.0.0.2', '192.168.1.5'], port: 8788, name: 'multi' },
