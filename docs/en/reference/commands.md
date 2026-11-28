@@ -70,6 +70,16 @@
 | `status` | Overview table |
 | `mcp list` | Read-only MCP config inventory |
 
+## Metadata evolution
+
+| Command | Purpose |
+|---|---|
+| `evolve list` | List pending proposals (conflicts first, newest first; onboarding hint when the switch is off) |
+| `evolve show <id>` | Show one proposal (old → new diff + source) |
+| `evolve approve <id>` | Approve: metadata settles into the local store (model-meta.json); preset fixes are written to presets.json |
+| `evolve reject <id>` | Reject: the same (field, old → new) will never be proposed again |
+| `evolve prune` | Sweep stale (>90 days) pending proposals |
+
 ## Maintenance
 
 | Command | Purpose |
