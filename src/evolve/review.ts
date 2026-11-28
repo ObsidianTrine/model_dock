@@ -153,10 +153,6 @@ interface EvolutionState {
 /** 拒绝记忆容量上限（与 diff.ts REJECTED_MEM_CAP 同值：FIFO 淘汰最旧，防无限膨胀） */
 const REJECTED_MEM_CAP = 500
 
-function fieldKey(provider: string, model: string, field: string): string {
-  return [provider, model, field].join('\u0000')
-}
-
 /** 容错读状态账本：缺失/损坏 = 空账本零故障降级（与 diff.ts readEvolutionState 同口径） */
 function readEvolutionState(): EvolutionState {
   let text: string
@@ -186,12 +182,6 @@ function readEvolutionState(): EvolutionState {
   } catch {
     return { version: 1, fields: {}, rejected: [] }
   }
-}
-
-/** 值摘要（与 diff.ts valueDigest 同式）：数组排序后 JSON 化，数值直取——拒绝记忆的等值比较
- *  与 diff 侧闸 ③ 查询共用同一归一形态 */
-function valueDigest(v: unknown): string {
-  return JSON.stringify(Array.isArray(v) ? [...v].sort() : v ?? null)
 }
 
 async function recordRejectionLocked(st: EvolutionState, triple: RejectedTriple): Promise<void> {
@@ -257,7 +247,7 @@ export async function approveEvolveProposal(id: string, now = Date.now()): Promi
     }
     await fs.promises.rm(path.join(evolutionProposalsDir(), `${p.id}.json`), { force: true })
   })
-  appendEvolveEvent({ op: 'approve', id: p.id, provider: p.provider, model: p.model, field: p.field, value: p.new_value })
+  void appendEvolveEvent({ op: 'approve', id: p.id, provider: p.provider, model: p.model, field: p.field, value: p.new_value })
   return { proposal: p }
 }
 
@@ -275,7 +265,7 @@ export async function rejectEvolveProposal(id: string, now = Date.now()): Promis
     await recordRejectionLocked(st, { provider: p.provider, model: p.model, field: p.field, old: p.old_value, new: p.new_value, at: now })
     await fs.promises.rm(path.join(evolutionProposalsDir(), `${p.id}.json`), { force: true })
   })
-  appendEvolveEvent({ op: 'reject', id: p.id, provider: p.provider, model: p.model, field: p.field, value: p.new_value })
+  void appendEvolveEvent({ op: 'reject', id: p.id, provider: p.provider, model: p.model, field: p.field, value: p.new_value })
   return { proposal: p }
 }
 
@@ -293,7 +283,7 @@ export async function pruneEvolveProposals(now = Date.now()): Promise<number> {
     await ensureDir(evolutionProposalsDir())
     for (const p of stale) {
       await fs.promises.rm(path.join(evolutionProposalsDir(), `${p.id}.json`), { force: true })
-      appendEvolveEvent({ op: 'prune', id: p.id, provider: p.provider, model: p.model, field: p.field })
+      void appendEvolveEvent({ op: 'prune', id: p.id, provider: p.provider, model: p.model, field: p.field })
     }
   })
   return stale.length
