@@ -98,6 +98,11 @@ describe('多机同步设置端点（sync-setup-wizard）', () => {
       expect(r.status).toBe(400)
       r = await adminPost(s.port, '/_modeldock/sync/precheck', { dir: drive })
       expect(JSON.parse(r.body).rev).toBe(1)
+      // ⑥b ~ 按真实系统主目录展开（沙箱 FAKE_HOME 不得吞掉 ~）：resolved 字段钉住契约
+      r = await adminPost(s.port, '/_modeldock/sync/precheck', { dir: '~/no-such-thing-xyz' })
+      const nf = JSON.parse(r.body)
+      expect(nf.state).toBe('notfound')
+      expect(nf.resolved).toBe(path.join(os.homedir(), 'no-such-thing-xyz'))
       // ⑦ 暂停/恢复：幂等、状态落盘
       r = await adminPost(s.port, '/_modeldock/sync/pause', {})
       expect(JSON.parse(r.body).paused).toBe(true)
