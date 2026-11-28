@@ -38,6 +38,10 @@ export interface ProbeDef {
 /** 档位 token 上限（requirements「成本知情」节：S≤200 / M≤2000 / L≤10000） */
 export const PROBE_TIER_TOKENS: Record<ProbeCostTier, number> = { S: 200, M: 2000, L: 10000, none: 0 }
 
+/** ctx 探针 id（registry 同源单一事实；[probe] 预算读数/核算剔除该 id——ctx 走 [evolve] 独立预算，
+ *  互不挤占。定义在本文件防 ledger↔ctxgate 循环依赖：ctxgate 与 ledger 都消费它，registry 两头不依赖） */
+export const CTX_PROBE_ID = 'ctx'
+
 /** 月度预算缺省（[probe].budget_tokens；数值唯一事实来源在 config/types.ts DEFAULT_PROBE_BUDGET_TOKENS，此处保留既有导入路径） */
 export const PROBE_BUDGET_TOKENS_DEFAULT = DEFAULT_PROBE_BUDGET_TOKENS
 

@@ -122,6 +122,12 @@ describe('probe-ctx · 档位验证（runner）', () => {
     expect(isCtxLengthRejection(400, JSON.stringify({ error: { message: "This model's maximum context length is 8192 tokens" } }))).toBe(true)
     // "Invalid token" 是鉴权/参数形态错误：交 classifyUpstreamFailure 归档，不进降档阶梯
     expect(isCtxLengthRejection(400, JSON.stringify({ error: { message: 'Invalid token' } }))).toBe(false)
+    // 裸 `context` 同样不认："Invalid context parameter" 之类参数错误不得误入降档阶梯
+    expect(isCtxLengthRejection(400, JSON.stringify({ error: { message: 'Invalid context parameter' } }))).toBe(false)
+    // 既有真实超限文案仍认定（context_length_exceeded / context window / too long 家族）
+    expect(isCtxLengthRejection(400, JSON.stringify({ error: { message: 'context_length_exceeded' } }))).toBe(true)
+    expect(isCtxLengthRejection(400, JSON.stringify({ error: { message: 'input exceeds the context window' } }))).toBe(true)
+    expect(isCtxLengthRejection(400, JSON.stringify({ error: { message: 'prompt is too long: 200000 tokens > 180000' } }))).toBe(true)
     expect(isCtxLengthRejection(400, JSON.stringify({ error: { message: 'invalid model name' } }))).toBe(false)
   })
 
@@ -166,7 +172,7 @@ describe('probe-ctx · 三闸（ctxgate 派发期裁决）', () => {
     }
   })
 
-  it('独立月预算耗尽（按账本 probe_id=ctx 过滤核算）→ skip budget-exhausted 零请求；他探针花费不占 ctx 额度', async () => {
+  it('独立月预算耗尽（按账本 probe_id=ctx 过滤核算）→ skip evolve-budget-exhausted 零请求；他探针花费不占 ctx 额度', async () => {
     const h = fakeHome()
     try {
       const rt = mkRt({ enabled: true, budget_tokens: 1000 })
@@ -178,7 +184,7 @@ describe('probe-ctx · 三闸（ctxgate 派发期裁决）', () => {
         return { status: 200, ms: 1 }
       }
       const r = await run(rt, transport)
-      expect(r.skipped[0].reason).toBe('budget-exhausted')
+      expect(r.skipped[0].reason).toBe('evolve-budget-exhausted') // ctx 专属 skip 词：文案指向 [evolve] 而非 [probe]
       expect(r.upstreamRequests).toBe(0)
       expect(calls).toBe(0)
       // 反向独立：p1 的花费不占 ctx 额度（[probe] 预算核算剔除 ctx 的双向语义另一侧）
@@ -236,7 +242,7 @@ describe('probe-ctx · 三闸（ctxgate 派发期裁决）', () => {
       expect(r.dispatched).toBe(1)
       expect(r.upstreamRequests).toBe(1)
       expect(r.skipped).toHaveLength(1)
-      expect(r.skipped[0].reason).toBe('budget-exhausted')
+      expect(r.skipped[0].reason).toBe('evolve-budget-exhausted')
       expect(calls).toBe(1)
     } finally {
       h.restore()

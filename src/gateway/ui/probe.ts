@@ -175,7 +175,14 @@ export const UI_JS_PROBE = `  // ===== 服务探针：verdict 徽标 + 统一诊
     var bu = j.budget
     return '<p class="shint">' + esc(t('探针本月 ', 'Probe this month ')) + '<b class="mono">' + esc(fmtTok(bd.total || 0)) + '</b> tokens · ' +
       esc(t('月预算 ', 'monthly budget ')) + esc(fmtTok(bu.budget)) + ' · ' + esc(t('剩余 ', 'remaining ')) + esc(fmtTok(bu.remaining)) +
-      (bu.exhausted ? ' · <b class="hint-warn">' + esc(t('预算耗尽：探针硬停', 'Budget exhausted: probes hard-stop')) + '</b>' : '') + '</p>'
+      (bu.exhausted ? ' · <b class="hint-warn">' + esc(t('预算耗尽：探针硬停', 'Budget exhausted: probes hard-stop')) + '</b>' : '') +
+      ctxScopeHint(bd) + '</p>'
+  }
+  // ctx 垫包不占 [probe] 月预算（互不挤占，budget.spent/exhausted 已剔除 ctx 条目）：账本里有
+  // ctx 条目时补一句口径注解，防「月度总花费 > 月预算」被误读成烧穿
+  function ctxScopeHint(bd) {
+    if (!(bd && bd.by_probe && bd.by_probe.ctx)) return ''
+    return '<span class="cinfo"> · ' + esc(t('ctx 垫包计 [evolve] 独立预算，不在月预算内', 'ctx padding is billed to the independent [evolve] budget, outside the monthly budget')) + '</span>'
   }
   function loadDiagBudget() {
     fetch('/_modeldock/probe/ledger', { headers: { 'x-modeldock-lang': LANG } }).then(function (r) { return r.ok ? r.json() : null }).then(function (j) {
@@ -211,6 +218,7 @@ export const UI_JS_PROBE = `  // ===== 服务探针：verdict 徽标 + 统一诊
     if (reason === 'evolve-disabled') return t('自进化未开启（config.toml [evolve] 段设 enabled = true 后重试）', 'Self-evolution is off (set enabled = true under [evolve] in config.toml and retry)')
     if (reason === 'no-claim') return t('模型无声明上下文档位，无从验证', 'Model has no declared context tier; nothing to verify')
     if (reason === 'ctx-clamp') return t('声明档位超出垫包硬钳（[evolve] ctx_probe_max_pad_tokens），已拒发', 'Declared tier exceeds the pad clamp ([evolve] ctx_probe_max_pad_tokens); request not sent')
+    if (reason === 'evolve-budget-exhausted') return t('ctx 独立月预算耗尽（调 [evolve] budget_tokens，与探针月预算 [probe] 独立）', 'ctx independent monthly budget exhausted (raise [evolve] budget_tokens; independent of the [probe] budget)')
     if (reason === 'run-limit') return t('该模型本月探针次数已达上限（[evolve] ctx_probe_max_runs_per_model）', 'Model reached its monthly probe run limit ([evolve] ctx_probe_max_runs_per_model)')
     return reason
   }
@@ -627,7 +635,7 @@ export const UI_JS_PROBE = `  // ===== 服务探针：verdict 徽标 + 统一诊
         ' · ' + bd.requests + esc(t(' 次调用', ' calls')) + '</p>' +
         '<p class="help">' + esc(t('探针花费记独立账本，不进请求日志与今日用量；tokens 为上游 usage 合计。', 'Probe spend is kept in a separate ledger, outside the request log and daily usage; tokens are upstream usage totals.')) + '</p>' +
         '<div class="progress" title="' + esc(t('月预算 ', 'Monthly budget ') + fmtTok(bu.budget)) + '"><div class="progress-fill" style="width:' + pct + '%"></div></div>' +
-        '<p class="shint">' + esc(t('月预算 ', 'Monthly budget ')) + esc(fmtTok(bu.budget)) + ' · ' + esc(t('已用 ', 'spent ')) + esc(fmtTok(bu.spent)) + ' · ' + esc(t('剩余 ', 'remaining ')) + esc(fmtTok(bu.remaining)) + exhausted + '</p>' +
+        '<p class="shint">' + esc(t('月预算 ', 'Monthly budget ')) + esc(fmtTok(bu.budget)) + ' · ' + esc(t('已用 ', 'spent ')) + esc(fmtTok(bu.spent)) + ' · ' + esc(t('剩余 ', 'remaining ')) + esc(fmtTok(bu.remaining)) + exhausted + ctxScopeHint(bd) + '</p>' +
         '<div class="tablescroll"><table id="probeLedgerTable"><thead><tr><th>' + esc(t('探针', 'Probe')) + '</th><th>tokens</th><th>' + esc(t('调用', 'Calls')) + '</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
     }).catch(function (e) {
       var msg = document.getElementById('probeLedgerMsg')
@@ -657,6 +665,8 @@ export const UI_JS_PROBE = `  // ===== 服务探针：verdict 徽标 + 统一诊
     var tip = t('探针花费记独立账本，不进请求日志与今日用量；点击查看按探针明细与月预算余量', 'Probe spend is kept in a separate ledger, outside the request log and daily usage; click for per-probe breakdown and monthly budget headroom')
     // 预算耗尽升级 warn 语义色并在 title 追加硬停警示：探针预算闸已硬停，用户必须知道探针为何全挂
     if (bu.exhausted) tip += ' · ' + t('预算耗尽：探针硬停', 'Budget exhausted: probes hard-stop')
+    // ctx 条目口径注解：pill 总量含 ctx 花费，月预算余量不含——不注解会被读成矛盾
+    if (bd.by_probe && bd.by_probe.ctx) tip += ' · ' + t('ctx 垫包计 [evolve] 独立预算，不在月预算内', 'ctx padding is billed to the independent [evolve] budget, outside the monthly budget')
     return ' <button type="button" class="pill ' + (bu.exhausted ? 'warn' : 'dim') + '" id="probeSelfPill" title="' + esc(tip) + '">' +
       esc(t('探针 ', 'Probe ') + fmtTok(bd.total) + ' · ' + t('余 ', 'left ') + fmtTok(bu.remaining)) + '</button>'
   }

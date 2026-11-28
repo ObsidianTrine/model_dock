@@ -21,10 +21,11 @@ import {
 } from '../../config/types.js'
 import { probeMonthKey } from './ledger.js'
 import type { ProbeLedgerEntry } from './ledger.js'
+import { CTX_PROBE_ID } from './registry.js'
 import type { GatewayRuntime } from '../state/types.js'
 
-/** ctx 探针 id（registry 同源单一事实） */
-export const CTX_PROBE_ID = 'ctx'
+/** ctx 探针 id：单一事实在 registry.ts（ledger 预算读数同样消费它），此处再导出保既有引用路径 */
+export { CTX_PROBE_ID } from './registry.js'
 
 /** 降档阶梯 = 声明值的分数（design §2.4：首档 1×claim，此后 1/2、1/4、1/8、1/16，最多 K=4 档降档） */
 export const CTX_LADDER_FRACTIONS: readonly number[] = [1, 1 / 2, 1 / 4, 1 / 8, 1 / 16]
@@ -108,8 +109,10 @@ export function ctxMonthUsage(entries: readonly ProbeLedgerEntry[], monthKey = p
 }
 
 /** 派发闸裁决（engine 计划期逐 ctx 单元调用；返回 undefined = 放行）。逐闸顺序：总闸 → 声明档位
- *  → 硬钳 → 独立预算 → 次数；reason 与引擎 ProbeSkipReason 同名（budget-exhausted 复用既有词）。 */
-export type CtxGateReason = 'evolve-disabled' | 'no-claim' | 'ctx-clamp' | 'budget-exhausted' | 'run-limit'
+ *  → 硬钳 → 独立预算 → 次数；reason 与引擎 ProbeSkipReason 同名。独立预算耗尽用 ctx 专属词
+ *  evolve-budget-exhausted（不复用 [probe] 的 budget-exhausted）：文案要指向 [evolve].budget_tokens
+ *  而非让用户去调 [probe] 段——额度不同源，修复入口必须不同。 */
+export type CtxGateReason = 'evolve-disabled' | 'no-claim' | 'ctx-clamp' | 'evolve-budget-exhausted' | 'run-limit'
 
 export function ctxDispatchGate(
   rt: GatewayRuntime,
@@ -124,7 +127,7 @@ export function ctxDispatchGate(
   if (ladder.length === 0) return 'no-claim' // 无声明档位：无从验证
   if (ctxPadTarget(ladder[0]) > g.ctxMaxPadTokens) return 'ctx-clamp' // 首档垫包超硬钳：不发请求（R2.2）
   const usage = ctxMonthUsage(entries, monthKey)
-  if (usage.spend >= g.budgetTokens) return 'budget-exhausted' // 独立月预算耗尽
+  if (usage.spend >= g.budgetTokens) return 'evolve-budget-exhausted' // 独立月预算耗尽（ctx 专属 skip 词）
   const runs = usage.runsByModel[`${providerId}\u0000${model}`] ?? 0
   if (runs >= g.ctxMaxRunsPerModel) return 'run-limit' // 月度次数闸（条目粒度，保守从紧）
   return undefined

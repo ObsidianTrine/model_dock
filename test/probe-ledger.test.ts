@@ -186,6 +186,41 @@ describe('probe-ledger · 月度预算硬闸', () => {
       h.restore()
     }
   })
+
+  it('预算读数面剔除 ctx 条目（互不挤占）：ctx 大垫包不烧穿 [probe] 月预算读数；聚合观测面照常含 ctx', async () => {
+    const h = fakeHome()
+    try {
+      // ctx 垫包 90k + p1 实花 10k：若读数面不剔除 ctx，缺省 50k 预算会被 ctx 单方烧穿
+      ledgerEntry({ probe_id: 'ctx', tokens: 90_000, estimated_tokens: 10_000 })
+      ledgerEntry({ probe_id: 'p1', tokens: 10_000 })
+      const rt = mkRt()
+      const st = await probeBudgetState(rt)
+      expect(st.spent).toBe(10_000) // 只算非 ctx 条目
+      expect(st.exhausted).toBe(false) // 不被 ctx 大垫包误判硬停（连带禁诊断按钮的事故防线）
+      expect(st.remaining).toBe(40_000)
+      // 聚合观测面（分解表/趋势曲线）照常含 ctx：总花费与 by_probe 分解都是真实账本事实
+      const bd = probeMonthBreakdown(await readProbeLedger())
+      expect(bd.total).toBe(100_000)
+      expect(bd.by_probe.ctx).toBe(90_000)
+      expect(bd.by_probe.p1).toBe(10_000)
+      // 引擎 [probe] 预算闸同口径：p1 仍可派发（若被 ctx 挤占会 budget-exhausted 零请求）
+      let calls = 0
+      const r = await runProbeSuite(rt, {
+        probeIds: ['p1'],
+        targets: [{ providerId: 'acme', model: 'm', keyFp: 'fp2' }],
+        transport: async () => {
+          calls++
+          return { status: 200, ms: 1 }
+        },
+        runner: okRunner,
+        confirmed: true,
+      })
+      expect(r.skipped.find((s) => s.reason === 'budget-exhausted')).toBeUndefined()
+      expect(calls).toBe(1)
+    } finally {
+      h.restore()
+    }
+  })
 })
 
 describe('probe-ledger · 聚合与隔离', () => {

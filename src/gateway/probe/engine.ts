@@ -135,10 +135,13 @@ export type ProbeSkipReason =
   | 'busy'
   | 'cancelled'
   | 'disabled'
-  // ctx 三闸（model-meta-evolution 任务 2，ctxgate.ts 裁决）：任一触发 skip 留痕零请求
+  // ctx 三闸（model-meta-evolution 任务 2，ctxgate.ts 裁决）：任一触发 skip 留痕零请求。
+  // evolve-budget-exhausted = ctx 独立预算（[evolve].budget_tokens）耗尽，与 [probe] 的
+  // budget-exhausted 同形不同源：文案各自指向自己的配置段，修复入口不混
   | 'evolve-disabled'
   | 'no-claim'
   | 'ctx-clamp'
+  | 'evolve-budget-exhausted'
   | 'run-limit'
 
 export interface ProbeRunSkip {

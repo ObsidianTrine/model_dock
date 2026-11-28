@@ -575,6 +575,7 @@ function probeSkipReasonLabel(reason: string): string {
     case 'evolve-disabled': return t('自进化未开启（config.toml [evolve] 段设 enabled = true 后重试）', 'self-evolution is off (set enabled = true under [evolve] in config.toml and retry)')
     case 'no-claim': return t('模型无声明上下文档位，无从验证', 'model has no declared context tier; nothing to verify')
     case 'ctx-clamp': return t('声明档位超出垫包硬钳（[evolve] ctx_probe_max_pad_tokens），已拒发', 'declared tier exceeds the pad clamp ([evolve] ctx_probe_max_pad_tokens); request not sent')
+    case 'evolve-budget-exhausted': return t('ctx 独立月预算耗尽（调 [evolve] budget_tokens，与探针月预算 [probe] 独立）', 'ctx independent monthly budget exhausted (raise [evolve] budget_tokens; independent of the [probe] budget)')
     case 'run-limit': return t('该模型本月探针次数已达上限（[evolve] ctx_probe_max_runs_per_model）', 'model reached its monthly probe run limit ([evolve] ctx_probe_max_runs_per_model)')
     default: return reason
   }
@@ -603,6 +604,19 @@ async function printProbeLedger(rt: ReturnType<typeof buildRuntime>, json: boole
       r: budget.remaining,
     })
   )
+  if (breakdown.by_probe[CTX_PROBE_ID] != null) {
+    // ctx 垫包不占上方 [probe] 月预算（互不挤占，probeBudgetState 读数已剔除 ctx）：单列一行
+    // 防用户拿「月度总花费 > 月预算」误判烧穿
+    console.log(
+      c.gray(
+        t(
+          'ctx 垫包花费 {c} tokens 计 [evolve] 独立预算，不计入上方月预算',
+          'ctx padding spend of {c} tokens is billed to the independent [evolve] budget, outside the monthly probe budget',
+          { c: breakdown.by_probe[CTX_PROBE_ID] }
+        )
+      )
+    )
+  }
   const ids = Object.keys(breakdown.by_probe).sort()
   if (ids.length === 0) {
     console.log(c.gray(t('本月暂无探针调用', 'No probe calls this month')))

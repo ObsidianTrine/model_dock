@@ -302,7 +302,7 @@ Cost gates for model metadata evolution (the ctx context-length probe): the mast
 |---|---|---|---|---|
 | `enabled` | `boolean` | no | `false` (off) | Metadata evolution master switch (off by default): when on, the ctx context-length probe (`provider test --probe ctx`) may send padded requests to verify a model's declared tier; when off, the probe only records a skip entry with zero upstream requests. |
 | `budget_tokens` | `number` | no | `200000` | Independent monthly budget for evolution activity (tokens): once the ctx probe accrues this many actual tokens in a calendar month it stops spending; fully independent of the probe budget `probe.budget_tokens` — neither eats the other's quota. Non-positive or invalid values do not mean "no spend"; the default applies. |
-| `ctx_probe_max_runs_per_model` | `number` | no | `4` | Monthly run limit for the ctx probe (per model): at most this many padded requests per model per calendar month (each downgrade retry counts); beyond that the probe skips and records it. |
+| `ctx_probe_max_runs_per_model` | `number` | no | `4` | Monthly call-count gate for the ctx probe (per model, counted per upstream call): at most this many padded calls per model per calendar month; beyond that the probe skips and records it. Counting is per ledger entry and deliberately strict — every downgrade retry within a single run counts, so one run may consume the whole quota. |
 | `ctx_probe_max_pad_tokens` | `number` | no | `200000` | Hard clamp on a single ctx padding request (tokens): when a request's padding body (≈90% of the declared tier) exceeds this value, no request is sent and the probe skips — protects against a misconfigured huge declared tier. |
 
 Example:
