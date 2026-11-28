@@ -9,7 +9,7 @@ import {
   readEvolutionProposalFile,
   rejectEvolveProposal,
 } from '../src/evolve/review.js'
-import { evolutionEventsPath, evolutionProposalsDir, evolutionStatePath, modelMetaPath } from '../src/util/paths.js'
+import { evolutionEventsPath, evolutionProposalsDir, evolutionStatePath, modelMetaPath, presetsJsonPath } from '../src/util/paths.js'
 import { fakeHome } from './helpers.js'
 
 // 元数据提案审阅端（model-meta-evolution 任务 6 的「同一固化/拒绝函数」面）：提案读写、
@@ -92,12 +92,19 @@ describe('evolve-review · approve / reject / prune', () => {
     }
   })
 
-  it('approve 已处理/不存在 → not_found 可操作报错；preset 类 → unsupported；max_output 固化走拒绝记忆不落 L4', async () => {
+  it('approve 已处理/不存在 → not_found 可操作报错；preset 类过校验写 presets.json；max_output 固化走拒绝记忆不落 L4', async () => {
     const h = fakeHome()
     try {
       await expect(approveEvolveProposal('abcd1234abcd1234')).rejects.toMatchObject({ cause: 'not_found' })
-      writeProposal(P({ id: 'b2b2b2b2b2b2b2b2', action: 'preset' }))
-      await expect(approveEvolveProposal('b2b2b2b2b2b2b2b2')).rejects.toMatchObject({ cause: 'unsupported_action' })
+      // preset 类（t5 起真实可固化）：new_value = 合法预设条目对象 → 过 validateUserPresetEntries 写 presets.json
+      const presetEntry = { id: 'acme', name: 'Acme', base_url: 'https://api.acme.com', protocol: 'openai', auth_style: 'bearer', models: {} }
+      writeProposal(P({ id: 'b2b2b2b2b2b2b2b2', field: 'preset', action: 'preset', old_value: null, new_value: presetEntry }))
+      const pr = await approveEvolveProposal('b2b2b2b2b2b2b2b2')
+      expect(pr.proposal.field).toBe('preset')
+      // presets.json 读取层兼容裸数组与 {presets:[...]} 两形态；settlePresetLocked 写裸数组
+      const pj = JSON.parse(fs.readFileSync(presetsJsonPath(), 'utf8')) as Array<{ id: string }> | { presets: Array<{ id: string }> }
+      const arr = Array.isArray(pj) ? pj : pj.presets
+      expect(arr.some((x) => x.id === 'acme')).toBe(true)
       writeProposal(P({ id: 'c3c3c3c3c3c3c3c3', field: 'max_output', new_value: 16384 }))
       await approveEvolveProposal('c3c3c3c3c3c3c3c3')
       // max_output 不在沉淀 schema：拒收记忆留痕、L4 不出现该字段

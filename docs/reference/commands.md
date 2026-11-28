@@ -70,6 +70,16 @@
 | `status` | 总览表 |
 | `mcp list` | MCP 配置只读盘点 |
 
+## 元数据自进化
+
+| 命令 | 用途 |
+|---|---|
+| `evolve list` | 待审提案一览（warn 冲突优先、新在前；总闸未开给开户引导） |
+| `evolve show <id>` | 单条提案详情（旧值 → 新值 diff + 出处） |
+| `evolve approve <id>` | 批准提案：元数据类固化进本地沉淀层（model-meta.json），预设修正类写 presets.json |
+| `evolve reject <id>` | 拒绝提案：同样的（字段，旧值 → 新值）以后不再提案 |
+| `evolve prune` | 清理超龄（>90 天）未决提案 |
+
 ## 维护
 
 | 命令 | 用途 |

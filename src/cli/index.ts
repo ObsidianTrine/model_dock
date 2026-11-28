@@ -203,6 +203,30 @@ export function buildProgram(): Command {
   const adapter = prog.command('adapter').description(t('harness adapter 体系', 'Harness adapter system'))
   adapter.command('list').description(t('内置/声明式 adapter 及检测状态', 'Built-in/declarative adapters and detection status')).action(async () => (await import('./basic.js')).cmdAdapterList())
 
+  const evolveCmd = prog.command('evolve').description(t('模型元数据自进化：实测/目录差异提案的人审面（批准才固化，随时可回滚）', 'Model metadata evolution: human review of probe/catalog diff proposals (settle only on approval, rollback anytime)'))
+  evolveCmd
+    .command('list')
+    .description(t('列出待审提案', 'List pending proposals'))
+    .option('--json', t('机器可读 JSON 输出', 'Machine-readable JSON output'))
+    .action(async (o) => (await import('./evolve.js')).cmdEvolveList(o))
+  evolveCmd
+    .command('show <id>')
+    .description(t('查看单条提案详情（旧值 → 新值 diff）', 'Show one proposal in detail (old → new diff)'))
+    .option('--json', t('机器可读 JSON 输出', 'Machine-readable JSON output'))
+    .action(async (id, o) => (await import('./evolve.js')).cmdEvolveShow(id, o))
+  evolveCmd
+    .command('approve <id>')
+    .description(t('批准提案：元数据类固化进本地沉淀层（model-meta.json）；预设修正类写 presets.json', 'Approve a proposal: metadata settles into the local store (model-meta.json); preset fixes are written to presets.json'))
+    .action(async (id) => (await import('./evolve.js')).cmdEvolveApprove(id))
+  evolveCmd
+    .command('reject <id>')
+    .description(t('拒绝提案：同（字段，旧值 → 新值）以后不再提案', 'Reject a proposal: the same (field, old → new) will never be proposed again'))
+    .action(async (id) => (await import('./evolve.js')).cmdEvolveReject(id))
+  evolveCmd
+    .command('prune')
+    .description(t('清理超龄未决提案（搁置 >90 天）', 'Sweep stale pending proposals (pending over 90 days)'))
+    .action(async () => (await import('./evolve.js')).cmdEvolvePrune())
+
   const cfgCmd = prog.command('config').description(t('配置管理', 'Config management'))
   cfgCmd
     .command('edit')
