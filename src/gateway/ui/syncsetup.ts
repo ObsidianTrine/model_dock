@@ -8,7 +8,8 @@
  *  修订 design-cloud-sync §6.3「控制台不做同步配置」旧口径（船东拍板变更）。 */
 export const UI_JS_SYNCSETUP = `  // ===== 多机同步：工具行 pillSwitch + 展开面板 =====
   var syncApi = null
-  var syncPreState = null // 最近一次预检结果 {state, rev, ts, byDevid, dir}
+  var syncPreState = null // 最近一次预检结果 {state, rev, ts, byDevid, dir, kind, url, webdavDir, username}
+  var syncKind = 'localdir' // 向导目标类型（跨渲染记忆：localdir | webdav）
   var syncPreTimer = null
   var syncPreSeq = 0 // 防抖竞态守卫：只认最后一次预检响应
   var syncPanelEl = document.getElementById('syncPanel')
@@ -115,7 +116,7 @@ export const UI_JS_SYNCSETUP = `  // ===== 多机同步：工具行 pillSwitch +
           : '') +
         '<div>' + esc(t('谱系成员：', 'Lineage members: ')) + '<span id="syncMembersVal">' + esc(t('读取中…', 'loading…')) + '</span></div>' +
       '</div>' + conflict +
-      '<div class="actions">' +
+      '<div class="actions right">' +
         '<button type="button" class="btn" id="syncReconfigBtn">' + esc(t('重新配置…', 'Reconfigure…')) + '</button>' +
         '<button type="button" class="btn danger" id="syncDetachBtn">' + esc(t('解除同步…', 'Detach…')) + '</button>' +
       '</div>'
@@ -126,12 +127,18 @@ export const UI_JS_SYNCSETUP = `  // ===== 多机同步：工具行 pillSwitch +
       if (!el) return
       var devs = (r && r.devices) || {}
       var own = (r && r.devid) || ''
-      var names = []
+      // 重名设备合并（同机重装会产生多个设备号指向同一主机名）：按名去重，本机标记优先保留
+      var byName = {}
+      var ownName = own && devs[own]
       for (var k in devs) {
         var name = devs[k] || k.slice(0, 12)
-        names.push(k === own ? name + t('（本机）', ' (this machine)') : name)
+        if (byName[name] === undefined) byName[name] = { own: k === own }
+        else if (k === own) byName[name].own = true
       }
-      if (!names.length && own) names.push(own.slice(0, 12) + '…')
+      var names = Object.keys(byName).map(function (n) {
+        return byName[n].own ? n + t('（本机）', ' (this machine)') : n
+      })
+      if (!names.length && own) names.push((ownName || own.slice(0, 12) + '…') + t('（本机）', ' (this machine)'))
       el.textContent = names.length ? names.join(' · ') : t('暂无其他成员', 'no other members yet')
     }).catch(function () {
       var el = document.getElementById('syncMembersVal')
@@ -145,34 +152,84 @@ export const UI_JS_SYNCSETUP = `  // ===== 多机同步：工具行 pillSwitch +
     var prefill = s && s.targetLabel ? s.targetLabel : ''
     document.getElementById('syncPanelBody').innerHTML =
       '<span class="flabel">' + esc(t('同步目标类型', 'Sync target type')) + '</span>' +
-      '<div class="seg" style="margin-top:4px"><button type="button" class="on">' + esc(t('本地同步盘目录（iCloud / OneDrive / Google Drive…）', 'Local sync folder (iCloud / OneDrive / Google Drive…)')) + '</button><button type="button" disabled title="' + esc(t('后续版本提供', 'Coming in a later version')) + '">WebDAV</button></div>' +
-      '<span class="flabel">' + esc(t('网盘在本机的同步目录', 'Drive folder as synced on this machine')) + '</span>' +
-      '<input type="text" id="syncDirInput" style="display:block;width:100%;margin-top:4px" value="' + esc(prefill) + '" placeholder="' + esc(t('粘贴网盘客户端同步下来的文件夹路径', 'Paste the folder path synced by your drive client')) + '">' +
-      '<span class="shint" style="display:block;margin-top:4px">' + esc(t('停止输入 0.8 秒后自动预检（只读不写）：看目录下有没有 modeldock-sync/manifest.json。', 'Auto pre-check 0.8s after typing stops (read-only): looks for modeldock-sync/manifest.json inside.')) + '</span>' +
+      '<div class="seg" id="syncKindSeg" style="margin-top:4px"><button type="button" data-kind="localdir">' + esc(t('本地同步盘目录（iCloud / OneDrive / Google Drive…）', 'Local sync folder (iCloud / OneDrive / Google Drive…)')) + '</button><button type="button" data-kind="webdav">WebDAV</button></div>' +
+      '<div id="syncKindFields"></div>' +
       '<div id="syncPreSlot"></div>'
-    var input = document.getElementById('syncDirInput')
-    input.addEventListener('input', function () {
-      clearTimeout(syncPreTimer)
-      var v = input.value
-      syncPreTimer = setTimeout(function () { syncDoPrecheck(v) }, 800)
+    Array.prototype.forEach.call(document.getElementById('syncKindSeg').querySelectorAll('button'), function (btn) {
+      btn.onclick = function () { syncSetKind(btn.getAttribute('data-kind')) }
     })
+    syncSetKind(syncKind, prefill)
     syncMsg('')
-    if (prefill) syncDoPrecheck(prefill)
   }
 
-  function syncDoPrecheck(dir) {
-    var d = (dir || '').trim()
+  // 目标类型切换：localdir=本地目录（防抖自动预检）；webdav=地址/子目录/用户名/密码（凭据齐后防抖预检）
+  function syncSetKind(kind, prefillDir) {
+    syncKind = kind === 'webdav' ? 'webdav' : 'localdir'
     syncPreState = null
-    if (!d) {
+    Array.prototype.forEach.call(document.getElementById('syncKindSeg').querySelectorAll('button'), function (btn) {
+      btn.className = btn.getAttribute('data-kind') === syncKind ? 'on' : ''
+    })
+    var fields = document.getElementById('syncKindFields')
+    if (syncKind === 'localdir') {
+      var s = view && view.sync
+      var prefill = prefillDir || (s && s.targetLabel ? s.targetLabel : '')
+      fields.innerHTML =
+        '<span class="flabel">' + esc(t('网盘在本机的同步目录', 'Drive folder as synced on this machine')) + '</span>' +
+        '<input type="text" id="syncDirInput" style="display:block;width:100%;margin-top:4px" value="' + esc(prefill) + '" placeholder="' + esc(t('粘贴网盘客户端同步下来的文件夹路径', 'Paste the folder path synced by your drive client')) + '">' +
+        '<span class="shint" style="display:block;margin-top:4px">' + esc(t('停止输入 0.8 秒后自动预检（只读不写）：看目录下有没有 modeldock-sync/manifest.json。', 'Auto pre-check 0.8s after typing stops (read-only): looks for modeldock-sync/manifest.json inside.')) + '</span>'
+      var input = document.getElementById('syncDirInput')
+      input.addEventListener('input', function () {
+        clearTimeout(syncPreTimer)
+        var v = input.value
+        syncPreTimer = setTimeout(function () { syncDoPrecheck({ dir: v }) }, 800)
+      })
+      document.getElementById('syncPreSlot').innerHTML = ''
+      if (prefill) syncDoPrecheck({ dir: prefill })
+      return
+    }
+    fields.innerHTML =
+      '<span class="flabel">' + esc(t('WebDAV 地址（如 https://dav.jianguoyun.com/dav/）', 'WebDAV URL (e.g. https://dav.jianguoyun.com/dav/)')) + '</span>' +
+      '<input type="text" id="syncWdUrl" style="display:block;width:100%;margin-top:4px" placeholder="https://dav.jianguoyun.com/dav/">' +
+      '<span class="flabel">' + esc(t('网盘内子目录名（缺省 modeldock）', 'Subfolder name inside the drive (default modeldock)')) + '</span>' +
+      '<input type="text" id="syncWdDir" value="modeldock" style="display:block;width:100%;margin-top:4px">' +
+      '<span class="flabel">' + esc(t('WebDAV 用户名（坚果云用登录邮箱）', 'WebDAV username (for Jianguoyun, your login email)')) + '</span>' +
+      '<input type="text" id="syncWdUser" autocomplete="off" style="display:block;width:100%;margin-top:4px">' +
+      '<span class="flabel">' + esc(t('WebDAV 密码 / 应用密码', 'WebDAV password / app password')) + '</span>' +
+      '<input type="password" id="syncWdPass" autocomplete="new-password" style="display:block;width:100%;margin-top:4px">' +
+      '<span class="shint" style="display:block;margin-top:4px">' + esc(t('四项填写完整后 0.8 秒自动预检（只读探测，不改目标内容）。', 'Auto pre-check 0.8s after all four fields are filled (read-only probe; the target is not modified).')) + '</span>'
+    ;['syncWdUrl', 'syncWdDir', 'syncWdUser', 'syncWdPass'].forEach(function (id) {
+      document.getElementById(id).addEventListener('input', function () {
+        clearTimeout(syncPreTimer)
+        syncPreTimer = setTimeout(function () {
+          var url = (document.getElementById('syncWdUrl') || {}).value || ''
+          var user = (document.getElementById('syncWdUser') || {}).value || ''
+          var pass = (document.getElementById('syncWdPass') || {}).value || ''
+          if (!url.trim() || !user.trim() || !pass) { document.getElementById('syncPreSlot').innerHTML = ''; return }
+          syncDoPrecheck({ url: url, dir: (document.getElementById('syncWdDir') || {}).value || '', username: user, password: pass })
+        }, 800)
+      })
+    })
+    document.getElementById('syncPreSlot').innerHTML = ''
+  }
+
+  function syncDoPrecheck(payload) {
+    var body = payload || {}
+    var hasTarget = syncKind === 'webdav' ? !!(body.url && body.username && body.password) : !!(body.dir && body.dir.trim())
+    syncPreState = null
+    if (!hasTarget) {
       document.getElementById('syncPreSlot').innerHTML = ''
       return
     }
     var seq = ++syncPreSeq
-    api('/sync/precheck', { method: 'POST', body: JSON.stringify({ dir: d }) })
+    api('/sync/precheck', { method: 'POST', body: JSON.stringify({ kind: syncKind, dir: body.dir, url: body.url, username: body.username, password: body.password }) })
       .then(function (j) {
         if (seq !== syncPreSeq) return
         syncPreState = j
-        syncPreState.dir = d
+        syncPreState.kind = syncKind
+        syncPreState.dir = body.dir
+        syncPreState.url = body.url
+        syncPreState.webdavDir = body.dir
+        syncPreState.username = body.username
         syncRenderPre()
       })
       .catch(function (e) {
@@ -250,13 +307,15 @@ export const UI_JS_SYNCSETUP = `  // ===== 多机同步：工具行 pillSwitch +
     var p2 = (document.getElementById('syncPass2') || {}).value || ''
     if (!p1) return syncMsg(t('请输入同步口令', 'Enter the sync passphrase'))
     if (syncPreState.state !== 'join' && p1 !== p2) return syncMsg(t('两次输入的口令不一致', 'The two passphrases do not match'))
+    if (syncPreState.kind === 'webdav' && !syncPreState.password) syncPreState.password = (document.getElementById('syncWdPass') || {}).value || ''
     var btn = document.getElementById('syncGoBtn')
     if (btn) btn.disabled = true
     syncMsg(t('正在连接同步目标并收敛…', 'Connecting to the sync target and converging…'))
-    api('/sync/setup', { method: 'POST', timeoutMs: 60000, body: JSON.stringify({ dir: syncPreState.dir, passphrase: p1 }) })
+    api('/sync/setup', { method: 'POST', timeoutMs: 60000, body: JSON.stringify({ kind: syncPreState.kind, dir: syncPreState.dir, url: syncPreState.url, username: syncPreState.username, password: syncPreState.username ? (document.getElementById('syncWdPass') || {}).value || '' : undefined, passphrase: p1 }) })
       .then(function (r) {
         // 本地 view 最小补丁：2s overview 轮询带回权威值
-        view.sync = { mode: 'target', paused: false, lastAppliedRev: r.rev, targetLabel: syncPreState.dir, devid: (view.sync && view.sync.devid) || null, lastPushTs: null, lastPullTs: null, lastConflictTs: null, lastError: null }
+        var label = syncPreState.kind === 'webdav' ? syncPreState.url + (syncPreState.webdavDir ? '/' + syncPreState.webdavDir : '') : syncPreState.dir
+        view.sync = { mode: 'target', paused: false, lastAppliedRev: r.rev, targetLabel: label, devid: (view.sync && view.sync.devid) || null, lastPushTs: null, lastPullTs: null, lastConflictTs: null, lastError: null }
         syncPillRefresh()
         syncRenderDone(r)
         if (typeof load === 'function') load()
@@ -300,7 +359,7 @@ export const UI_JS_SYNCSETUP = `  // ===== 多机同步：工具行 pillSwitch +
         (s && s.targetLabel ? '<div>' + esc(t('将解除的目标：', 'Target to detach: ')) + '<b>' + esc(s.targetLabel) + '</b></div>' : '') +
         (s && s.devid ? '<div>' + esc(t('本机设备：', 'This device: ')) + '<span class="mono">' + esc(s.devid) + '</span></div>' : '') +
       '</div>' +
-      '<div class="actions">' +
+      '<div class="actions right">' +
         '<button type="button" class="btn" id="syncDetachCancel">' + esc(t('取消', 'Cancel')) + '</button>' +
         '<button type="button" class="btn danger" id="syncDetachGo">' + esc(t('确认解除', 'Detach')) + '</button>' +
       '</div>'

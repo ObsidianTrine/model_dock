@@ -12,6 +12,7 @@ import { expandRealHome, modeldockDir } from '../../util/paths.js'
 import { t, bi } from '../../util/i18n.js'
 import { AdminCtx, jsonRequestBody, sendError } from '../admin-shared.js'
 import { createLocaldirTarget } from '../../sync/targets/localdir.js'
+import { createWebdavTarget } from '../../sync/targets/webdav.js'
 import { setupSyncTarget } from '../../sync/setup.js'
 import { readSyncState, updateSyncState } from '../../sync/state.js'
 import { invalidateOverviewCache } from '../overview-view.js'
@@ -20,6 +21,28 @@ import { stopSyncEngine } from '../../sync/engine.js'
 export async function hSyncPrecheck(c: AdminCtx): Promise<void> {
   const { req, res } = c
   const b = await jsonRequestBody(req)
+  const kind = b.kind === 'webdav' ? 'webdav' : 'localdir'
+  let manifest: { rev: number; ts: string; byDevid: string } | null = null
+  if (kind === 'webdav') {
+    // WebDAV：凭据齐才预检（只读 PROPFIND），不可达/鉴权失败如实透传（不动目标）
+    const url = typeof b.url === 'string' ? b.url.trim() : ''
+    if (!url) return sendError(res, 400, t('WebDAV 地址不能为空', 'The WebDAV URL must not be empty'))
+    const username = typeof b.username === 'string' ? b.username.trim() : ''
+    const password = typeof b.password === 'string' ? b.password : ''
+    if (!username || !password) return sendError(res, 400, t('WebDAV 用户名与密码不能为空', 'WebDAV username and password must not be empty'))
+    try {
+      manifest = await createWebdavTarget({ url, dir: typeof b.dir === 'string' ? b.dir.trim() : undefined, username, password }).readManifest()
+    } catch (e) {
+      return sendError(res, 400, (e as Error).message)
+    }
+    res.writeHead(200, { 'content-type': 'application/json' })
+    if (manifest) {
+      res.end(JSON.stringify({ state: 'join', rev: manifest.rev, ts: manifest.ts, byDevid: manifest.byDevid }))
+    } else {
+      res.end(JSON.stringify({ state: 'new' }))
+    }
+    return
+  }
   const dir = typeof b.dir === 'string' ? b.dir.trim() : ''
   if (!dir) return sendError(res, 400, t('目录不能为空', 'Directory cannot be empty'))
   // 同步目标指向机器上真实的网盘挂载点：~ 必须按真实系统主目录展开（沙箱语义的 expandHome
@@ -36,7 +59,6 @@ export async function hSyncPrecheck(c: AdminCtx): Promise<void> {
     res.end(JSON.stringify({ state: 'notfound', resolved: abs }))
     return
   }
-  let manifest: { rev: number; ts: string; byDevid: string } | null = null
   try {
     manifest = await createLocaldirTarget(abs).readManifest()
   } catch (e) {
@@ -53,20 +75,35 @@ export async function hSyncPrecheck(c: AdminCtx): Promise<void> {
 export async function hSyncSetup(c: AdminCtx): Promise<void> {
   const { req, res, audit } = c
   const b = await jsonRequestBody(req)
-  const dir = typeof b.dir === 'string' ? b.dir.trim() : ''
+  const kind = b.kind === 'webdav' ? 'webdav' : 'localdir'
   const passphrase = typeof b.passphrase === 'string' ? b.passphrase : ''
-  if (!dir) return sendError(res, 400, t('目录不能为空', 'Directory cannot be empty'))
   if (!passphrase) return sendError(res, 400, t('同步口令不能为空', 'Sync passphrase cannot be empty'))
-  // 与预检同口径：~ 按真实系统主目录展开成绝对路径再落 sync.json（sync.json 存绝对路径，
-  // 引擎后续 readBlob/writeBlob 不再依赖任何 home 语义）
-  const abs = expandRealHome(dir)
+  let targetCfg: import('../../sync/state.js').SyncTargetConfig
+  let auditTarget: string
+  if (kind === 'webdav') {
+    const url = typeof b.url === 'string' ? b.url.trim() : ''
+    if (!url) return sendError(res, 400, t('WebDAV 地址不能为空', 'The WebDAV URL must not be empty'))
+    const username = typeof b.username === 'string' ? b.username.trim() : ''
+    const password = typeof b.password === 'string' ? b.password : ''
+    if (!username || !password) return sendError(res, 400, t('WebDAV 用户名与密码不能为空', 'WebDAV username and password must not be empty'))
+    const dir = typeof b.dir === 'string' ? b.dir.trim() : undefined
+    targetCfg = { kind: 'webdav', url, dir, username, password }
+    auditTarget = url + (dir ? '/' + dir : '')
+  } else {
+    const dir = typeof b.dir === 'string' ? b.dir.trim() : ''
+    if (!dir) return sendError(res, 400, t('目录不能为空', 'Directory cannot be empty'))
+    // 与预检同口径：~ 按真实系统主目录展开成绝对路径再落 sync.json（sync.json 存绝对路径，
+    // 引擎后续 readBlob/writeBlob 不再依赖任何 home 语义）
+    targetCfg = { kind: 'localdir', dir: expandRealHome(dir) }
+    auditTarget = dir
+  }
   try {
-    const r = await setupSyncTarget({ kind: 'localdir', dir: abs } as import('../../sync/state.js').SyncTargetConfig, passphrase)
+    const r = await setupSyncTarget(targetCfg, passphrase)
     // 口令绝不进审计：只记目录、加入/新建与版本号
     invalidateOverviewCache() // sync 态已变：overview 6s TTL 旧串立即失效，5s 轮询即刻看到
     audit(
       bi('多机同步设置', 'Multi-machine sync setup'),
-      dir,
+      auditTarget,
       bi(
         r.joined ? '加入既有同步（第 {rev} 版）' : '新建同步谱系（第 1 版）',
         r.joined ? 'joined existing sync (rev {rev})' : 'created new sync lineage (rev 1)',
@@ -89,7 +126,7 @@ export async function hSyncSetup(c: AdminCtx): Promise<void> {
     )
   } catch (e) {
     const msg = (e as Error).message
-    audit(bi('多机同步设置', 'Multi-machine sync setup'), dir, undefined, msg)
+    audit(bi('多机同步设置', 'Multi-machine sync setup'), auditTarget, undefined, msg)
     sendError(res, 400, msg)
   }
 }
@@ -164,7 +201,9 @@ export async function hSyncMembers(c: AdminCtx): Promise<void> {
   }
   let manifest: { devices?: Record<string, string> } | null = null
   try {
-    manifest = await createLocaldirTarget(st.target.dir ?? '-').readManifest()
+    manifest = st.target.kind === 'webdav'
+      ? await createWebdavTarget(st.target).readManifest()
+      : await createLocaldirTarget(st.target.dir ?? '-').readManifest()
   } catch (e) {
     return sendError(res, 400, (e as Error).message)
   }

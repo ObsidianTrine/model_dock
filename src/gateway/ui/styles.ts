@@ -555,6 +555,7 @@ code{font-family:var(--mono);font-size:var(--fs-sm);background:var(--bg);border:
 #pkgOverlay .shint{font-size:var(--fs-sm);color:var(--muted);word-break:break-all;margin:6px 0}
 #pkgOverlay textarea{width:100%;box-sizing:border-box;min-height:64px;resize:vertical;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:var(--r-sm);padding:8px 10px;font-family:var(--mono);font-size:var(--fs-sm)}
 /* 多机同步弹层（sync-setup-wizard）：步骤点 + 预检结果四态卡 + 详情行（全部走令牌值） */
+#syncPanel{margin:-6px 0 12px;padding:10px 12px;border:1px dashed var(--border);border-radius:var(--r-md)}
 #syncPanel .stepdot{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-xs);color:var(--muted);margin-right:14px}
 #syncPanel .stepdot .n{display:inline-block;width:16px;height:16px;line-height:16px;text-align:center;border-radius:var(--r-full);border:1px solid var(--border)}
 #syncPanel .stepdot.on{color:var(--accent)}
@@ -572,6 +573,7 @@ code{font-family:var(--mono);font-size:var(--fs-sm);background:var(--bg);border:
 #syncPanel .syncpre.errp .t{color:var(--err)}
 #syncPanel .kvrows{font-size:var(--fs-sm);line-height:1.9;color:var(--muted)}
 #syncPanel .kvrows b{color:var(--text);font-weight:500}
+#syncPanel .actions.right{justify-content:flex-end;border-top:1px solid var(--border);padding-top:10px;margin-top:12px}
 /* 导入弹层选项卡：三个互斥来源各一页（走 kit 的 .seg.grow，选中蓝底白字） */
 #importTabs{margin:0 0 14px}
 #impPeers .peercard{display:flex;align-items:center;gap:10px;border:1px solid var(--border);border-radius:var(--r-sm);padding:10px 12px;margin:0 0 8px}
