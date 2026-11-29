@@ -12,6 +12,7 @@ import { buildRuntime } from '../src/gateway/state.js'
 import { createGatewayServer } from '../src/gateway/server.js'
 import { readSyncState } from '../src/sync/state.js'
 import { modeldockDir } from '../src/util/paths.js'
+import { overviewCache } from '../src/gateway/overview-view.js'
 import type { Config } from '../src/config/types.js'
 
 const ADMIN = 'admin-tok'
@@ -110,6 +111,7 @@ describe('多机同步设置端点（sync-setup-wizard）', () => {
       r = await adminPost(s.port, '/_modeldock/sync/pause', {})
       expect(JSON.parse(r.body).paused).toBe(true)
       expect((await readSyncState())?.paused).toBe(true)
+      expect(overviewCache).toBeNull() // 状态变更端点必须失效 overview 缓存（轮询不吃 6s 旧串）
       r = await adminPost(s.port, '/_modeldock/sync/resume', {})
       expect(JSON.parse(r.body).paused).toBe(false)
       expect((await readSyncState())?.paused).toBe(false)

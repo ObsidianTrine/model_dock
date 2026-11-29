@@ -1845,3 +1845,43 @@ describe('多机同步工具行 pillSwitch 与面板（sync-panel-relocate）', 
     }
   })
 })
+
+describe('多机同步暂停/恢复即时反馈（sync-pill-feedback）', () => {
+  it('暂停点击：标签即时翻转（不等 overview 重建——夹具保持旧态也翻）；恢复同理', async () => {
+    const prev = globalThis.fetch
+    // 模拟真实服务器：pause/resume 改状态的同时 overview 也翻新（端点已失效 overview 缓存）
+    const baseSync = OVERVIEW_FIXTURE.sync
+    vi.stubGlobal('fetch', (url: string) => {
+      const p = String(url).split('?')[0]
+      if (p === '/_modeldock/sync/pause') {
+        if (OVERVIEW_FIXTURE.sync) OVERVIEW_FIXTURE.sync.paused = true
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true, paused: true }), text: () => Promise.resolve('{"ok":true}') })
+      }
+      if (p === '/_modeldock/sync/resume') {
+        if (OVERVIEW_FIXTURE.sync) OVERVIEW_FIXTURE.sync.paused = false
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true, paused: false }), text: () => Promise.resolve('{"ok":true}') })
+      }
+      return prev(url)
+    })
+    try {
+      // 回归锚（2026-11-29 船东反馈「开/暂停像 BUG」）：旧实现本地补丁缺失 + 等 load() 整包重建，
+      // overview 6s TTL/SWR 窗口内标签停留旧态秒级。新契约：点击 → POST 成功 → 标签即时翻转
+      // （本地补丁 view.sync.paused + syncPillRefresh），load() 只作背景收敛
+      OVERVIEW_FIXTURE.sync = { mode: 'target', paused: false, lastAppliedRev: 41, targetLabel: '~/drive', devid: 'mdksync_own', lastPushTs: null, lastPullTs: null, lastConflictTs: null, lastError: null }
+      mountPage()
+      await flush()
+      const pill = document.getElementById('syncPill') as HTMLElement
+      pill.click() // 开启 → 暂停
+      await flush()
+      expect((document.getElementById('syncPillText') as HTMLElement).textContent).toContain('多机同步 · 暂停')
+      expect(pill.className).not.toContain('ok')
+      pill.click() // 暂停 → 恢复
+      await flush()
+      expect((document.getElementById('syncPillText') as HTMLElement).textContent).toContain('多机同步 · 开')
+      expect(pill.className).toContain('ok')
+    } finally {
+      OVERVIEW_FIXTURE.sync = baseSync
+      vi.stubGlobal('fetch', prev)
+    }
+  })
+})
