@@ -146,7 +146,7 @@ export interface ProbeConfig {
   enabled?: boolean
   /** 全局探针并发闸（整数，限 2–4，默认 2）；同 provider 内始终串行互斥 */
   concurrency?: number
-  /** 探针月度预算（tokens，自然月累计实际 tokens 达到即硬停，默认 50000） */
+  /** 探针月度预算（tokens，自然月累计实际 tokens 达到即硬停，默认 2000000；控制台探针自耗弹层可改） */
   budget_tokens?: number
   /** 周期调度触发时刻（0–23 整数小时；缺省空 = 周期调度只跑零 token 的 P15 被动聚合） */
   schedule_hours?: number[]
@@ -251,8 +251,10 @@ export const DEFAULT_PROBE_CONCURRENCY = 2
 export const PROBE_CONCURRENCY_MIN = 2
 /** 探针全局并发闸上限（design：2–4，硬顶 4） */
 export const PROBE_CONCURRENCY_MAX = 4
-/** 探针月度预算缺省（[probe].budget_tokens，tokens；见 probe/ledger.ts 预算闸） */
-export const DEFAULT_PROBE_BUDGET_TOKENS = 50_000
+/** 探针月度预算缺省（[probe].budget_tokens，tokens；见 probe/ledger.ts 预算闸）。2M ≈ 2026-11
+ *  实测预估月耗（213k）的 10 倍：人工用法（两段式逐次确认）等效用不完，bug/调度风暴仍在小时级
+ *  刹住；旧值 50k 活跃用户月内必撞墙（预算闸硬停主动探针，健康信息静默过期）。 */
+export const DEFAULT_PROBE_BUDGET_TOKENS = 2_000_000
 /** 进化活动月度预算缺省（[evolve].budget_tokens，tokens；按 probe_id=ctx 过滤核算，与探针预算互不挤占；2026-11-28 船东定档 1 亿） */
 export const DEFAULT_EVOLVE_BUDGET_TOKENS = 100_000_000
 /** ctx 探针月度次数闸缺省（[evolve].ctx_probe_max_runs_per_model，次/模型） */

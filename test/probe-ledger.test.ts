@@ -18,7 +18,8 @@ import type { Config } from '../src/config/types.js'
 // 探针独立账本（provider-probe-suite 任务 1）：
 // - registry 每项含成本档字段；多请求探针（P2/P10/P14）累计口径 = 单次运行内全部请求
 // - 八字段条目（tag=probe：probe_id/provider/key 指纹/model/实际 tokens/预估 tokens/耗时/时间戳）
-// - 月度预算 budget_tokens 缺省 50000 硬闸：达额后 run() 返回 budget-exhausted 且上游请求数 0
+// - 月度预算 budget_tokens 缺省 2M（2026-11-28 起，见 types.ts DEFAULT_PROBE_BUDGET_TOKENS）硬闸：
+//   达额后 run() 返回 budget-exhausted 且上游请求数 0
 // - 与真实流量 usageToday/请求日志双向隔离
 
 function mkRt(): GatewayRuntime {
@@ -97,17 +98,17 @@ describe('probe-ledger · 八字段条目', () => {
 })
 
 describe('probe-ledger · 月度预算硬闸', () => {
-  it('月度花费达 50000（缺省预算）后 run() 返回 budget-exhausted 且上游请求数 0', async () => {
+  it('月度花费达缺省预算（2026-11-28 起 2M）后 run() 返回 budget-exhausted 且上游请求数 0', async () => {
     const h = fakeHome()
     try {
       const now = new Date()
       for (let i = 0; i < 25; i++) {
-        ledgerEntry({ probe_id: 'p3', provider: `up${i}`, tokens: 2000, estimated_tokens: 2000, ts: now.toISOString() })
-      } // 25 × 2000 = 50000
+        ledgerEntry({ probe_id: 'p3', provider: `up${i}`, tokens: PROBE_BUDGET_TOKENS_DEFAULT / 25, estimated_tokens: PROBE_BUDGET_TOKENS_DEFAULT / 25, ts: now.toISOString() })
+      } // 25 × (缺省/25) = 缺省预算：条目数固定，缺省值调整时自动跟随
       const rt = mkRt()
       const st = await probeBudgetState(rt)
       expect(st.budget).toBe(PROBE_BUDGET_TOKENS_DEFAULT)
-      expect(st.spent).toBe(50000)
+      expect(st.spent).toBe(PROBE_BUDGET_TOKENS_DEFAULT)
       expect(st.exhausted).toBe(true)
       let calls = 0
       const transport: ProbeTransport = async () => {
@@ -126,8 +127,8 @@ describe('probe-ledger · 月度预算硬闸', () => {
       expect(r.upstreamRequests).toBe(0)
       expect(calls).toBe(0)
       expect(r.skipped.map((s) => s.reason)).toEqual(['budget-exhausted', 'budget-exhausted'])
-      // 调高预算后：正常派发并在账本留痕
-      ;(rt.config as Config & { probe?: { budget_tokens?: number } }).probe = { budget_tokens: 50_100 }
+      // 调高预算后：正常派发并在账本留痕（显式预算必须高于已入账的缺省花费才解除闸停）
+      ;(rt.config as Config & { probe?: { budget_tokens?: number } }).probe = { budget_tokens: PROBE_BUDGET_TOKENS_DEFAULT + 100 }
       const r2 = await runProbeSuite(rt, {
         probeIds: ['p1'],
         targets: [{ providerId: 'fresh', model: 'm', keyFp: 'fp2' }],
@@ -190,14 +191,14 @@ describe('probe-ledger · 月度预算硬闸', () => {
   it('预算读数面剔除 ctx 条目（互不挤占）：ctx 大垫包不烧穿 [probe] 月预算读数；聚合观测面照常含 ctx', async () => {
     const h = fakeHome()
     try {
-      // ctx 垫包 90k + p1 实花 10k：若读数面不剔除 ctx，缺省 50k 预算会被 ctx 单方烧穿
+      // ctx 垫包 90k + p1 实花 10k：若读数面不剔除 ctx，ctx 单方可烧穿缺省预算
       ledgerEntry({ probe_id: 'ctx', tokens: 90_000, estimated_tokens: 10_000 })
       ledgerEntry({ probe_id: 'p1', tokens: 10_000 })
       const rt = mkRt()
       const st = await probeBudgetState(rt)
       expect(st.spent).toBe(10_000) // 只算非 ctx 条目
       expect(st.exhausted).toBe(false) // 不被 ctx 大垫包误判硬停（连带禁诊断按钮的事故防线）
-      expect(st.remaining).toBe(40_000)
+      expect(st.remaining).toBe(PROBE_BUDGET_TOKENS_DEFAULT - 10_000)
       // 聚合观测面（分解表/趋势曲线）照常含 ctx：总花费与 by_probe 分解都是真实账本事实
       const bd = probeMonthBreakdown(await readProbeLedger())
       expect(bd.total).toBe(100_000)

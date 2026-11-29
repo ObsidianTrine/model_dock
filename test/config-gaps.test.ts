@@ -218,7 +218,7 @@ describe('store：[probe] 探针段（ProbeConfig）校验', () => {
       expect(probeConfigView(rt)).toEqual({
         enabled: true,
         concurrency: 2,
-        budget_tokens: 50_000,
+        budget_tokens: 2_000_000,
         schedule_hours: [],
         cost_ack: false,
         disabled_ids: [],

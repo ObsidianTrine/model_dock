@@ -396,6 +396,48 @@ describe('probe-cost-gate · POST /_modeldock/probe/run 确认 token 闸', () =>
   })
 })
 
+describe('probe-cost-gate · POST /_modeldock/probe/budget 预算修改（探针自耗弹层「改」的后端）', () => {
+  it('正数落盘即生效：响应与 GET ledger 反映新预算（reloadRuntime 刷新），字符串数字收数并向下取整', async () => {
+    // 预算修改不触上游：端口占位即可（base_url 不被请求）
+    const t = await setupEndpoint(endpointCfg(59999))
+    try {
+      const r = await t.post('probe/budget', { budget_tokens: 1234 })
+      expect(r.status).toBe(200)
+      const j = JSON.parse(r.body) as { ok: boolean; budget: { budget: number; exhausted: boolean; remaining: number } }
+      expect(j.ok).toBe(true)
+      expect(j.budget.budget).toBe(1234)
+      expect(j.budget.remaining).toBe(1234)
+      // GET ledger 走 reloadRuntime 后的 rt.config：落盘 + 运行态两侧一致
+      const g = await t.get('probe/ledger')
+      const gj = JSON.parse(g.body) as { budget: { budget: number } }
+      expect(gj.budget.budget).toBe(1234)
+      // 字符串数字（input 取值形态）也收；小数向下取整
+      const r2 = await t.post('probe/budget', { budget_tokens: '4567.9' })
+      expect(r2.status).toBe(200)
+      const j2 = JSON.parse(r2.body) as { budget: { budget: number } }
+      expect(j2.budget.budget).toBe(4567)
+    } finally {
+      t.close()
+    }
+  })
+
+  it('非法值 0/负数/非数/null/缺字段：400 带可操作文案', async () => {
+    const t = await setupEndpoint(endpointCfg(59999))
+    try {
+      for (const bad of [0, -5, 'abc', null]) {
+        const r = await t.post('probe/budget', { budget_tokens: bad })
+        expect(r.status).toBe(400)
+        expect(r.body).toContain('预算')
+      }
+      const r2 = await t.post('probe/budget', {})
+      expect(r2.status).toBe(400)
+      expect(r2.body).toContain('预算')
+    } finally {
+      t.close()
+    }
+  })
+})
+
 // ===== CLI（tsx 子进程 + FAKE_HOME 沙箱 + mock 上游）=====
 
 // 子进程必须异步 spawn：mock 上游就在本测试进程里，spawnSync 会阻塞事件循环——
