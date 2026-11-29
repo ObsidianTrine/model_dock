@@ -199,6 +199,7 @@ Gateway listening, timeouts, logs and failover behavior. Scheduled switching (`s
 | `auto_route_provider` | `string` | no | empty (automatic) | Manually pinned primary provider id: routing prefers it (over program automation and time windows); empty = the program picks by window / default route. Same as the "Current" dropdown in the console. |
 | `failover_status_codes` | `number[]` | no | `[]` (no switch) | Upstream status codes that still allow switching to a backup after the response has started (e.g. `[429, 503]`); empty by default = a delivered response is passed through as-is, no switch. Exception: when an upstream replies 404 and the body explicitly names the requested model as unsupported (e.g. `UnsupportedModel`), the gateway switches to the next alive candidate mid-chain without the code being whitelisted. |
 | `queue_wait_ms` | `number` | no | `2000` | Queue wait cap (ms) when a service is at its `max_concurrency` limit: no free slot in time means the next candidate is tried / a 429 is returned. |
+| `rate_limit_retries` | `number` | no | `2` | In-place retry budget for upstream 429 rate limits (shared across the whole fallback chain, not reset per provider): with a `Retry-After` header the gateway waits as told (≤5s only), without one it backs off 1s / 2s exponentially and retries the same provider before considering a switch; quota-exhausted bodies (额度 / 配额 / 余额 / 欠费 markers) are never retried — retrying only amplifies the bill. Transient rate limits are absorbed in place, so a running task no longer dies from a single 429. |
 | `route_next` | `string` | no | empty (automatic order) | Manually pinned "next in line": when the primary is down, this one is tried first (ahead of the backup chain); empty = ordered automatically by priority / measured latency. |
 | `auto_fallback` | `boolean` | no | `true` (on) | Automatic backup chain: beyond your manual chain, other enabled services are added as failover candidates automatically (ordered by window / priority / measured latency, models passed through); only an explicit `false` turns it off. |
 
@@ -217,6 +218,7 @@ auto_failover = false
 auto_route_provider = "acme"
 failover_status_codes = [429, 503]
 queue_wait_ms = 5000
+rate_limit_retries = 3
 route_next = "backup"
 auto_fallback = true
 ```

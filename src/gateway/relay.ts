@@ -1105,16 +1105,19 @@ function filterModelCompatible(
  * 安全边界：仅 transport=true（未送达）与额度耗尽类（未产出内容）才改发下一候选；已送达的真实
  * status（含 5xx）就地返回、不重放；headers 超时（transport='timeout'，已送达可能已计费）默认不切换、
  * 不计 connect 熔断，仅 failover_status_codes 白名单显式含其包装 status 且有剩余候选才切（三态见 UpstreamError.transport 注）。
- * 例外：failover_status_codes 列出的状态码（如 429/503，未产出内容）有剩余候选时切换，切换前排空响应体释放连接。
+ * 例外：failover_status_codes 列出的状态码（如 429/503，未产出内容）有剩余候选时切换，切换前排空响应体释放连接；
+ * 但剩余候选经模型目录核对全都伺服不了本模型时不切（进墙必败，见循环内 gated），当前响应原样回传。
  * 404 model 类 carve-out（2026-11-16 夜航）：ROUTED_PATH 上游 404 且错误体命中 MODEL_MISSING_RE 时视同
  * 额度类切下一存活候选——上游明确拒绝该模型、未产出内容、无重复计费；仅链中段适用，链尾/非 routed
  * 路径/错误体不匹配（可能是路径级资源不存在）一律原样回传。
  * 候选本身不可用（key 缺失 / 协议端点缺失，candidateSkip=true）时跳到下一候选，不中止整条链。
  * 并发闸（P0②）：每个候选转发前先取 per-provider 并发槽（max_concurrency，0/缺省不限），
  * 满载排队 ≤ gateway.queue_wait_ms；超时候选被跳过（queue_full 标记），链尾回 429+hint。
- * 429 退避（P0③）：上游 429 带 Retry-After 且 ≤ 5s 时同候选原地等待重试一次（额度体除外），留痕 retried_429:。
+ * 429 退避（P0③ 扩展）：上游 429 带 Retry-After ≤ 5s 按其等待、无头按 1s/2s 指数退避（单发帽 5s），
+ * 同候选原地重试；预算整条链共享（rate_limit_retries，默认 2，0=关；额度体除外），留痕 retried_429:。
  * 模型相容：自动补尾/避开补链候选按请求模型（别名改写后）对照服务目录，目录已管理且不含该模型的
- * 不重放（model_mismatch 留痕，见 filterModelCompatible）；显式配置（手动链/钉定/窗口）不受限。
+ * 不重放（model_mismatch 留痕，见 filterModelCompatible）；显式配置（手动链/钉定/窗口）不受预剔限制，
+ * 但切换前有相容闸门兜底——剩余候选全部不容时不进墙改发（gated），把可重试错误原样交还客户端。
  */
 export async function forwardWithFailover(
   rt: GatewayRuntime,
@@ -1131,6 +1134,10 @@ export async function forwardWithFailover(
   const switchable = Array.isArray(codes) && codes.length ? new Set(codes) : null
   // 并发闸排队等待上限（每次请求读实时配置：热加载 queue_wait_ms 即时生效）
   const waitMs = queueWaitMs(rt.config.gateway)
+  // 429 原地重试预算：整条候选链共享（不按候选重置——N 候选 × 每候选各重试会把最坏等待乘起来，
+  // 交互请求等不起）。rate_limit_retries 缺省 2，0 = 关闭（回到「429 即切链」旧行为）
+  const rlCfg = rt.config.gateway?.rate_limit_retries
+  let retries429Left = typeof rlCfg === 'number' && Number.isFinite(rlCfg) ? Math.max(0, Math.floor(rlCfg)) : 2
   let lastErr: unknown
   // 记录因重放而跳过的候选（传输层失败/限流切换/候选不可用），便于日志对账——
   // 数组累积去重：A→B→C 连续重放时单变量会反复覆盖，最终 reason 只剩最后一跳（CORRECT-09 ③）
@@ -1173,6 +1180,18 @@ export async function forwardWithFailover(
   // 预剔 note 占据 attempts 头部的条数（filterModelCompatible 只在循环前写入，真实发送 attempt
   // 从下标 preCullCount 起）：直连成功且无其他偏离事件时从随行 attempts 剥离（见 deviated 注）
   const preCullCount = attempts.length
+  // 候选模型相容判定（切换闸门用，与 filterModelCompatible 同口径）：按别名/兜底改写后实际会发给
+  // 候选的模型名对照其目录，目录已管理且不含该模型 = 伺服不了。非 routed / 体没扫 / 目录未管理 /
+  // 拿不准模型名一律放行（没有证据不判死刑）；显式 <provider>:<model> 映射经 resolveModelFinal
+  // 对账，映射目标在目录内即兼容。filterModelCompatible 已预剔 auto 候选，此判定实际拦的是
+  // 显式配置候选（手动链/钉定/窗口）在「剩余候选全部不容」时的进墙改发（见循环内 gated）。
+  const candidateServesModel = (cand: OrderedCandidate): boolean => {
+    if (!routedPath || bodyScan === null) return true
+    const final = resolveModelFinal(cand.target, bodyScan.value)
+    const catalog = cand.target.provider.models
+    if (!final || !catalog || !isNonEmptyRecord(catalog)) return true
+    return catalog[final] !== undefined
+  }
   for (let i = 0; i < cands.length; i++) {
     const c = cands[i]
     // 并发闸（P0②）：转发前对实际选中候选的 provider 取槽；满载排队 ≤ queue_wait_ms。
@@ -1205,22 +1224,26 @@ export async function forwardWithFailover(
     try {
       t0 = Date.now()
       let up = await forwardToUpstream(rt, c.target, fwdOpts)
-      // 429 退避（P0③）：带 Retry-After 且 ≤ 5s 时原地等待后同候选重试一次（429 = 请求未被上游处理，
-      // 重放无重复计费风险）；无头 / 超过 5s / 额度耗尽体维持既有 failover 语义。留痕 retried_429:<id>。
+      // 429 退避（P0③ 扩展）：带 Retry-After 按其等待（> 5s 不原地干等，交由切换决策），无头按
+      // 1s→2s→…指数退避（单发帽 5s）同候选原地重试——瞬时限流就地吸收，不再直接切链把可重试
+      // 429 送给后备（2026-11-29 实证：火山 429 无头 → 切小米 → 400 Unsupported model 掩盖真因）。
+      // 429 = 请求未被上游处理，重放无重复计费风险；额度耗尽体不重试（重试只放大账单）。
+      // 预算 retries429Left 整条链共享；留痕 retried_429:<id>。
       let drained: string | undefined
       let retrySendT0: number | undefined // 429 原地重试那一发的起点（lastMs 口径用，见下方 lastSendMs）
-      if (up.status === 429) {
+      let noHeader429Count = 0 // 无头退避已用次数（退避节奏按此翻倍）
+      while (up.status === 429 && retries429Left > 0) {
         const raMs = parseRetryAfterMs(up.headers['retry-after'])
-        if (raMs !== null && raMs <= RETRY_AFTER_MAX_WAIT_MS) {
-          drained = await readUpstreamErrorText(up.headers, up.body) // 排空释放连接后再等待/重试
-          if (!isQuotaError(up.status, drained)) {
-            if (raMs > 0) await sleepInterruptible(raMs, opts.signal)
-            if (!retried429.includes(c.providerId)) retried429.push(c.providerId)
-            retrySendT0 = Date.now()
-            up = await forwardToUpstream(rt, c.target, fwdOpts)
-            drained = undefined // 重试产生的是新响应，体未读
-          }
-        }
+        if (raMs !== null && raMs > RETRY_AFTER_MAX_WAIT_MS) break
+        drained = await readUpstreamErrorText(up.headers, up.body) // 排空释放连接后再判别/等待/重试
+        if (isQuotaError(up.status, drained)) break
+        const backoffMs = raMs ?? Math.min(1000 * 2 ** noHeader429Count++, RETRY_AFTER_MAX_WAIT_MS)
+        if (backoffMs > 0) await sleepInterruptible(backoffMs, opts.signal)
+        retries429Left--
+        if (!retried429.includes(c.providerId)) retried429.push(c.providerId)
+        retrySendT0 = Date.now()
+        up = await forwardToUpstream(rt, c.target, fwdOpts)
+        drained = undefined // 重试产生的是新响应，体未读
       }
       const ms = Date.now() - t0
       // lastMs 决胜口径（登记项①回归，2026-11-13 第二轮审查）：t0 基点下成功 ms 含首发 + 退避等待 +
@@ -1264,7 +1287,20 @@ export async function forwardWithFailover(
       else if (up.status >= 400) recordOutcome(rt, c.providerId, { ok: false, ms }) // 4xx 中性不计熔断（口径见 state/routing.ts recordOutcome 注）
       else recordOutcome(rt, c.providerId, { ok: true, ms: lastSendMs })
       const canSwitch = (switchable?.has(up.status) ?? false) || quota || modelMissing
-      if (canSwitch && i < cands.length - 1) {
+      // 切换闸门（B，2026-11-29）：剩余候选经目录核对全都伺服不了本模型时，改发是必然失败的
+      // 「进墙重放」——可重试的 429/额度被降级成 Unsupported-model 400 且真因被掩盖（实证见
+      // candidateServesModel 注）。不切，当前响应（429 含 Retry-After / 额度体）原样回传，
+      // 客户端对 429 自带退避重试可自愈；被闸候选留痕同 filterModelCompatible 口径。
+      const rest = cands.slice(i + 1)
+      const gated = canSwitch && rest.length > 0 && !rest.some(candidateServesModel)
+      if (gated) {
+        for (const nc of rest) {
+          if (!modelMismatch.includes(nc.providerId)) modelMismatch.push(nc.providerId)
+          attempts.push({ provider: nc.providerId, note: 'model_mismatch' })
+        }
+        if (debugOn()) debugLog('relay', 'skip', { provider: c.providerId, code: 'model_gate', ms })
+      }
+      if (canSwitch && !gated && i < cands.length - 1) {
         if (bodyText === undefined) await readUpstreamErrorText(up.headers, up.body) // 排空响应释放连接后再改发
         slot?.release() // failover 切换候选：先释放旧候选槽再取新候选槽（下一轮自行取）
         slot = undefined
@@ -1357,6 +1393,14 @@ export async function forwardWithFailover(
       recordOutcome(rt, c.providerId, { ok: false, cls: isTransportFailure(e) ? 'connect' : undefined, ms, skipSea: localSkip })
       const note = classifyAttemptError(e)
       attempts.push(note ? { provider: c.providerId, note, ms } : { provider: c.providerId, ms })
+      // 切换闸门（catch 路径，同上方 gated 口径）：传输层失败/白名单超时本要改发下一候选，但剩余
+      // 全不容时改发必进墙（下一候选会替我们吃下 Unsupported-model 400 掩盖真因）——原样上抛当前
+      // 错误（502 连接/超时或候选不可用 hint），保住客户端可重试语义。链尾候选不在此拦（skip_all
+      // 出口照旧）
+      if (i < cands.length - 1 && (skip || whitelistSwitch) && !cands.slice(i + 1).some(candidateServesModel)) {
+        if (e instanceof UpstreamError) e.attempts = attempts
+        throw e
+      }
       if (skip || whitelistSwitch) {
         markReplay(c.providerId)
         if (debugOn()) debugLog('relay', 'skip', { provider: c.providerId, code: note, ms })
