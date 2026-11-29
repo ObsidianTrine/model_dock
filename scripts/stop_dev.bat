@@ -63,7 +63,7 @@ exit /b 1
 :port_ok
 echo [dev] Stopping gateway pid !OLD_PID! on port !OLD_PORT!: CLI graceful stop first, then force.
 REM MODELRDOCK_FAKE_HOME is already set in this session, so the child CLI inherits it
-npx tsx src\cli.ts gateway stop --port !OLD_PORT!
+npx tsx src\cli.ts gateway stop
 if errorlevel 1 echo [dev]   CLI stop failed, falling back to force kill.
 
 REM Wait up to ~5s for the pid to disappear, then hard-kill the tree (Windows: no signal semantics)

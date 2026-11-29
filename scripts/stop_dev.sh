@@ -13,15 +13,14 @@ export MODELRDOCK_FAKE_HOME="${MODELRDOCK_FAKE_HOME:-$HOME/.modeldock-dev}"
 
 # 红线：8687 是生产实例端口，本脚本不得触碰
 if [ "$1" = "8687" ]; then
-  echo "❌ 8687 是生产实例端口，禁止用本脚本停止。确需停止生产实例（用户本人操作）："
+  echo "✗ 8687 是生产实例端口，禁止用本脚本停止。确需停止生产实例（用户本人操作）："
   echo "  npx tsx src/cli.ts gateway stop"
   exit 1
 fi
 
 PORT="${1:-8890}"
 GATEWAY_JSON="$MODELRDOCK_FAKE_HOME/.modeldock/gateway.json"
-echo "🔍 沙箱: $MODELRDOCK_FAKE_HOME"
-echo "🔍 端口: $PORT"
+echo "▶ 停止 dev 网关（端口 $PORT，沙箱 $MODELRDOCK_FAKE_HOME）"
 
 if [ ! -d "$MODELRDOCK_FAKE_HOME" ]; then
   echo "✗ 沙箱目录不存在: $MODELRDOCK_FAKE_HOME（从未启动过 dev 实例，或 MODELRDOCK_FAKE_HOME 配错）"
@@ -63,9 +62,10 @@ fi
 # 子进程要在动手前登记：unix 上父进程死后孤儿被 init/launchd 收养，届时 pgrep -P 查无
 CHILD_PIDS="$(pgrep -P "$OLD_PID" 2>/dev/null || true)"
 
-echo "🛑 停止网关（pid $OLD_PID，端口 $OLD_PORT）：CLI 优雅停 → SIGTERM → SIGKILL"
-if ! MODELRDOCK_FAKE_HOME="$MODELRDOCK_FAKE_HOME" npx tsx src/cli.ts gateway stop --port "$OLD_PORT"; then
-  echo "⚠ CLI 停止命令失败，转强杀"
+echo "▶ 停止网关（pid $OLD_PID，端口 $OLD_PORT）：CLI 优雅停，失败则 SIGTERM / SIGKILL 逐级强杀"
+# gateway stop 按 sandbox 的 gateway.json 寻址（不收 --port，见 src/cli/index.ts）；FAKE_HOME 已导出，子进程继承
+if ! npx tsx src/cli.ts gateway stop; then
+  echo "✗ CLI 停止命令失败，转强杀"
 fi
 
 # 等退出（至多 5s），仍在则逐级强杀
@@ -81,7 +81,7 @@ if ps -p "$OLD_PID" >/dev/null 2>&1; then
   sleep 1
 fi
 if ps -p "$OLD_PID" >/dev/null 2>&1; then
-  echo "❌ 无法停止 pid=$OLD_PID，请手动检查: ps -p $OLD_PID"
+  echo "✗ 无法停止 pid=$OLD_PID，请手动检查: ps -p $OLD_PID"
   exit 1
 fi
 
@@ -95,10 +95,10 @@ fi
 
 # 端口释放确认（TCP 级）
 if node -e "const n=require('net');const s=n.connect(Number(process.argv[1]),'127.0.0.1');s.on('connect',()=>{s.destroy();process.exit(0)});s.on('error',()=>process.exit(1));setTimeout(()=>process.exit(1),1500)" "$OLD_PORT"; then
-  echo "⚠ 端口 $OLD_PORT 仍被其他进程占用，可用 lsof -nP -iTCP:$OLD_PORT -sTCP:LISTEN 查明"
+  echo "✗ 端口 $OLD_PORT 仍被其他进程占用，可用 lsof -nP -iTCP:$OLD_PORT -sTCP:LISTEN 查明"
 else
-  echo "✅ 端口 $OLD_PORT 已释放"
+  echo "✓ 端口 $OLD_PORT 已释放"
 fi
 
-echo "✅ Dev 实例已停止（沙箱 $MODELRDOCK_FAKE_HOME，pid $OLD_PID，端口 $OLD_PORT）"
-echo "   重新启动: scripts/run_dev.sh"
+echo "✓ Dev 实例已停止（沙箱 $MODELRDOCK_FAKE_HOME，pid $OLD_PID，端口 $OLD_PORT）"
+echo "  重新启动: scripts/run_dev.sh"
