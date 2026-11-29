@@ -13,7 +13,7 @@ import { atomicWrite, ensureDir, sha256, withFileLock } from '../util/fsx.js'
 import { evolutionProposalsDir, evolutionStatePath, modelMetaPath } from '../util/paths.js'
 import { knownModelMeta, saneCapabilities, saneContextWindow, type KnownMeta } from '../providers/known.js'
 import { catalogModelMeta, type CatalogEntry } from '../providers/catalog.js'
-import { probeCapabilityView, type ProbeCapabilityView } from '../gateway/probe/verdict.js'
+import { probeCapabilityView, probeContextWindowView, type ProbeCapabilityView } from '../gateway/probe/verdict.js'
 import type { GatewayRuntime } from '../gateway/state/types.js'
 
 // ---------------------------------------------------------------- 配置门
@@ -21,12 +21,12 @@ import type { GatewayRuntime } from '../gateway/state/types.js'
 /** [evolve] 配置段门控读面：正式 EvolveConfig 类型随 config 段任务落地，此处按 design §2.3
  *  钉死的字段名窄读（enabled 总闸），避免与并行任务在 config/types.ts 上的同址冲突 */
 interface EvolveGateConfig {
-  enabled?: boolean
+  enabled?: boolean | 'confirm'
 }
 
-/** R3.3：enabled ≠ true 时检测器零读零写、无后台活动 */
+/** R3.3：enabled === false（显式关）时检测器零读零写、无后台活动；confirm（缺省）与 true 均开 */
 function evolveEnabled(cfg: object): boolean {
-  return (cfg as { evolve?: EvolveGateConfig })?.evolve?.enabled === true
+  return (cfg as { evolve?: EvolveGateConfig })?.evolve?.enabled !== false
 }
 
 // ---------------------------------------------------------------- 提案 schema（design §2.5 统一形态）
@@ -246,11 +246,18 @@ function builtinValue(builtin: KnownMeta | undefined, field: EvolveProposalField
 function candidateForField(
   field: EvolveProposalField,
   cat: CatalogEntry | undefined,
-  probe: ProbeCapabilityView | undefined
+  probe: ProbeCapabilityView | undefined,
+  /** ctx 实测档位（probeContextWindowView 派生，ctx-window-diff-leg）：档位验证的通过上界 */
+  probeCtx?: { context_window: number; at: number }
 ): { value: number | string[]; source: string; severity: EvolveProposalSeverity; action: EvolveProposalAction } | undefined {
   if (field === 'capabilities') {
     if (!probe) return undefined
     return { value: probe.capabilities, source: 'probe', severity: 'warn', action: 'settle' }
+  }
+  if (field === 'context_window' && probeCtx) {
+    // ctx 实测腿：档位验证通过上界有实测背书（垫包真探过），与目录候选同级入对账——
+    // 实测值与内置表不同即出提案（warn 冲突级：数字有分歧，需人工裁决）
+    return { value: probeCtx.context_window, source: 'probe:ctx', severity: 'warn', action: 'settle' }
   }
   const v = field === 'context_window' ? cat?.context_window : cat?.max_output
   if (typeof v !== 'number') return undefined
@@ -311,6 +318,7 @@ export async function runEvolveDiff(rt: GatewayRuntime, now = Date.now()): Promi
       const builtin = knownModelMeta(mid)
       const cat = catalogModelMeta(mid, p.base_url)
       const probe = probeCapabilityView(rt, pid, mid, now)
+      const probeCtx = probeContextWindowView(rt, pid, mid, now)
       const sedEntry = sediment.entries[pid]?.[mid]
       for (const field of ['context_window', 'max_output', 'capabilities'] as const) {
         if (cfgMeta && cfgMeta[field] !== undefined) continue // 用户显式值：永不提案（意志最高）
@@ -318,7 +326,7 @@ export async function runEvolveDiff(rt: GatewayRuntime, now = Date.now()): Promi
         const sedField = field === 'context_window' ? sedEntry?.context_window : field === 'capabilities' ? sedEntry?.capabilities : undefined
         if (freshSediment(sedField, now)) continue
         const old = builtinValue(builtin, field) ?? null
-        const cand = candidateForField(field, cat, probe)
+        const cand = candidateForField(field, cat, probe, probeCtx ? { context_window: probeCtx.context_window, at: probeCtx.at } : undefined)
         if (!cand || valuesEqual(cand.value, old)) continue
         const key = fieldKey(pid, mid, field)
         if (pending.has(key)) continue // 闸①：同字段未决提案存在

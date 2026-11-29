@@ -122,12 +122,12 @@ describe('evolve-diff · enabled 门控与零活动（R3.3）', () => {
     expect(fs.existsSync(evolutionDir())).toBe(false)
   })
 
-  it('evolve 段缺省（undefined）：同样零活动', async () => {
+  it('evolve 段缺省（undefined）= confirm 模式：读类对账自动跑（差异照出提案）——只有显式 enabled=false 才零活动', async () => {
     await seedCatalog(999_999, 4096)
     const rt = mkRt(mkCfg())
     const r = await runEvolveDiff(rt)
-    expect(r.created).toEqual([])
-    expect(fs.existsSync(evolutionDir())).toBe(false)
+    expect(r.created.length).toBeGreaterThan(0)
+    expect(fs.existsSync(evolutionDir())).toBe(true)
   })
 })
 
