@@ -11,6 +11,8 @@ export interface SyncManifest {
   byDevid: string
   /** 相对同步根目录的 blob 路径：blobs/<rev>-<devid>.msync */
   blobRef: string
+  /** 谱系成员登记（设备号 → 主机名）：推送/加入时本机自动登记，旧 manifest 无此字段（展示回退设备号前缀） */
+  devices?: Record<string, string>
 }
 
 export interface SyncTarget {

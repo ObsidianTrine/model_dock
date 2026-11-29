@@ -555,23 +555,23 @@ code{font-family:var(--mono);font-size:var(--fs-sm);background:var(--bg);border:
 #pkgOverlay .shint{font-size:var(--fs-sm);color:var(--muted);word-break:break-all;margin:6px 0}
 #pkgOverlay textarea{width:100%;box-sizing:border-box;min-height:64px;resize:vertical;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:var(--r-sm);padding:8px 10px;font-family:var(--mono);font-size:var(--fs-sm)}
 /* 多机同步弹层（sync-setup-wizard）：步骤点 + 预检结果四态卡 + 详情行（全部走令牌值） */
-#syncOverlay .stepdot{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-xs);color:var(--muted);margin-right:14px}
-#syncOverlay .stepdot .n{display:inline-block;width:16px;height:16px;line-height:16px;text-align:center;border-radius:var(--r-full);border:1px solid var(--border)}
-#syncOverlay .stepdot.on{color:var(--accent)}
-#syncOverlay .stepdot.on .n{background:var(--accent-weak);border-color:var(--accent);color:var(--accent)}
-#syncOverlay .syncpre{border:1px solid var(--border);border-radius:var(--r-md);padding:10px 12px;font-size:var(--fs-sm);margin:8px 0}
-#syncOverlay .syncpre .t{font-weight:600;margin-bottom:4px}
-#syncOverlay .syncpre .kv{color:var(--muted);line-height:1.7;word-break:break-all}
-#syncOverlay .syncpre.join{border-color:var(--ok);background:var(--ok-weak)}
-#syncOverlay .syncpre.join .t{color:var(--ok)}
-#syncOverlay .syncpre.new{border-color:var(--accent);background:var(--accent-weak)}
-#syncOverlay .syncpre.new .t{color:var(--accent)}
-#syncOverlay .syncpre.warn{border-color:var(--warn);background:var(--warn-tint)}
-#syncOverlay .syncpre.warn .t{color:var(--warn)}
-#syncOverlay .syncpre.errp{border-color:var(--err);background:var(--err-weak)}
-#syncOverlay .syncpre.errp .t{color:var(--err)}
-#syncOverlay .kvrows{font-size:var(--fs-sm);line-height:1.9;color:var(--muted)}
-#syncOverlay .kvrows b{color:var(--text);font-weight:500}
+#syncPanel .stepdot{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-xs);color:var(--muted);margin-right:14px}
+#syncPanel .stepdot .n{display:inline-block;width:16px;height:16px;line-height:16px;text-align:center;border-radius:var(--r-full);border:1px solid var(--border)}
+#syncPanel .stepdot.on{color:var(--accent)}
+#syncPanel .stepdot.on .n{background:var(--accent-weak);border-color:var(--accent);color:var(--accent)}
+#syncPanel .syncpre{border:1px solid var(--border);border-radius:var(--r-md);padding:10px 12px;font-size:var(--fs-sm);margin:8px 0}
+#syncPanel .syncpre .t{font-weight:600;margin-bottom:4px}
+#syncPanel .syncpre .kv{color:var(--muted);line-height:1.7;word-break:break-all}
+#syncPanel .syncpre.join{border-color:var(--ok);background:var(--ok-weak)}
+#syncPanel .syncpre.join .t{color:var(--ok)}
+#syncPanel .syncpre.new{border-color:var(--accent);background:var(--accent-weak)}
+#syncPanel .syncpre.new .t{color:var(--accent)}
+#syncPanel .syncpre.warn{border-color:var(--warn);background:var(--warn-tint)}
+#syncPanel .syncpre.warn .t{color:var(--warn)}
+#syncPanel .syncpre.errp{border-color:var(--err);background:var(--err-weak)}
+#syncPanel .syncpre.errp .t{color:var(--err)}
+#syncPanel .kvrows{font-size:var(--fs-sm);line-height:1.9;color:var(--muted)}
+#syncPanel .kvrows b{color:var(--text);font-weight:500}
 /* 导入弹层选项卡：三个互斥来源各一页（走 kit 的 .seg.grow，选中蓝底白字） */
 #importTabs{margin:0 0 14px}
 #impPeers .peercard{display:flex;align-items:center;gap:10px;border:1px solid var(--border);border-radius:var(--r-sm);padding:10px 12px;margin:0 0 8px}

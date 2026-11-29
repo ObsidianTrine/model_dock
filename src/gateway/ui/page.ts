@@ -15,7 +15,6 @@ export const UI_BODY_HTML = `<div class="wrap">
 <header>
   <a class="codelink" href="https://github.com/ObsidianTrine/model_dock/" target="_blank" rel="noopener"><span class="logo"><svg width="26" height="26" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="hlg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6d7cff"/><stop offset="1" stop-color="#4f46e5"/></linearGradient></defs><rect width="64" height="64" rx="15" fill="url(#hlg)"/><path d="M14 46V20l18 15 18-15V46" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="brand">ModelDock</span></a>
   <span id="health">连接中…</span>
-  <button type="button" id="syncBadge" class="pill" hidden></button>
   <span id="updBadge" class="pill" hidden></span>
   <span id="langSwitch" class="seg"><button type="button" data-lang="zh">中文</button><button type="button" data-lang="en">EN</button></span>
   <span id="themeSwitch"><button type="button" id="themeBtn">🎨 自动</button></span>
@@ -120,6 +119,10 @@ export const UI_BODY_HTML = `<div class="wrap">
         <button type="button" class="psw-main" role="switch" aria-checked="false" data-i18n-aria="手机远程||Mobile console" data-i18n-title="手机扫码查看当前服务并切换（仅限局域网，不含 Key）；点击开关手机远程，点右侧箭头收起/展开二维码||Scan to view the active service and switch from your phone (LAN only, no keys); click to enable/disable, click the arrow to collapse/expand the QR"><span class="ptext">手机远程</span></button>
         <button type="button" class="caret" id="lanCaret" aria-expanded="false" aria-controls="lanPanel" data-i18n-title="展开/收起二维码面板（不停服务）||Expand/collapse the QR panel (service stays on)"></button>
       </span>
+      <span class="pill sw" id="syncPill" role="switch" tabindex="0">
+        <span class="ptext" id="syncPillText"></span>
+        <button type="button" class="caret" id="syncCaret" aria-expanded="false" aria-controls="syncPanel" data-i18n-title="展开/收起同步面板（不停服务）||Expand/collapse the sync panel (service stays on)"></button>
+      </span>
       <button type="button" class="btn small" id="pkgPill" data-i18n="配置包||Config package" data-i18n-title="把服务/路由/自定义预设/定时规则封装成口令保护的加密 .msync 文件（含 Key 密文），或生成一次性链接、允许附近电脑直接拉取；也能从文件/链接/附近电脑导入。客户端接入等机器态不随包||Seals providers, routes, custom presets, and schedule rules into a passphrase-protected encrypted .msync file (keys encrypted), or generates a one-time link and lets nearby computers pull directly; import from a file, a link, or nearby computers as well. Client attaches stay put">配置包</button>
     </div>
   </div>
@@ -141,6 +144,7 @@ export const UI_BODY_HTML = `<div class="wrap">
       </div>
     </div>
   </div>
+  <div id="syncPanel" hidden><div id="syncPanelBody"></div></div>
   <div id="schedPanel" hidden>
     <div class="sline">
       <span class="shint big" data-i18n="命中时段优先走指定服务/模型，或避开所选服务；其余时间走默认路由。需先开启自动路由。||Within a window: prefer the chosen service/model, or avoid a service; other times use the default route. Auto route must be on." data-i18n-title="多个优先时段按顺序取首个命中；所选服务全被避开时，其余服务照常优先级使用，不断供。||Multiple prefer windows: first match in order wins. If the avoided services cover everything available, the rest apply in original priority — no downtime." title="多个优先时段按顺序取首个命中；所选服务全被避开时，其余服务照常优先级使用，不断供。">命中时段优先走指定服务/模型，或避开所选服务；其余时间走默认路由。需先开启自动路由。</span>

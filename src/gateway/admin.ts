@@ -23,7 +23,7 @@ import { hEvolveApprove, hEvolveConfirm, hEvolveProposals, hEvolveReject, hEvolv
 import { hAutoRoute, hFetchModels, hHolidaysCn, hImportApply, hImportDetect, hImportDismiss, hKey, hProfile, hRevealKey, hSchedule, hServiceAdd, hServiceDelete, hServiceModelFallback, hServiceUpdate, hSwitch, hUse } from './routes/services.js'
 import { hAutostart, hConfig, hLanFirewallFix, hLanGet, hLanPost, hModelCatalog, hMetrics, hReload, hReset, hRotate, hStatus, hTest, hTierValidate } from './routes/system.js'
 import { hLogs, hLogsQuery, hPricingLookup, hUsage } from './routes/usage.js'
-import { hSyncPause, hSyncPrecheck, hSyncResume, hSyncSetup } from './routes/syncsetup.js'
+import { hSyncDetach, hSyncMembers, hSyncPause, hSyncPrecheck, hSyncResume, hSyncSetup } from './routes/syncsetup.js'
 import { getRenderedUI } from './ui-cache.js'
 import { t, type Bilingual } from '../util/i18n.js'
 import type { GatewayRuntime } from './state.js'
@@ -139,6 +139,8 @@ const ADMIN_ROUTES: Map<string, AdminHandler> = new Map(Object.entries({
   'POST /_modeldock/sync/setup': hSyncSetup,
   'POST /_modeldock/sync/pause': hSyncPause,
   'POST /_modeldock/sync/resume': hSyncResume,
+  'POST /_modeldock/sync/detach': hSyncDetach,
+  'GET /_modeldock/sync/members': hSyncMembers,
   'POST /_modeldock/autostart': hAutostart,
   'GET /_modeldock/import/detect': hImportDetect,
   'POST /_modeldock/import/apply': hImportApply,

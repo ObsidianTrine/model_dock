@@ -128,7 +128,9 @@ export async function syncTickOnce(opts?: SyncHooks): Promise<TickOutcome> {
     const rev = baseRev + 1
     const sealed = sealWithKeys(localDoc, keys)
     await target.writeBlob(rev, state.devid, JSON.stringify(sealed, null, 2) + '\n')
-    const r = await target.writeManifest({ rev, ts: localDoc.ts, byDevid: state.devid, blobRef: blobRefOf(rev, state.devid) }, baseRev)
+    // 谱系成员登记：本机名随推送写入 manifest.devices（状态面板成员行展示；旧成员不丢）
+    const devices = { ...(manifest?.devices ?? {}), [state.devid]: state.deviceName || state.devid }
+    const r = await target.writeManifest({ rev, ts: localDoc.ts, byDevid: state.devid, blobRef: blobRefOf(rev, state.devid), devices }, baseRev)
     if (r === 'conflict') {
       // 他人抢先推了新版本：不改 lastSyncedHash，下个 tick 自然走上方冲突分支
       await updateSyncState({ lastError: t('推送时发现其他机器的新版本，下个周期按冲突流程处理', 'Another machine pushed during our push; the conflict flow will run next cycle'), lastErrorTs: now })

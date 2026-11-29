@@ -79,7 +79,8 @@ async function pushFreshTarget(o: { target: SyncTarget; devid: string; passphras
   const { doc, report } = await collectSyncdoc()
   const sealed = sealWithKeys(doc, keys)
   await o.target.writeBlob(1, o.devid, JSON.stringify(sealed, null, 2) + '\n')
-  const first: SyncManifest = { rev: 1, ts: doc.ts, byDevid: o.devid, blobRef: blobRefOf(1, o.devid) }
+  // 首版清单即登记本机设备名（谱系成员展示；与加入分支同口径）
+  const first: SyncManifest = { rev: 1, ts: doc.ts, byDevid: o.devid, blobRef: blobRefOf(1, o.devid), devices: { [o.devid]: os.hostname() || o.devid } }
   const r = await o.target.writeManifest(first, 0)
   if (r === 'conflict') throw new Error(o.alreadyExistsMsg)
   return { keys, rev: 1, ts: first.ts, report, afterHash: hashDoc(doc) }
@@ -112,6 +113,15 @@ export async function setupSyncTarget(
         ),
       },
     })
+    // 谱系成员登记（best-effort）：同 rev 原位写 manifest.devices 加本机名；并发推送令 rev 校验
+    // 弹开就放弃——该机器下次推送自然登记，不为此产生新版本
+    try {
+      const deviceName = os.hostname()
+      const updated = { ...manifest, devices: { ...(manifest.devices ?? {}), [devid]: deviceName || devid } }
+      await target.writeManifest(updated, manifest.rev)
+    } catch {
+      // 登记失败不影响加入主流程
+    }
     const state: SyncState = {
       ...emptySyncState(),
       mode: 'target',
