@@ -14,6 +14,7 @@ import { AdminCtx, jsonRequestBody, sendError } from '../admin-shared.js'
 import { createLocaldirTarget } from '../../sync/targets/localdir.js'
 import { setupSyncTarget } from '../../sync/setup.js'
 import { readSyncState, updateSyncState } from '../../sync/state.js'
+import { invalidateOverviewCache } from '../overview-view.js'
 import { stopSyncEngine } from '../../sync/engine.js'
 
 export async function hSyncPrecheck(c: AdminCtx): Promise<void> {
@@ -62,6 +63,7 @@ export async function hSyncSetup(c: AdminCtx): Promise<void> {
   try {
     const r = await setupSyncTarget({ kind: 'localdir', dir: abs } as import('../../sync/state.js').SyncTargetConfig, passphrase)
     // 口令绝不进审计：只记目录、加入/新建与版本号
+    invalidateOverviewCache() // sync 态已变：overview 6s TTL 旧串立即失效，5s 轮询即刻看到
     audit(
       bi('多机同步设置', 'Multi-machine sync setup'),
       dir,
@@ -99,6 +101,7 @@ export async function hSyncPause(c: AdminCtx): Promise<void> {
     return sendError(res, 400, t('多机同步未启用', 'Multi-machine sync is not enabled'))
   }
   if (!st.paused) await updateSyncState({ paused: true })
+  invalidateOverviewCache() // sync 态已变：overview 旧串失效（否则轮询最慢 6s 内继续报旧态）
   audit(bi('多机同步暂停', 'Multi-machine sync paused'), st.target?.dir ?? '-', bi('网关运行中数秒内生效', 'takes effect within seconds on a running gateway'))
   res.writeHead(200, { 'content-type': 'application/json' })
   res.end(JSON.stringify({ ok: true, paused: true }))
@@ -111,6 +114,7 @@ export async function hSyncResume(c: AdminCtx): Promise<void> {
     return sendError(res, 400, t('多机同步未启用', 'Multi-machine sync is not enabled'))
   }
   if (st.paused) await updateSyncState({ paused: false, lastError: null })
+  invalidateOverviewCache()
   audit(bi('多机同步恢复', 'Multi-machine sync resumed'), st.target?.dir ?? '-')
   res.writeHead(200, { 'content-type': 'application/json' })
   res.end(JSON.stringify({ ok: true, paused: false }))
@@ -141,6 +145,7 @@ export async function hSyncDetach(c: AdminCtx): Promise<void> {
   }
   await stopSyncEngine()
   await updateSyncState({ mode: 'off', paused: false, lastError: null, lastConflictTs: null })
+  invalidateOverviewCache() // 解除即失效：徽标/轮询立刻回「未配置」，不吃 6s TTL 旧串
   const detail = backup
     ? bi('仅本机退出：引擎已停、状态已备份（' + backup + '）', 'local detach only: engine stopped, state backed up (' + backup + ')')
     : bi('仅本机退出：引擎已停（无状态文件可备份）', 'local detach only: engine stopped (no state file to back up)')

@@ -72,9 +72,14 @@ export const UI_JS_SYNCSETUP = `  // ===== 多机同步：工具行 pillSwitch +
       pill.set({ busy: true })
       api(next ? '/sync/resume' : '/sync/pause', { method: 'POST' })
         .then(function () {
+          // 标签瞬时翻转（2026-11-29 船东反馈：此前等整包 overview 重建才变，秒级延迟像 BUG）：
+          // 本地补丁 view.sync.paused 后 syncPillRefresh 立即按新态渲染；overview 有 6s TTL 且
+          // sync.json 写不触发其失效，等 load() 最慢 6s+ 才翻。权威态由 5s 轮询/后台 load 收敛
+          if (view.sync) view.sync.paused = !next
           pill.set({ busy: false, on: next })
+          syncPillRefresh()
           toast(next ? t('已恢复：推拉重新开始', 'Resumed: push/pull restarted') : t('已暂停：推拉全停，数秒内生效', 'Paused: push/pull stopped; takes effect within seconds'), true)
-          return load()
+          load().catch(function () {}) // 背景刷新面板/详情，不挡点击反馈
         })
         .catch(function (e) {
           pill.set({ busy: false, on: !next })
