@@ -220,6 +220,8 @@ export const UI_JS_PROBE = `  // ===== 服务探针：verdict 徽标 + 统一诊
     if (reason === 'ctx-clamp') return t('声明档位超出垫包硬钳（[evolve] ctx_probe_max_pad_tokens），已拒发', 'Declared tier exceeds the pad clamp ([evolve] ctx_probe_max_pad_tokens); request not sent')
     if (reason === 'evolve-budget-exhausted') return t('ctx 独立月预算耗尽（调 [evolve] budget_tokens，与探针月预算 [probe] 独立）', 'ctx independent monthly budget exhausted (raise [evolve] budget_tokens; independent of the [probe] budget)')
     if (reason === 'run-limit') return t('该模型本月探针次数已达上限（[evolve] ctx_probe_max_runs_per_model）', 'Model reached its monthly probe run limit ([evolve] ctx_probe_max_runs_per_model)')
+    // 确认模式（[evolve].enabled 缺省）：ctx 花钱动作转待确认单（30 分钟 TTL），指引去面板批准
+    if (reason === 'pending-confirm') return t('确认模式：已生成待确认单，到「元数据进化」面板批准后重试（30 分钟内有效）', 'Confirm mode: a pending request was created; approve it in the Meta Evolution panel and retry (valid for 30 minutes)')
     return reason
   }
   // 探针运行结果 → 结果行（verdicts 空 = 全部被闸拦下，取首条 skip 原因；P14 附 TTFT/吞吐分位）
@@ -268,6 +270,16 @@ export const UI_JS_PROBE = `  // ===== 服务探针：verdict 徽标 + 统一诊
       '<button class="btn small" id="diagP14Go">' + esc(t('确认花费', 'Confirm spend')) + '</button>' +
       '<button class="btn small" id="diagP14Cancel">' + esc(t('取消', 'Cancel')) + '</button></div>' +
       '<p class="dres" id="diagP14Res"></p></div>'
+    // ctx（model-meta-evolution）：分层垫包验证声明上下文档位，结论沉淀进元数据供对账。
+    // 成本随声明档位放大（1M 声明 ≈ 90 万 tokens 垫包），静态估式失真——confirm 行文案在
+    // diagStage1 用服务端真实 estimate 动态回填，costchip 只给口径不给数
+    html += '<div class="diagrow"><div class="dtop"><span class="dname">' + esc(t('上下文窗口验证', 'Context window probe')) + ' <span class="dim mono">CTX</span></span>' +
+      '<span class="dact"><span class="costchip">' + esc(t('预估视声明档位', 'est. varies by declared tier')) + '</span>' + payBtn('diagCtxBtn') + '</span></div>' +
+      '<p class="ddesc">' + esc(t('分层垫包验证模型声明的上下文窗口：≈声明值 90% 垫包证真，被拒降档证伪；结论沉淀进元数据供对账。', 'Tiered pad verification of the declared context window: a pad at ≈90% of the claimed tier proves it; on rejection, lower tiers disprove it. Results settle into model metadata for reconciliation.')) + '</p>' +
+      '<div class="dconfirm" id="diagCtxConfirm" hidden><span class="cest">' + esc(t('按声明档位 ≈90% 垫包，实际花费以预估为准；确认后发出并记入探针账本', 'A pad at ≈90% of the declared tier; actual spend per the estimate below; sent after confirmation and charged to the probe ledger')) + '</span>' +
+      '<button class="btn small" id="diagCtxGo">' + esc(t('确认花费', 'Confirm spend')) + '</button>' +
+      '<button class="btn small" id="diagCtxCancel">' + esc(t('取消', 'Cancel')) + '</button></div>' +
+      '<p class="dres" id="diagCtxRes"></p></div>'
     return html
   }
   // 探针模型下拉行（probe-model-select）：显式值回显，未指定=「跟随默认模型」；选项 = 该服务
@@ -342,7 +354,7 @@ export const UI_JS_PROBE = `  // ===== 服务探针：verdict 徽标 + 统一诊
   function diagPaidGuard() {
     var j = probeLedgerLite
     if (!(j && j.budget && j.budget.exhausted)) return
-    var ids = ['diagP1Btn', 'diagP14Btn']
+    var ids = ['diagP1Btn', 'diagP14Btn', 'diagCtxBtn']
     for (var i = 0; i < ids.length; i++) {
       var b = document.getElementById(ids[i])
       if (b) { b.disabled = true; b.title = t('预算耗尽：探针硬停', 'Budget exhausted: probes hard-stop') }
@@ -378,6 +390,10 @@ export const UI_JS_PROBE = `  // ===== 服务探针：verdict 徽标 + 统一诊
             diagConfirmTokens[probeId] = r.confirmToken || ''
             var conf = document.getElementById(confId)
             if (conf) conf.hidden = false
+            // ctx 预估动态回填（ctx-web-entry）：垫包随声明档位放大（1M 声明 ≈ 90 万 tokens），
+            // 静态文案失真；P1/P14 预估恒定不回填（文案已带数，回填反生噪音）
+            var ce = conf && conf.querySelector('.cest')
+            if (ce && probeId === 'ctx' && r.estimate != null) ce.textContent = t('本次预估 ', 'Estimate this run: ') + r.estimate + t(' tokens（按声明档位 ≈90% 垫包），确认后发出并记入探针账本', ' tokens (pad ≈90% of the declared tier); sent after confirmation and charged to the probe ledger')
             diagFoot(t('等待确认：确认后才发上游请求并记账', 'Awaiting confirmation: the upstream request is only sent and charged after you confirm'))
             return
           }
@@ -418,10 +434,11 @@ export const UI_JS_PROBE = `  // ===== 服务探针：verdict 徽标 + 统一诊
           }).catch(function () { stopPoll() })
         }, 800)
       }
-      // timeoutMs 放宽到 120s（diag-run-timeout）：P14 一次串行跑 5 轮流式请求，思考型模型
-      // （如 glm-5-3-flash，不支持关思考）单轮 3~6s，5 轮 15~30s 必撞 api() 默认 15s 上限；
-      // 引擎侧无 15s 限制（空闲上限 10min），放宽后正常完成
-      api('/probe/run', { method: 'POST', timeoutMs: 120000, body: JSON.stringify({ provider: pid, probes: [probeId], confirmToken: diagConfirmTokens[probeId] || '', runId: rid }) })
+      // timeoutMs：P14 放宽到 120s（diag-run-timeout）——5 轮串行流式请求，思考型模型单轮
+      // 3~6s，5 轮 15~30s 必撞 api() 默认 15s 上限；ctx 再放宽到 300s——垫包随声明档位放大
+      // （1M 声明 ≈ 90 万 tokens），首字延迟随之拉长，120s 不够。引擎侧无 15s 限制（空闲上限
+      // 10min），放宽后正常完成
+      api('/probe/run', { method: 'POST', timeoutMs: probeId === 'ctx' ? 300000 : 120000, body: JSON.stringify({ provider: pid, probes: [probeId], confirmToken: diagConfirmTokens[probeId] || '', runId: rid }) })
         .then(function (r) {
           stopPoll()
           diagBtnBusy(btnId, false, t('运行', 'Run'))
@@ -487,6 +504,7 @@ export const UI_JS_PROBE = `  // ===== 服务探针：verdict 徽标 + 统一诊
     }
     wirePaid('diagP1Btn', 'p1', 'diagP1Confirm', 'diagP1Go', 'diagP1Cancel', 'diagP1Res')
     wirePaid('diagP14Btn', 'p14', 'diagP14Confirm', 'diagP14Go', 'diagP14Cancel', 'diagP14Res')
+    wirePaid('diagCtxBtn', 'ctx', 'diagCtxConfirm', 'diagCtxGo', 'diagCtxCancel', 'diagCtxRes')
   }
   function renderProbeSvcTimeline(pid, model) {
     var box = document.getElementById('diagTrendBox')
