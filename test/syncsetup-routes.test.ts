@@ -152,6 +152,77 @@ describe('多机同步设置端点（sync-setup-wizard）', () => {
     }
   })
 
+  it('WebDAV 全链：预检 join（假 DAV）→ setup 加入 → detach；凭据缺失 400', async () => {
+    const s = await setup()
+    // 假 DAV：先用 localdir 在临时目录造一个真实谱系（同口令），manifest/blob 喂给服务器——
+    // join 需读 blob 信封做 KDF 验口令，手捏 JSON 过不了
+    const { setupSyncTarget } = await import('../src/sync/setup.js')
+    const lineage = fs.mkdtempSync(path.join(os.tmpdir(), 'mdk-wd-lineage-'))
+    await setupSyncTarget({ kind: 'localdir', dir: lineage }, 'pass-1234')
+    const lRoot = path.join(lineage, 'modeldock-sync')
+    const lManifest = fs.readFileSync(path.join(lRoot, 'manifest.json'), 'utf8')
+    const lManifestObj = JSON.parse(lManifest)
+    const blobText = fs.readFileSync(path.join(lRoot, lManifestObj.blobRef), 'utf8')
+    let manifestText = lManifest
+    const dav = http.createServer((req, res) => {
+      const url = req.url ?? ''
+      if (!url.includes('/modeldock-sync/')) {
+        res.statusCode = 404
+        res.end()
+        return
+      }
+      if ((req.headers.authorization ?? '') !== 'Basic ' + Buffer.from('user@app:apppass').toString('base64')) {
+        res.statusCode = 401
+        res.end('unauthorized')
+        return
+      }
+      if (url.includes('/blobs/')) {
+        res.setHeader('content-type', 'application/json')
+        res.end(blobText)
+        return
+      }
+      res.setHeader('content-type', 'application/json')
+      res.end(manifestText)
+    })
+    const davPort = await listenEphemeral(dav)
+    try {
+      // 凭据缺失 → 400
+      let r = await adminPost(s.port, '/_modeldock/sync/precheck', { kind: 'webdav', url: `http://127.0.0.1:${davPort}` })
+      expect(r.status).toBe(400)
+      // 预检 join
+      r = await adminPost(s.port, '/_modeldock/sync/precheck', { kind: 'webdav', url: `http://127.0.0.1:${davPort}`, username: 'user@app', password: 'apppass' })
+      expect(r.status).toBe(200)
+      const pre = JSON.parse(r.body)
+      expect(pre.state).toBe('join')
+      expect(pre.rev).toBe(1)
+      // setup 加入（webdav）
+      r = await adminPost(s.port, '/_modeldock/sync/setup', { kind: 'webdav', url: `http://127.0.0.1:${davPort}`, username: 'user@app', password: 'apppass', passphrase: 'pass-1234' })
+      expect(r.status).toBe(200)
+      const created = JSON.parse(r.body)
+      expect(created.joined).toBe(true)
+      expect(created.rev).toBe(1)
+      const st = await readSyncState()
+      expect(st?.target?.kind).toBe('webdav')
+      // members：webdav 目标也能读 devices
+      r = await request(s.port, '/_modeldock/sync/members', { 'x-modeldock-admin': ADMIN })
+      expect(r.status).toBe(200)
+      expect(JSON.parse(r.body).ok).toBe(true)
+      // 口令不符 → 400（目标不污染：rev 仍 1）
+      r = await adminPost(s.port, '/_modeldock/sync/setup', { kind: 'webdav', url: `http://127.0.0.1:${davPort}`, username: 'user@app', password: 'apppass', passphrase: 'wrong-pass' })
+      expect(r.status).toBe(400)
+      r = await adminPost(s.port, '/_modeldock/sync/precheck', { kind: 'webdav', url: `http://127.0.0.1:${davPort}`, username: 'user@app', password: 'apppass' })
+      expect(JSON.parse(r.body).rev).toBe(1)
+      // 解除
+      r = await adminPost(s.port, '/_modeldock/sync/detach', {})
+      expect(r.status).toBe(200)
+      expect((await readSyncState())?.mode).toBe('off')
+    } finally {
+      dav.close()
+      s.close()
+      fs.rmSync(lineage, { recursive: true, force: true })
+    }
+  })
+
   it('守卫：无 admin 头 401、空目录 400、无口令 400', async () => {
     const s = await setup()
     try {

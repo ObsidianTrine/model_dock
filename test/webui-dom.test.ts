@@ -1846,6 +1846,73 @@ describe('多机同步工具行 pillSwitch 与面板（sync-panel-relocate）', 
   })
 })
 
+describe('多机同步 WebDAV 向导（sync-webdav-polish）', () => {
+  it('seg 切出 WebDAV 表单；四项齐全自动预检；setup 携带 kind/url/username/password；面板按钮右对齐', async () => {
+    const prev = globalThis.fetch
+    const seen: { url: string; body: any }[] = []
+    vi.stubGlobal('fetch', (url: string, init?: any) => {
+      const p = String(url).split('?')[0]
+      if (p === '/_modeldock/sync/precheck') {
+        seen.push({ url: p, body: JSON.parse(init.body) })
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_PRECHECK_FIXTURE), text: () => Promise.resolve(JSON.stringify(SYNC_PRECHECK_FIXTURE)) })
+      }
+      if (p === '/_modeldock/sync/setup') {
+        seen.push({ url: p, body: JSON.parse(init.body) })
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_SETUP_FIXTURE), text: () => Promise.resolve(JSON.stringify(SYNC_SETUP_FIXTURE)) })
+      }
+      return prev(url)
+    })
+    OVERVIEW_FIXTURE.sync = null
+    try {
+      mountPage()
+      await flush()
+      ;(document.getElementById('syncPill') as HTMLElement).click()
+      // 默认 localdir：webdav 字段不在
+      expect(document.getElementById('syncWdUrl')).toBeNull()
+      // 切 WebDAV：四字段出现
+      const wdBtn = document.querySelector('#syncKindSeg [data-kind=webdav]') as HTMLElement
+      wdBtn.click()
+      expect(document.getElementById('syncWdUrl')).toBeTruthy()
+      expect((document.getElementById('syncWdDir') as HTMLInputElement).value).toBe('modeldock')
+      // 填三项（缺密码）不预检；补齐后防抖预检携带 kind/webdav 字段
+      ;(document.getElementById('syncWdUrl') as HTMLInputElement).value = 'https://dav.example.com/dav/'
+      ;(document.getElementById('syncWdUser') as HTMLInputElement).value = 'user@app'
+      ;(document.getElementById('syncWdUser') as HTMLInputElement).dispatchEvent(new Event('input'))
+      vi.advanceTimersByTime(800)
+      await flush()
+      expect(seen.filter((c) => c.url.endsWith('/precheck')).length).toBe(0) // 缺密码不预检
+      ;(document.getElementById('syncWdPass') as HTMLInputElement).value = 'apppass'
+      ;(document.getElementById('syncWdPass') as HTMLInputElement).dispatchEvent(new Event('input'))
+      vi.advanceTimersByTime(800)
+      await flush()
+      const preCall = seen.filter((c) => c.url.endsWith('/precheck')).pop()
+      expect(preCall?.body.kind).toBe('webdav')
+      expect(preCall?.body.username).toBe('user@app')
+      // 口令 → 加入：setup 体携带 webdav 字段
+      const p1 = document.getElementById('syncPass1') as HTMLInputElement
+      const go = document.getElementById('syncGoBtn') as HTMLButtonElement
+      p1.value = 'pass-1234'
+      p1.dispatchEvent(new Event('input'))
+      go.click()
+      await flush()
+      const setupCall = seen.filter((c) => c.url.endsWith('/setup')).pop()
+      expect(setupCall?.body.kind).toBe('webdav')
+      expect(setupCall?.body.password).toBe('apppass')
+      // 面板状态按钮右对齐（actions right）
+      OVERVIEW_FIXTURE.sync = { mode: 'target', paused: false, lastAppliedRev: 5, targetLabel: 'https://dav.example.com/dav/modeldock', devid: 'mdksync_own', lastPushTs: null, lastPullTs: null, lastConflictTs: null, lastError: null }
+      mountPage()
+      await flush()
+      ;(document.getElementById('syncCaret') as HTMLElement).click()
+      const statusActions = document.querySelector('#syncPanelBody .actions.right')
+      expect(statusActions).toBeTruthy()
+      expect((statusActions as HTMLElement).textContent).toContain('重新配置')
+      expect((statusActions as HTMLElement).textContent).toContain('解除同步')
+    } finally {
+      vi.stubGlobal('fetch', prev)
+    }
+  })
+})
+
 describe('多机同步暂停/恢复即时反馈（sync-pill-feedback）', () => {
   it('暂停点击：标签即时翻转（不等 overview 重建——夹具保持旧态也翻）；恢复同理', async () => {
     const prev = globalThis.fetch
