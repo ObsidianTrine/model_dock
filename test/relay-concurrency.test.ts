@@ -322,7 +322,8 @@ describe('relay · forwardWithFailover 429 Retry-After 退避（≤5s 原地重�
     ])
     try {
       const cfg = { providers: { a: providerCfg('a', { base_url: await a.url }) }, profiles: {}, harness: {} } as unknown as Config
-      const rt = buildRt(cfg.providers)
+      // 预算钉 1 = 保留本用例「只重试一次，不无限退避」的语义（新默认预算为 2）
+      const rt = buildRt(cfg.providers, { rate_limit_retries: 1 })
       await setSecret('a', 'sk-a', 'file')
       const result = await forwardWithFailover(rt, baseOn(cfg, 'a'), fwd())
       expect(result.status).toBe(429)

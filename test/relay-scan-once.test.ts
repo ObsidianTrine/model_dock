@@ -41,7 +41,9 @@ function providerCfg(over: Partial<ProviderConfig> = {}): ProviderConfig {
 }
 
 function buildRt(providers: Record<string, ProviderConfig>, gateway: Record<string, unknown> = {}): ReturnType<typeof buildRuntime> {
-  return buildRuntime({ providers, profiles: {}, harness: {}, gateway: { auto_fallback: true, ...gateway } } as unknown as Config, 'tok')
+  // rate_limit_retries: 0 = 关掉 429 无头原地重试（relay-429-gate 新默认）——本套件验证扫描次数记账，
+  // 重试会复用同一份扫描打乱「恰 1 次」的断言语境，重试行为归 relay-gaps 专测
+  return buildRuntime({ providers, profiles: {}, harness: {}, gateway: { auto_fallback: true, rate_limit_retries: 0, ...gateway } } as unknown as Config, 'tok')
 }
 
 function baseOn(cfg: Config, id: string, profileOver: Partial<ProfileConfig> = {}): ResolvedTarget {
@@ -154,7 +156,8 @@ describe('relay · 全量体扫描整链一次（perf-relay-scan-once）', () =>
     })
     try {
       await setSecret('pa', 'sk-pa', 'file')
-      const rt = buildRt({ pa: providerCfg({ name: 'pa', base_url: pa.url, key_ref: 'file:pa' }) })
+      // 本用例专测原地重试的扫描记账：显式选回预算（套件默认钉 0 关重试）
+      const rt = buildRt({ pa: providerCfg({ name: 'pa', base_url: pa.url, key_ref: 'file:pa' }) }, { rate_limit_retries: 1 })
       __testResetScanCount()
       const r = await forwardWithFailover(rt, baseOn(rt.config as Config, 'pa'), fwdOpts() as never)
       expect(r.status).toBe(200)

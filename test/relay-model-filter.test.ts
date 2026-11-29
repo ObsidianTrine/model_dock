@@ -38,7 +38,9 @@ function providerCfg(over: Partial<ProviderConfig> = {}): ProviderConfig {
 }
 
 function buildRt(providers: Record<string, ProviderConfig>, gateway: Record<string, unknown> = {}): ReturnType<typeof buildRuntime> {
-  return buildRuntime({ providers, profiles: {}, harness: {}, gateway: { auto_fallback: true, ...gateway } } as unknown as Config, 'tok')
+  // rate_limit_retries: 0 = 关掉 429 无头原地重试（relay-429-gate 新默认）——本套件验证的是模型过滤
+  // 与切换语义，用例里的无头 429 一律按旧「即切链」走，重试行为归 relay-concurrency / relay-gaps 专测
+  return buildRuntime({ providers, profiles: {}, harness: {}, gateway: { auto_fallback: true, rate_limit_retries: 0, ...gateway } } as unknown as Config, 'tok')
 }
 
 function baseOn(cfg: Config, id: string, profileOver: Partial<ProfileConfig> = {}): ResolvedTarget {
@@ -141,10 +143,14 @@ describe('relay · 自动候选模型相容过滤', () => {
     try {
       await setSecret('pa', 'sk-pa', 'file')
       await setSecret('pc', 'sk-pc', 'file')
-      const rt = buildRt({
-        pa: providerCfg({ name: 'pa', base_url: pa.url, key_ref: 'file:pa', models: catalog('glm-4.7') }),
-        pc: providerCfg({ name: 'pc', base_url: pc.url, key_ref: 'file:pc', models: catalog('other-model') }),
-      })
+      const rt = buildRt(
+        {
+          pa: providerCfg({ name: 'pa', base_url: pa.url, key_ref: 'file:pa', models: catalog('glm-4.7') }),
+          pc: providerCfg({ name: 'pc', base_url: pc.url, key_ref: 'file:pc', models: catalog('other-model') }),
+        },
+        // 本用例专测原地重试与预剔留痕随行：显式选回预算（套件默认钉 0 走「即切链」旧口径）
+        { rate_limit_retries: 1 },
+      )
       const r = await forwardWithFailover(rt, baseOn(rt.config as Config, 'pa'), fwdOpts() as never)
       expect(r.usedProviderId).toBe('pa')
       expect(r.reason).toBe('retried_429:pa,model_mismatch:pc')
@@ -191,7 +197,7 @@ describe('relay · 自动候选模型相容过滤', () => {
     }
   })
 
-  it('手动 fallback 不受模型过滤：目录不含请求模型也照常改发（显式配置优先）', async () => {
+  it('手动 fallback 目录不含请求模型 + 429 切换 → 相容闸门拦下：不进墙改发，429 原样回传（2026-11-29 实证口径）', async () => {
     const h = fakeHome()
     const pa = await startMock((_req, res) => {
       res.writeHead(429, { 'content-type': 'application/json' })
@@ -209,6 +215,43 @@ describe('relay · 自动候选模型相容过滤', () => {
         { failover_status_codes: [429], auto_fallback: false },
       )
       const r = await forwardWithFailover(rt, baseOn(rt.config as Config, 'pa'), { ...fwdOpts(), fallbackIds: ['pb'] } as never)
+      // 旧口径（显式配置必改发）会把可重试 429 降级成 Unsupported-model 400 且掩盖真因——
+      // 2026-11-29 生产实证后改为：剩余候选全部不容时留在主候选，429 原样回传由客户端退避自愈
+      expect(r.status).toBe(429)
+      expect(r.usedProviderId).toBe('pa')
+      expect(r.reason).toBe('model_mismatch:pb')
+      expect(pb.reqs.length).toBe(0)
+      expect(await r.body.text()).toBe('{"error":{"message":"rate limited"}}')
+      expect(r.attempts).toEqual(
+        expect.arrayContaining([
+          { provider: 'pa', status: 429, ms: expect.any(Number) },
+          { provider: 'pb', note: 'model_mismatch' },
+        ]),
+      )
+    } finally {
+      await Promise.all([pa.close(), pb.close()])
+      h.restore()
+    }
+  })
+
+  it('手动 fallback 显式模型映射（<provider>:<model>）映射目标在目录 → 闸门放行照常改发', async () => {
+    const h = fakeHome()
+    const pa = await startMock((_req, res) => {
+      res.writeHead(429, { 'content-type': 'application/json' })
+      res.end('{"error":{"message":"rate limited"}}')
+    })
+    const pb = await startMock(ok200)
+    try {
+      await setSecret('pa', 'sk-pa', 'file')
+      await setSecret('pb', 'sk-pb', 'file')
+      const rt = buildRt(
+        {
+          pa: providerCfg({ name: 'pa', base_url: pa.url, key_ref: 'file:pa', models: catalog('glm-4.7') }),
+          pb: providerCfg({ name: 'pb', base_url: pb.url, key_ref: 'file:pb', models: catalog('glm-4.6') }),
+        },
+        { failover_status_codes: [429], auto_fallback: false },
+      )
+      const r = await forwardWithFailover(rt, baseOn(rt.config as Config, 'pa'), { ...fwdOpts(), fallbackIds: ['pb:glm-4.6'] } as never)
       expect(r.usedProviderId).toBe('pb')
       expect(r.reason).toBe('failover_to:pb,replayed_from:pa')
       expect(pb.reqs.length).toBe(1)

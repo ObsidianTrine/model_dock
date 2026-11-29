@@ -616,7 +616,9 @@ describe('relay · forwardWithFailover 模型级容灾链尾合成（model_fallb
           profiles: {},
           harness: {},
         } as unknown as Config
-        const rt = buildRt(cfg.providers)
+        // rate_limit_retries: 0 = 本用例专测「非额度不合成」的账面（只打一发），与 429 无头原地重试
+        // 无关（新默认预算 2 会让 429 分支多打两发），重试行为归 relay-gaps 专测
+        const rt = buildRt(cfg.providers, { rate_limit_retries: 0 })
         const out = await forwardWithFailover(rt, baseOn(cfg, 'a'), { body: bodyOf('mA'), path: ROUTED, headers: {} } as unknown as FwdOpts)
         expect(out.status).toBe(status)
         expect(out.cause).toBe(wantCause)

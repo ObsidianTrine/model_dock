@@ -51,6 +51,11 @@ async function startMock(handler: (req: http.IncomingMessage, res: http.ServerRe
   return { url: `http://127.0.0.1:${(s.address() as AddressInfo).port}`, reqs, count: () => reqs.length, close }
 }
 
+const ok200 = (_req: http.IncomingMessage, res: http.ServerResponse) => {
+  res.writeHead(200, { 'content-type': 'application/json' })
+  res.end('{"ok":true}')
+}
+
 function providerCfg(over: Partial<ProviderConfig> = {}): ProviderConfig {
   return { name: 'p', base_url: 'http://127.0.0.1:1', protocol: 'anthropic', auth_style: 'bearer', key_ref: 'file:k', ...over }
 }
@@ -157,6 +162,141 @@ describe('relay · forwardWithFailover 路由态与并发闸分支', () => {
       expect(mock.count()).toBe(2)
     } finally {
       await mock.close()
+      h.restore()
+    }
+  })
+
+  it('上游 429 无 Retry-After：按 1s 固定退避原地重试（无头不再直接切链，2026-11-29 实证口径）', async () => {
+    const h = fakeHome()
+    const mock = await startMock((_req, res, i) => {
+      if (i === 0) {
+        res.writeHead(429, { 'content-type': 'application/json' })
+        res.end('{"error":{"message":"rate limited"}}')
+      } else {
+        res.writeHead(200, { 'content-type': 'application/json' })
+        res.end('{"ok":true}')
+      }
+    })
+    try {
+      await setSecret('pa', 'sk-pa', 'file')
+      const pa = providerCfg({ name: 'pa', base_url: mock.url, key_ref: 'file:pa' })
+      const rt = buildRt({ pa })
+      const r = await forwardWithFailover(rt, baseOn(rt.config as Config, 'pa'), fwdOpts() as never)
+      expect(r.status).toBe(200)
+      expect(r.reason).toBe('retried_429:pa')
+      expect(mock.count()).toBe(2)
+    } finally {
+      await mock.close()
+      h.restore()
+    }
+  })
+
+  it('429 重试预算整链共享：预算耗尽后切链，不再按候选重置（rate_limit_retries: 1）', async () => {
+    const h = fakeHome()
+    const pa = await startMock((_req, res) => {
+      res.writeHead(429, { 'content-type': 'application/json' })
+      res.end('{"error":{"message":"rate limited"}}')
+    })
+    const pb = await startMock(ok200)
+    try {
+      await setSecret('pa', 'sk-pa', 'file')
+      await setSecret('pb', 'sk-pb', 'file')
+      const rt = buildRt(
+        {
+          pa: providerCfg({ name: 'pa', base_url: pa.url, key_ref: 'file:pa' }),
+          pb: providerCfg({ name: 'pb', base_url: pb.url, key_ref: 'file:pb' }),
+        },
+        { failover_status_codes: [429], rate_limit_retries: 1 },
+      )
+      const r = await forwardWithFailover(rt, baseOn(rt.config as Config, 'pa'), { ...fwdOpts(), fallbackIds: ['pb'] } as never)
+      expect(r.usedProviderId).toBe('pb')
+      expect(pa.count()).toBe(2) // 首发 + 预算内原地重试一发；到 pb 时预算已清零，不再原地重试
+      expect(pb.count()).toBe(1)
+      expect(r.reason).toBe('failover_to:pb,retried_429:pa,replayed_from:pa')
+    } finally {
+      await Promise.all([pa.close(), pb.close()])
+      h.restore()
+    }
+  })
+
+  it('429 额度耗尽体（quota 特征）不原地重试：直接切链——重试只放大账单', async () => {
+    const h = fakeHome()
+    const pa = await startMock((_req, res) => {
+      res.writeHead(429, { 'content-type': 'application/json' })
+      res.end('{"error":{"message":"额度已用尽，请充值后重试"}}')
+    })
+    const pb = await startMock(ok200)
+    try {
+      await setSecret('pa', 'sk-pa', 'file')
+      await setSecret('pb', 'sk-pb', 'file')
+      const rt = buildRt(
+        {
+          pa: providerCfg({ name: 'pa', base_url: pa.url, key_ref: 'file:pa' }),
+          pb: providerCfg({ name: 'pb', base_url: pb.url, key_ref: 'file:pb' }),
+        },
+        { failover_status_codes: [429] },
+      )
+      const r = await forwardWithFailover(rt, baseOn(rt.config as Config, 'pa'), { ...fwdOpts(), fallbackIds: ['pb'] } as never)
+      expect(r.usedProviderId).toBe('pb')
+      expect(pa.count()).toBe(1) // 缺省预算 2 也没花在额度体上：排空判别后直接切
+      expect(r.reason).toBe('failover_to:pb,replayed_from:pa')
+    } finally {
+      await Promise.all([pa.close(), pb.close()])
+      h.restore()
+    }
+  })
+
+  it('rate_limit_retries: 0 → 无头 429 不原地重试即切链（旧「429 即切」口径回归）', async () => {
+    const h = fakeHome()
+    const pa = await startMock((_req, res) => {
+      res.writeHead(429, { 'content-type': 'application/json' })
+      res.end('{"error":{"message":"rate limited"}}')
+    })
+    const pb = await startMock(ok200)
+    try {
+      await setSecret('pa', 'sk-pa', 'file')
+      await setSecret('pb', 'sk-pb', 'file')
+      const rt = buildRt(
+        {
+          pa: providerCfg({ name: 'pa', base_url: pa.url, key_ref: 'file:pa' }),
+          pb: providerCfg({ name: 'pb', base_url: pb.url, key_ref: 'file:pb' }),
+        },
+        { failover_status_codes: [429], rate_limit_retries: 0 },
+      )
+      const r = await forwardWithFailover(rt, baseOn(rt.config as Config, 'pa'), { ...fwdOpts(), fallbackIds: ['pb'] } as never)
+      expect(r.usedProviderId).toBe('pb')
+      expect(pa.count()).toBe(1)
+      expect(pb.count()).toBe(1)
+    } finally {
+      await Promise.all([pa.close(), pb.close()])
+      h.restore()
+    }
+  })
+
+  it('切换闸门 catch 路径：主候选连接失败 + 剩余候选目录全不容 → 上抛连接错误，不进墙改发', async () => {
+    const h = fakeHome()
+    const pb = await startMock(ok200)
+    try {
+      await setSecret('pa', 'sk-pa', 'file')
+      await setSecret('pb', 'sk-pb', 'file')
+      const rt = buildRt(
+        {
+          pa: providerCfg({ name: 'pa', base_url: 'http://127.0.0.1:1', key_ref: 'file:pa' }), // 连接拒绝 → transport 类
+          pb: providerCfg({ name: 'pb', base_url: pb.url, key_ref: 'file:pb', models: { 'other-model': { source: 'fetched' } } as never }),
+        },
+        { failover_status_codes: [429], auto_fallback: false },
+      )
+      const err = await forwardWithFailover(rt, baseOn(rt.config as Config, 'pa'), { ...fwdOpts(), fallbackIds: ['pb'] } as never).then(
+        () => null,
+        (e) => e,
+      )
+      expect(err).toBeInstanceOf(UpstreamError)
+      expect(pb.count()).toBe(0) // 剩余全不容：不把改发送进必败候选，连接错误原样上抛（客户端可重试）
+      expect((err as UpstreamError).attempts).toEqual(
+        expect.arrayContaining([{ provider: 'pa', note: 'connect_failed', ms: expect.any(Number) }]),
+      )
+    } finally {
+      await pb.close()
       h.restore()
     }
   })

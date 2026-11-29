@@ -115,6 +115,8 @@ export interface GatewayConfig {
   failover_status_codes?: number[]
   /** provider 并发闸（max_concurrency）满载时的排队等待上限 ms（默认 2000）；超时按并发满载处理（跳下一候选或回 429） */
   queue_wait_ms?: number
+  /** 上游 429 限流的原地重试预算（整条候选链共享，默认 2；0 = 关闭原地重试）。有 Retry-After 头按其等待（≤5s 才等），无头按 1s/2s 指数退避；额度耗尽体不重试 */
+  rate_limit_retries?: number
   /** 「下一个切换」槽人工钉定：主服务不可达时优先切到它（插到备用链首位；它也不可用时按备用链自动顺延）；留空=按 priority/实测耗时自动排序 */
   route_next?: string
   /** 自动备用链：手动 fallback 之外，自动把已启用服务补进切换候选（按定时窗口/优先级/实测耗时排序，模型名原样透传）；缺省开，仅显式 false 关闭 */
