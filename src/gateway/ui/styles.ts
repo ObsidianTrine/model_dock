@@ -573,9 +573,10 @@ code{font-family:var(--mono);font-size:var(--fs-sm);background:var(--bg);border:
 #syncPanel .syncpre.errp .t{color:var(--err)}
 #syncPanel .kvrows{font-size:var(--fs-sm);line-height:1.9;color:var(--muted)}
 #syncPanel .kvrows b{color:var(--text);font-weight:500}
-/* 按钮行右对齐：display:flex 是 justify-content 生效的前提——缺它整条规则只剩分隔线、按钮靠左
-   （2026-11-29 面板重构引入回归，2026-11-30 修） */
-#syncPanel .actions.right{display:flex;justify-content:flex-end;gap:8px;border-top:1px solid var(--border);padding-top:10px;margin-top:12px}
+/* 面板提示行口径对齐 lanPanel/pkgOverlay 先例（缺省继承正文偏大，完成页「口令妥善保管」等行显小） */
+#syncPanel .shint{font-size:var(--fs-sm);color:var(--muted);margin:6px 0}
+/* 面板内按钮行装饰（分隔线+留白）归作用域；对齐语义已由全局 .actions/.actions.right 组件承担 */
+#syncPanel .actions.right{border-top:1px solid var(--border);padding-top:10px;margin-top:12px}
 /* 导入弹层选项卡：三个互斥来源各一页（走 kit 的 .seg.grow，选中蓝底白字） */
 #importTabs{margin:0 0 14px}
 #impPeers .peercard{display:flex;align-items:center;gap:10px;border:1px solid var(--border);border-radius:var(--r-sm);padding:10px 12px;margin:0 0 8px}
@@ -653,6 +654,11 @@ code{font-family:var(--mono);font-size:var(--fs-sm);background:var(--bg);border:
 .modal-head h3{margin:0;font-size:var(--fs-lg);font-weight:700}
 .modal-body{padding:14px 20px 16px;overflow-y:auto;min-height:0}
 .modal-foot{display:flex;align-items:center;gap:10px;padding:12px 20px;border-top:1px solid var(--border);flex:0 0 auto}
+/* 面板/视图内按钮行组件（kit）：display:flex 是 justify-content 生效的前提——缺它右对齐静默失效
+   （2026-11-29/30 两连教训：分隔线在、按钮靠左）。按钮行一律 .actions，右对齐加 .right，
+   禁止再写内联 text-align 右对齐的按钮行（webui-dom 有禁令断言） */
+.actions{display:flex;align-items:center;gap:8px}
+.actions.right{justify-content:flex-end}
 .modal.pad0{padding:0;overflow:hidden;display:flex;flex-direction:column;max-height:92vh}
 .modal.pad0 .modal-body{overflow-y:auto}
 /* 添加服务弹窗内含浮头表格：横向滚动兜底同样放滚动体（理由同 #editOverlay .editform） */

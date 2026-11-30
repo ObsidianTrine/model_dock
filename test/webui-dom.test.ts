@@ -1844,10 +1844,16 @@ describe('多机同步工具行 pillSwitch 与面板（sync-panel-relocate）', 
       ;(document.getElementById('syncPill') as HTMLElement).click()
       expect((document.getElementById('syncPanel') as HTMLElement).hidden).toBe(false)
       expect(document.getElementById('syncPanelBody')!.textContent).toContain('同步目标类型')
-      // 按钮行右对齐基类（fix-sync-actions-right）：.actions.right 规则必须带 display:flex——
-      // justify-content 对非 flex 容器无效，缺它只剩分隔线、按钮靠左（2026-11-29 回归防线）。
-      // 断言走 UI_CSS 源常量（styles.ts 是唯一真源，不受 happy-dom 样式注入形态影响）
-      expect(UI_CSS).toMatch(/#syncPanel \.actions\.right\{display:flex;justify-content:flex-end/)
+      // 按钮行组件基类（fix-actions-kit）：.actions 必须带 display:flex（justify-content 的前提——
+      // 缺它右对齐静默失效，2026-11-29/30 两连教训）。断言走 UI_CSS 源常量（styles.ts 唯一真源，
+      // happy-dom 查不到注入 style 元素）
+      expect(UI_CSS).toMatch(/\.actions\{display:flex;align-items:center;gap:8px\}/)
+      expect(UI_CSS).toMatch(/\.actions\.right\{justify-content:flex-end\}/)
+      // 面板内联按钮行右对齐禁令（防回潮）：全站 ui 模板源不得再写 style="text-align:right" 按钮行
+      expect(UI_HTML).not.toMatch(/style="text-align:right"/)
+      // 面板内联大字号禁令（fix-actions-kit 字号收敛）：成功提示条标题回落继承 .syncpre 的 fs-sm，
+      // 强调靠 ✓ 前缀与语义色；大字号只走 .modal-head h3 等类，不写内联 style
+      expect(UI_HTML).not.toMatch(/style="[^"]*font-size:var\(--fs-lg\)/)
       ;(document.getElementById('syncCaret') as HTMLElement).click()
       expect((document.getElementById('syncPanel') as HTMLElement).hidden).toBe(true)
       ;(document.getElementById('syncCaret') as HTMLElement).click()

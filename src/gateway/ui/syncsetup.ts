@@ -291,14 +291,14 @@ export const UI_JS_SYNCSETUP = `  // ===== 多机同步：工具行 pillSwitch +
 
   function syncPassOne() {
     return '<div style="margin-bottom:10px"><span class="flabel">' + esc(t('同步口令（加入既有谱系，与源机相同）', 'Sync passphrase (join an existing lineage; same as the source machine)')) + '</span><input type="password" id="syncPass1" autocomplete="off" style="display:block;width:100%;margin-top:4px"></div>' +
-      '<div style="text-align:right"><button type="button" class="btn small primary" id="syncGoBtn" disabled>' + esc(t('加入同步', 'Join sync')) + '</button></div>'
+      '<div class="actions right"><button type="button" class="btn small primary" id="syncGoBtn" disabled>' + esc(t('加入同步', 'Join sync')) + '</button></div>'
   }
 
   function syncPassTwo() {
     return '<div style="margin-bottom:10px"><span class="flabel">' + esc(t('设置同步口令（输入不回显；遗忘则已同步密文无法恢复）', 'Set the sync passphrase (not echoed; a forgotten passphrase means the synced ciphertext is unrecoverable)')) + '</span><input type="password" id="syncPass1" autocomplete="new-password" style="display:block;width:100%;margin-top:4px"></div>' +
       '<div style="margin-bottom:10px"><span class="flabel">' + esc(t('再输一遍确认', 'Repeat to confirm')) + '</span><input type="password" id="syncPass2" autocomplete="new-password" style="display:block;width:100%;margin-top:4px"></div>' +
       '<p class="shint hidden" id="syncPassHint" style="color:var(--warn);margin:0 0 10px">' + esc(t('口令偏弱（短于 8 位或纯数字）：建议混合字母、数字与符号（非阻断提醒）。', 'Weak passphrase (under 8 chars or digits only): mixing letters, digits and symbols is recommended (non-blocking).')) + '</p>' +
-      '<div style="text-align:right"><button type="button" class="btn small primary" id="syncGoBtn" disabled>' + esc(t('新建并推送第 1 版', 'Create and push rev 1')) + '</button></div>'
+      '<div class="actions right"><button type="button" class="btn small primary" id="syncGoBtn" disabled>' + esc(t('新建并推送第 1 版', 'Create and push rev 1')) + '</button></div>'
   }
 
   function syncDoSetup() {
@@ -330,14 +330,14 @@ export const UI_JS_SYNCSETUP = `  // ===== 多机同步：工具行 pillSwitch +
   function syncRenderDone(r) {
     document.getElementById('syncPanelBody').innerHTML =
       (r.joined
-        ? '<div class="syncpre join" style="text-align:center;padding:16px"><div class="t" style="justify-content:center;font-size:var(--fs-lg)">✓ ' + esc(t('已加入多机同步（第 {rev} 版）', 'Joined multi-machine sync (rev {rev})', { rev: r.rev })) + '</div><div class="kv">' +
+        ? '<div class="syncpre join" style="text-align:center;padding:16px"><div class="t" style="justify-content:center">✓ ' + esc(t('已加入多机同步（第 {rev} 版）', 'Joined multi-machine sync (rev {rev})', { rev: r.rev })) + '</div><div class="kv">' +
           esc(t('已应用其他机器的最新配置：{p} 个服务 · {r} 条路由 · key 已按本机存储重存。此后改动自动双向同步（本机改动即时推 · 其他机器约 2 分钟内拉到）。', 'Applied the other machines latest config: {p} providers · {r} routes · keys re-stored for this machine. Changes now sync both ways (local edits push instantly; other machines catch up within ~2 minutes).', { p: r.providers, r: r.profiles })) + '</div></div>'
-        : '<div class="syncpre new" style="text-align:center;padding:16px"><div class="t" style="justify-content:center;font-size:var(--fs-lg)">✓ ' + esc(t('多机同步已开启（本机为第 1 版）', 'Multi-machine sync is on (this machine is rev 1)')) + '</div><div class="kv">' +
+        : '<div class="syncpre new" style="text-align:center;padding:16px"><div class="t" style="justify-content:center">✓ ' + esc(t('多机同步已开启（本机为第 1 版）', 'Multi-machine sync is on (this machine is rev 1)')) + '</div><div class="kv">' +
           esc(t('已把本机当前配置加密推送为第 1 版。其他机器：装好网盘客户端后在本机打开此面板，填同一目录与同一口令即可加入。', 'Your current config was pushed encrypted as rev 1. Other machines: after the drive client syncs, open this panel there and enter the same folder + passphrase to join.')) + '</div></div>') +
       (r.envKeyRefs && r.envKeyRefs.length ? '<p class="shint" style="color:var(--warn)">' + esc(t('以下服务的 key 走环境变量引用，不随同步迁移：', 'These services reference keys via env vars, which do not travel with sync: ')) + esc(r.envKeyRefs.join(', ')) + '</p>' : '') +
       (r.missingKeys && r.missingKeys.length ? '<p class="shint" style="color:var(--warn)">' + esc(t('以下服务的 key 未能随包迁移（导出机上已读取不到），导入后需补填：', 'These service keys could not travel (unreadable at the source); re-enter them after joining: ')) + esc(r.missingKeys.join(', ')) + '</p>' : '') +
       '<p class="shint">' + esc(t('同步口令请妥善保管——遗忘后已同步密文无法恢复（无后门）。', 'Keep the sync passphrase safe — a forgotten passphrase means the synced ciphertext is unrecoverable (no backdoor).')) + '</p>' +
-      '<div style="text-align:right"><button type="button" class="btn" id="syncDoneBtn">' + esc(t('查看同步状态', 'View sync status')) + '</button></div>'
+      '<div class="actions right"><button type="button" class="btn" id="syncDoneBtn">' + esc(t('查看同步状态', 'View sync status')) + '</button></div>'
     document.getElementById('syncDoneBtn').onclick = function () {
       var s = view && view.sync
       if (s && s.mode !== 'off') syncRenderStatus()
@@ -373,11 +373,11 @@ export const UI_JS_SYNCSETUP = `  // ===== 多机同步：工具行 pillSwitch +
           syncPillRefresh()
           document.getElementById('syncPanelBody').innerHTML =
             '<div class="syncpre errp" style="text-align:center;padding:16px">' +
-              '<div class="t" style="font-size:var(--fs-lg)">✓ ' + esc(t('已解除本机的多机同步', 'Multi-machine sync detached on this machine')) + '</div>' +
+              '<div class="t">✓ ' + esc(t('已解除本机的多机同步', 'Multi-machine sync detached on this machine')) + '</div>' +
               '<div class="kv">' + esc(t('推拉已停止，本机配置保持不变；网盘谱系与其他机器不受影响。', 'Push/pull stopped; local config untouched; the drive lineage and other machines are unaffected.')) +
               (r.backup ? '<br>' + esc(t('解除前的状态已备份：', 'Pre-detach state backed up: ')) + '<span class="mono">' + esc(r.backup) + '</span>' : '') + '</div>' +
             '</div>' +
-            '<div class="actions"><button type="button" class="btn" id="syncRejoinBtn">' + esc(t('重新配置…', 'Reconfigure…')) + '</button></div>'
+            '<div class="actions right"><button type="button" class="btn" id="syncRejoinBtn">' + esc(t('重新配置…', 'Reconfigure…')) + '</button></div>'
           var re = document.getElementById('syncRejoinBtn')
           if (re) re.onclick = function () { syncRenderWizard() }
           if (typeof load === 'function') load()
