@@ -330,9 +330,9 @@ export const UI_JS_SYNCSETUP = `  // ===== 多机同步：工具行 pillSwitch +
   function syncRenderDone(r) {
     document.getElementById('syncPanelBody').innerHTML =
       (r.joined
-        ? '<div class="syncpre join" style="text-align:center;padding:16px"><div class="t" style="justify-content:center;font-size:var(--fs-lg)">✓ ' + esc(t('已加入多机同步（第 {rev} 版）', 'Joined multi-machine sync (rev {rev})', { rev: r.rev })) + '</div><div class="kv">' +
+        ? '<div class="syncpre join" style="text-align:center;padding:16px"><div class="t" style="justify-content:center">✓ ' + esc(t('已加入多机同步（第 {rev} 版）', 'Joined multi-machine sync (rev {rev})', { rev: r.rev })) + '</div><div class="kv">' +
           esc(t('已应用其他机器的最新配置：{p} 个服务 · {r} 条路由 · key 已按本机存储重存。此后改动自动双向同步（本机改动即时推 · 其他机器约 2 分钟内拉到）。', 'Applied the other machines latest config: {p} providers · {r} routes · keys re-stored for this machine. Changes now sync both ways (local edits push instantly; other machines catch up within ~2 minutes).', { p: r.providers, r: r.profiles })) + '</div></div>'
-        : '<div class="syncpre new" style="text-align:center;padding:16px"><div class="t" style="justify-content:center;font-size:var(--fs-lg)">✓ ' + esc(t('多机同步已开启（本机为第 1 版）', 'Multi-machine sync is on (this machine is rev 1)')) + '</div><div class="kv">' +
+        : '<div class="syncpre new" style="text-align:center;padding:16px"><div class="t" style="justify-content:center">✓ ' + esc(t('多机同步已开启（本机为第 1 版）', 'Multi-machine sync is on (this machine is rev 1)')) + '</div><div class="kv">' +
           esc(t('已把本机当前配置加密推送为第 1 版。其他机器：装好网盘客户端后在本机打开此面板，填同一目录与同一口令即可加入。', 'Your current config was pushed encrypted as rev 1. Other machines: after the drive client syncs, open this panel there and enter the same folder + passphrase to join.')) + '</div></div>') +
       (r.envKeyRefs && r.envKeyRefs.length ? '<p class="shint" style="color:var(--warn)">' + esc(t('以下服务的 key 走环境变量引用，不随同步迁移：', 'These services reference keys via env vars, which do not travel with sync: ')) + esc(r.envKeyRefs.join(', ')) + '</p>' : '') +
       (r.missingKeys && r.missingKeys.length ? '<p class="shint" style="color:var(--warn)">' + esc(t('以下服务的 key 未能随包迁移（导出机上已读取不到），导入后需补填：', 'These service keys could not travel (unreadable at the source); re-enter them after joining: ')) + esc(r.missingKeys.join(', ')) + '</p>' : '') +
@@ -373,7 +373,7 @@ export const UI_JS_SYNCSETUP = `  // ===== 多机同步：工具行 pillSwitch +
           syncPillRefresh()
           document.getElementById('syncPanelBody').innerHTML =
             '<div class="syncpre errp" style="text-align:center;padding:16px">' +
-              '<div class="t" style="font-size:var(--fs-lg)">✓ ' + esc(t('已解除本机的多机同步', 'Multi-machine sync detached on this machine')) + '</div>' +
+              '<div class="t">✓ ' + esc(t('已解除本机的多机同步', 'Multi-machine sync detached on this machine')) + '</div>' +
               '<div class="kv">' + esc(t('推拉已停止，本机配置保持不变；网盘谱系与其他机器不受影响。', 'Push/pull stopped; local config untouched; the drive lineage and other machines are unaffected.')) +
               (r.backup ? '<br>' + esc(t('解除前的状态已备份：', 'Pre-detach state backed up: ')) + '<span class="mono">' + esc(r.backup) + '</span>' : '') + '</div>' +
             '</div>' +

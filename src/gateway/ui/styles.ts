@@ -573,6 +573,8 @@ code{font-family:var(--mono);font-size:var(--fs-sm);background:var(--bg);border:
 #syncPanel .syncpre.errp .t{color:var(--err)}
 #syncPanel .kvrows{font-size:var(--fs-sm);line-height:1.9;color:var(--muted)}
 #syncPanel .kvrows b{color:var(--text);font-weight:500}
+/* 面板提示行口径对齐 lanPanel/pkgOverlay 先例（缺省继承正文偏大，完成页「口令妥善保管」等行显小） */
+#syncPanel .shint{font-size:var(--fs-sm);color:var(--muted);margin:6px 0}
 /* 面板内按钮行装饰（分隔线+留白）归作用域；对齐语义已由全局 .actions/.actions.right 组件承担 */
 #syncPanel .actions.right{border-top:1px solid var(--border);padding-top:10px;margin-top:12px}
 /* 导入弹层选项卡：三个互斥来源各一页（走 kit 的 .seg.grow，选中蓝底白字） */

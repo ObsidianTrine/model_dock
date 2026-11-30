@@ -1851,6 +1851,9 @@ describe('多机同步工具行 pillSwitch 与面板（sync-panel-relocate）', 
       expect(UI_CSS).toMatch(/\.actions\.right\{justify-content:flex-end\}/)
       // 面板内联按钮行右对齐禁令（防回潮）：全站 ui 模板源不得再写 style="text-align:right" 按钮行
       expect(UI_HTML).not.toMatch(/style="text-align:right"/)
+      // 面板内联大字号禁令（fix-actions-kit 字号收敛）：成功提示条标题回落继承 .syncpre 的 fs-sm，
+      // 强调靠 ✓ 前缀与语义色；大字号只走 .modal-head h3 等类，不写内联 style
+      expect(UI_HTML).not.toMatch(/style="[^"]*font-size:var\(--fs-lg\)/)
       ;(document.getElementById('syncCaret') as HTMLElement).click()
       expect((document.getElementById('syncPanel') as HTMLElement).hidden).toBe(true)
       ;(document.getElementById('syncCaret') as HTMLElement).click()
