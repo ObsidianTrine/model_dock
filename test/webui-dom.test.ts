@@ -1415,82 +1415,18 @@ describe('桌面控制台 DOM（happy-dom 挂载）', () => {
     }
   })
 
-  it('diag-modal-probe-ui：ctx 探针入口（ctx-web-entry）——行渲染带 CTX 标签，两段式确认与动态预估回填（垫包随声明档位放大，静态文案失真），第二段带 confirmToken', async () => {
-    const runCalls: Array<{ url: string; body: any }> = []
-    const prev = globalThis.fetch
-    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
-      const p = String(url).split('?')[0]
-      if (p === '/_modeldock/probe/run') {
-        runCalls.push({ url: String(url), body: init && init.body ? JSON.parse(String(init.body)) : {} })
-        const body = runCalls.length >= 2
-          ? { ok: true, reason: 'ok', provider: 'alpha', probes: ['ctx'], targets: 1, dispatched: 1, upstreamRequests: 1, tokens: 664642, estimate: 900000, per_probe_cost: { ctx: 900000 }, budget: {}, verdicts: [{ provider: 'alpha', key_fp: 'ab12', model: 'a-model', state: 'healthy', evidence: { source: 'probe:ctx', at: Date.now() }, advisory: { ctx_window_verified: 1048576 } }], skipped: [] }
-          : { ok: false, needConfirm: true, reason: 'unconfirmed', provider: 'alpha', probes: ['ctx'], targets: 1, estimate: 900000, per_probe_cost: { ctx: 900000 }, budget: {}, confirmToken: 'tok-ctx', verdicts: [], skipped: [] }
-        return Promise.resolve({ ok: true, json: () => Promise.resolve(body), text: () => Promise.resolve(JSON.stringify(body)) })
-      }
-      return (prev as (u: string, i?: RequestInit) => unknown)(String(url), init)
-    })
-    try {
-      mountPage()
-      await flush()
-      ;(document.querySelector('[data-diag="alpha"]') as HTMLElement).click()
-      // 行渲染：CTX 标签 + 成本口径 chip（不给静态数）+ 运行按钮
-      const ctxBtn = document.getElementById('diagCtxBtn') as HTMLElement
-      expect(ctxBtn).toBeTruthy()
-      expect(document.getElementById('diagCtxRes')).toBeTruthy()
-      expect(document.body.textContent).toContain('上下文窗口验证')
-      expect(document.body.textContent).toContain('CTX')
-      // 第一段：needConfirm 确认态 + 服务端 estimate 动态回填（900000 ≠ 静态文案）
-      ctxBtn.click()
-      await flush()
-      expect(runCalls.length).toBe(1)
-      expect(runCalls[0].body).toEqual({ provider: 'alpha', probes: ['ctx'] })
-      expect((document.getElementById('diagCtxConfirm') as HTMLElement).hidden).toBe(false)
-      expect((document.getElementById('diagCtxConfirm')!.querySelector('.cest') as HTMLElement).textContent).toContain('900000')
-      // 第二段：确认花费带 confirmToken；结果行写 verdict（healthy + tokens）
-      ;(document.getElementById('diagCtxGo') as HTMLElement).click()
-      await flush()
-      expect(runCalls.length).toBe(2)
-      expect(runCalls[1].body.probes).toEqual(['ctx'])
-      expect(runCalls[1].body.confirmToken).toBe('tok-ctx')
-      const res = document.getElementById('diagCtxRes') as HTMLElement
-      expect(res.className).toContain('ok')
-      expect(res.textContent).toContain('健康')
-      expect(res.textContent).toContain('664642 tokens')
-      // 弹层提示归宿纪律：全程零全局 toast
-      expect(document.querySelectorAll('#toastWrap .toast').length).toBe(0)
-    } finally {
-      vi.stubGlobal('fetch', prev)
-    }
-  })
-
-  it('diag-modal-probe-ui：ctx 确认模式待确认单（pending-confirm）——结果行出双语指引指向元数据进化面板，不落裸串', async () => {
-    const prev = globalThis.fetch
-    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
-      const p = String(url).split('?')[0]
-      if (p === '/_modeldock/probe/run') {
-        const body = init && init.body && String(init.body).includes('confirmToken')
-          ? { ok: false, reason: 'pending-confirm', provider: 'alpha', probes: ['ctx'], targets: 1, dispatched: 0, upstreamRequests: 0, tokens: 0, estimate: 900000, per_probe_cost: { ctx: 900000 }, budget: {}, verdicts: [], skipped: [{ probe: 'ctx', reason: 'pending-confirm' }] }
-          : { ok: false, needConfirm: true, reason: 'unconfirmed', provider: 'alpha', probes: ['ctx'], targets: 1, estimate: 900000, per_probe_cost: { ctx: 900000 }, budget: {}, confirmToken: 'tok-ctx2', verdicts: [], skipped: [] }
-        return Promise.resolve({ ok: true, json: () => Promise.resolve(body), text: () => Promise.resolve(JSON.stringify(body)) })
-      }
-      return (prev as (u: string, i?: RequestInit) => unknown)(String(url), init)
-    })
-    try {
-      mountPage()
-      await flush()
-      ;(document.querySelector('[data-diag="alpha"]') as HTMLElement).click()
-      ;(document.getElementById('diagCtxBtn') as HTMLElement).click()
-      await flush()
-      ;(document.getElementById('diagCtxGo') as HTMLElement).click()
-      await flush()
-      const res = document.getElementById('diagCtxRes') as HTMLElement
-      expect(res.className).toContain('err')
-      expect(res.textContent).toContain('待确认')
-      expect(res.textContent).toContain('元数据进化')
-      expect(res.textContent).not.toContain('pending-confirm') // 裸串不可接受（diagSkipCopy 纪律）
-    } finally {
-      vi.stubGlobal('fetch', prev)
-    }
+  it('diag-modal-probe-ui：ctx 入口暂隐（evolve-ctx-ui-hide，船东成本决策）——诊断弹层不渲染 ctx 行，接线元素缺席零残留', async () => {
+    mountPage()
+    await flush()
+    ;(document.querySelector('[data-diag="alpha"]') as HTMLElement).click()
+    // 行不渲染：按钮/确认框/结果行全部缺席，标题文案零残留（恢复入口 = 还原 diagActionsHtml 的 ctx 段）
+    expect(document.getElementById('diagCtxBtn')).toBeNull()
+    expect(document.getElementById('diagCtxConfirm')).toBeNull()
+    expect(document.getElementById('diagCtxRes')).toBeNull()
+    expect(document.body.textContent).not.toContain('上下文窗口验证')
+    // 既有付费入口不受影响（P1/P14 仍在）
+    expect(document.getElementById('diagP1Btn')).toBeTruthy()
+    expect(document.getElementById('diagP14Btn')).toBeTruthy()
   })
 
   // —— 探针自耗融入用量仪表 + 入口收敛（probe-ui-selfusage-and-entry-removal）——
