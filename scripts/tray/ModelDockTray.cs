@@ -10,7 +10,7 @@
 //   csc /target:winexe /out:ModelDockTray.exe /win32manifest:ModelDockTray.manifest
 //       /win32icon:modeldock.ico /r:System.Windows.Forms.dll /r:System.Drawing.dll
 //       /r:System.Web.Extensions.dll ModelDockTray.cs ModelDockTray.Version.generated.cs
-//   第二个文件由 scripts/build-sea.mjs 构建时生成（TrayMeta.Version 常量，git tag 版本号）；
+//   第二个文件由 scripts/build/build-sea.mjs 构建时生成（TrayMeta.Version 常量，git tag 版本号）；
 //   手动重编译时缺它可自建同名常量，否则 TrayMeta.Version 引用编译不过。
 // 语法限制：C# 5（无 $"" 插值、无 ?. ）——目标编译器是 Framework 自带的 v4.0.30319。
 

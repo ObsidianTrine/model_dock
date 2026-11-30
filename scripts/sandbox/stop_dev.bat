@@ -9,7 +9,7 @@ REM Windows), so UTF-8 Chinese or emoji garbles both the echo output and the par
 REM Also, the tree-kill rule on Windows: taskkill /T /F is the only reliable process-tree kill.
 setlocal enabledelayedexpansion
 REM This script lives in scripts\; repo root is its parent - probe script and src\cli.ts anchor there
-cd /d "%~dp0.."
+cd /d "%~dp0..\.."
 
 REM Dev sandbox: the whole home is redirected to %USERPROFILE%\.modeldock-dev (isolated from production)
 if not defined MODELRDOCK_FAKE_HOME set "MODELRDOCK_FAKE_HOME=%USERPROFILE%\.modeldock-dev"
@@ -38,7 +38,7 @@ if not exist "%GATEWAY_JSON%" (
 REM Live probe, same source as run_dev.bat: pid alive + health 200 + started_at match; silent when not alive
 set "OLD_PORT="
 set "OLD_PID="
-for /f "usebackq tokens=1-4" %%A in (`node scripts\dev-instance-probe.mjs "%GATEWAY_JSON%" 2^>nul`) do (
+for /f "usebackq tokens=1-4" %%A in (`node scripts\devtools\dev-instance-probe.mjs "%GATEWAY_JSON%" 2^>nul`) do (
   set "OLD_PORT=%%A"
   set "OLD_PID=%%B"
 )

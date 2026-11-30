@@ -1,5 +1,5 @@
-// 由 scripts/gen-catalog-snapshot.mjs 生成（数据源 models.dev api.json，2026-11-02T15:26:05.132Z）；勿手改，
-// 刷新：node scripts/gen-catalog-snapshot.mjs。运行时以 ~/.modeldock/model-catalog.json 缓存（若存在）为准。
+// 由 scripts/gen/gen-catalog-snapshot.mjs 生成（数据源 models.dev api.json，2026-11-02T15:26:05.132Z）；勿手改，
+// 刷新：node scripts/gen/gen-catalog-snapshot.mjs。运行时以 ~/.modeldock/model-catalog.json 缓存（若存在）为准。
 // JSON 字符串形态 + catalog.ts 的 catalogSnapshot() 懒解析（PERF-03）：对象字面量在模块求值时
 // 就要付整包解析成本，字符串把成本推迟到首次触达模型目录（--help / gateway stop 等命令零成本）。
 

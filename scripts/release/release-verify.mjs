@@ -2,7 +2,7 @@
 /**
  * Release 产物一键验证——release.md「流程」步骤 5 的机器化执行器。
  *
- * 用法：node scripts/release-verify.mjs <版本> [--spot <target>]
+ * 用法：node scripts/release/release-verify.mjs <版本> [--spot <target>]
  *   版本：1.6.0 或 v1.6.0（对应 tag v1.6.0 与资产名 modeldock-1.6.0-*）。
  *   --spot：抽包目标 darwin-arm64 | darwin-x64 | linux-arm64 | linux-x64（tar.gz 类）；
  *           下载 → SHA256 对账 → 解压核对包内单一可执行文件 modeldock；
@@ -27,13 +27,13 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const args = process.argv.slice(2)
 const spotIdx = args.indexOf('--spot')
 const ver = String(args.find((a, i) => a !== '--spot' && i !== spotIdx + 1) || '').replace(/^v/, '')
 const spot = spotIdx !== -1 ? String(args[spotIdx + 1] || '') : null
 if (!/^\d+\.\d+\.\d+$/.test(ver) || (spotIdx !== -1 && !spot)) {
-  console.error('用法：node scripts/release-verify.mjs <版本> [--spot darwin-arm64|darwin-x64|linux-arm64|linux-x64]')
+  console.error('用法：node scripts/release/release-verify.mjs <版本> [--spot darwin-arm64|darwin-x64|linux-arm64|linux-x64]')
   process.exit(1)
 }
 const tag = `v${ver}`

@@ -1,12 +1,12 @@
 #!/bin/sh
 # ModelDock — 停止 dev 沙箱网关实例（run_dev.sh 起的那个）。
-# 用法：scripts/stop_dev.sh [port]（默认沙箱 ~/.modeldock-dev、默认端口 8890）
-#   scripts/stop_dev.sh                                   停默认沙箱的 8890 实例
-#   scripts/stop_dev.sh 18990                             停指定端口（沙箱仍为默认）
-#   MODELRDOCK_FAKE_HOME=/tmp/modeldock-test scripts/stop_dev.sh 18990
+# 用法：scripts/sandbox/stop_dev.sh [port]（默认沙箱 ~/.modeldock-dev、默认端口 8890）
+#   scripts/sandbox/stop_dev.sh                                   停默认沙箱的 8890 实例
+#   scripts/sandbox/stop_dev.sh 18990                             停指定端口（沙箱仍为默认）
+#   MODELRDOCK_FAKE_HOME=/tmp/modeldock-test scripts/sandbox/stop_dev.sh 18990
 set -e
 # 脚本位于 scripts/，仓库根是其上一级：probe 脚本与 src/cli.ts 均按仓库根锚定，任意目录可调用
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 
 # dev 沙箱：整个 home 重定向到 ~/.modeldock-dev（与生产 ~/.modeldock、8687 互不影响）
 export MODELRDOCK_FAKE_HOME="${MODELRDOCK_FAKE_HOME:-$HOME/.modeldock-dev}"
@@ -32,7 +32,7 @@ if [ ! -f "$GATEWAY_JSON" ]; then
 fi
 
 # 存活探测与 run_dev.sh 同源（pid 存活 + health + started_at 三重校验），不活 → 无输出
-PROBE="$(node scripts/dev-instance-probe.mjs "$GATEWAY_JSON" 2>/dev/null || true)"
+PROBE="$(node scripts/devtools/dev-instance-probe.mjs "$GATEWAY_JSON" 2>/dev/null || true)"
 if [ -z "$PROBE" ]; then
   echo "✗ 沙箱中没有运行中的网关实例"
   # probe 未过但状态文件还在：多半实例已死或健康校验未过，给出可操作线索
@@ -44,7 +44,7 @@ if [ -z "$PROBE" ]; then
     else
       echo "  状态文件 pid=$SPID 已退出（陈旧状态文件）"
     fi
-    echo "  卡死直接杀: kill $SPID ；端口不符改用: scripts/stop_dev.sh $SPORT"
+    echo "  卡死直接杀: kill $SPID ；端口不符改用: scripts/sandbox/stop_dev.sh $SPORT"
   fi
   exit 0
 fi
@@ -55,7 +55,7 @@ OLD_STARTED="$(printf '%s\n' "$PROBE" | cut -d' ' -f3)"
 
 if [ "$OLD_PORT" != "$PORT" ]; then
   echo "✗ 端口不匹配：请求停止 $PORT，沙箱实例跑在 $OLD_PORT（pid $OLD_PID，$OLD_STARTED 启动）"
-  echo "  停它请用: scripts/stop_dev.sh $OLD_PORT"
+  echo "  停它请用: scripts/sandbox/stop_dev.sh $OLD_PORT"
   exit 1
 fi
 
@@ -108,4 +108,4 @@ else
 fi
 
 echo "✓ Dev 实例已停止（沙箱 $MODELRDOCK_FAKE_HOME，pid $OLD_PID，端口 $OLD_PORT）"
-echo "  重新启动: scripts/run_dev.sh"
+echo "  重新启动: scripts/sandbox/run_dev.sh"

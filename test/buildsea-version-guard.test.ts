@@ -9,7 +9,7 @@ import {
   decideVersionResidue,
   healVersionResidue,
   readGitHeadFile,
-} from '../scripts/build-sea-version-guard.mjs'
+} from '../scripts/build/build-sea-version-guard.mjs'
 
 // build-sea 版本文件中断残留自愈（fix-buildsea-version-residue）：四分支判定
 // （无差异 / 纯版本差异→还原 / 超形状差异→拒绝 / HEAD 不可读→拒绝）+ 真实 git 沙盘 e2e。

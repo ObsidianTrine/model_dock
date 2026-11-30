@@ -1,6 +1,6 @@
 # ModelDock 发布前检查清单（Release Checklist）
 
-> **用途**：每次版本发布前的质量门禁。机器可查项由 `scripts/release-check.mjs` 一键执行，人工判断项逐条过目——**发布内容盘点前跑一遍，推 main 后再跑一遍（`--skip-test`，与等 CI 并行）**。
+> **用途**：每次版本发布前的质量门禁。机器可查项由 `scripts/release/release-check.mjs` 一键执行，人工判断项逐条过目——**发布内容盘点前跑一遍，推 main 后再跑一遍（`--skip-test`，与等 CI 并行）**。
 > **与 release.md 的分工**：[release.md](../../.agents/workflows/release.md) 是发布**流程**（步骤顺序与命令）；本文件是**门禁清单**（质量标准与执行器）。
 > **维护**：流程或策略变更后，同步更新本文件与 release.md / [AGENTS.md](../../AGENTS.md)。基线数字（用例数等）**不写死在本文件**——脚本实测并提示与 usage.md 的漂移。
 
@@ -10,7 +10,7 @@
 
 | 要点 | 约定 |
 |------|------|
-| 版本号唯一事实来源 | **git tag**。`scripts/build-sea.mjs` 构建时读 `git describe --tags --abbrev=0`，临时改写 `src/version.ts` + `package.json` 后自动还原。**禁止手动改写文件里的版本号** |
+| 版本号唯一事实来源 | **git tag**。`scripts/build/build-sea.mjs` 构建时读 `git describe --tags --abbrev=0`，临时改写 `src/version.ts` + `package.json` 后自动还原。**禁止手动改写文件里的版本号** |
 | 发布触发 | 推 tag 后 GitHub Actions（`.github/workflows/release.yml`）自动构建：preflight（CHANGELOG 预检，缺版本段秒级失败）→ 5 平台构建 → 创建 Release |
 | 发布分支 | 日常开发在 `develop`，发布时合入 `main`，在 `main` 上打 tag；**main 不得有 develop 缺失的内容提交**（脚本强制检查，防 hotfix 只合 main 不回 develop 被下轮冲掉） |
 | 版本号语义 | major = 破坏性变更；minor = 向后兼容新功能；patch = 修复；**公开发布过的版本号永不复用**（先例见 release.md「出错回滚」） |
@@ -19,8 +19,8 @@
 ## 1. 机器门禁（一键跑）
 
 ```bash
-node scripts/release-check.mjs v1.2.0                # 全量（含 npm test，约 3 分钟）
-node scripts/release-check.mjs v1.2.0 --skip-test    # 测试刚在别处全绿时（build/audit 照常）
+node scripts/release/release-check.mjs v1.2.0                # 全量（含 npm test，约 3 分钟）
+node scripts/release/release-check.mjs v1.2.0 --skip-test    # 测试刚在别处全绿时（build/audit 照常）
 ```
 
 **✗ = 阻断**（退出码 1，禁止打 tag）；**⚠ = 警告**（不阻断，但必须逐条过目并给出理由）。
@@ -59,7 +59,7 @@ node scripts/release-check.mjs v1.2.0 --skip-test    # 测试刚在别处全绿�
 
 ## 3. 发布执行
 
-按 [release.md](../../.agents/workflows/release.md) 步骤 2-5：develop 合入 main 并推送 → **推完即把 §1 脚本再跑一遍**（`--skip-test`，与等 CI 并行——其检查项不依赖 CI 结论）→ 等 test.yml 三平台全绿 → 打 annotated tag 只推这一个 → 验证 11 资产与 Release 正文（`scripts/release-verify.mjs` 一键执行，人工核对兜底）。回滚与「撤回版本号永不复用」规则见 release.md「出错回滚」。
+按 [release.md](../../.agents/workflows/release.md) 步骤 2-5：develop 合入 main 并推送 → **推完即把 §1 脚本再跑一遍**（`--skip-test`，与等 CI 并行——其检查项不依赖 CI 结论）→ 等 test.yml 三平台全绿 → 打 annotated tag 只推这一个 → 验证 11 资产与 Release 正文（`scripts/release/release-verify.mjs` 一键执行，人工核对兜底）。回滚与「撤回版本号永不复用」规则见 release.md「出错回滚」。
 
 ## 4. 发布后验证（24 小时内）
 

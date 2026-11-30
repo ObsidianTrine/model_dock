@@ -2,7 +2,7 @@
 /**
  * 发布前机器门禁一键检查——docs/ops/RELEASE_CHECKLIST.md §1 的执行器。
  *
- * 用法：node scripts/release-check.mjs <版本> [--skip-test] [--with-orchestrator]
+ * 用法：node scripts/release/release-check.mjs <版本> [--skip-test] [--with-orchestrator]
  *   版本：1.2.0 或 v1.2.0（对应 CHANGELOG 的 ## [1.2.0] 段与 tag v1.2.0）；
  *   必须大于最近已发布 tag（semver 只增不减，与最近 tag 相等=重复发布同样阻断）
  *   --skip-test：跳过 npm test（与 --with-orchestrator 的编排套件）；build/audit 照常跑
@@ -21,13 +21,13 @@ import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import fs from 'node:fs'
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const args = process.argv.slice(2)
 const skipTest = args.includes('--skip-test')
 const withOrchestrator = args.includes('--with-orchestrator')
 const ver = String(args.find((a) => a !== '--skip-test' && a !== '--with-orchestrator') || '').replace(/^v/, '')
 if (!/^\d+\.\d+\.\d+$/.test(ver)) {
-  console.error('用法：node scripts/release-check.mjs <版本> [--skip-test] [--with-orchestrator]    // 版本形如 1.2.0')
+  console.error('用法：node scripts/release/release-check.mjs <版本> [--skip-test] [--with-orchestrator]    // 版本形如 1.2.0')
   process.exit(1)
 }
 const tag = `v${ver}`
@@ -73,7 +73,7 @@ else add('pass', 'main 无 develop 缺失的内容提交')
 
 // CHANGELOG
 const changelog = fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8')
-const sec = spawnSync(process.execPath, ['scripts/extract-release-notes.mjs', '--check', tag], {
+const sec = spawnSync(process.execPath, ['scripts/release/extract-release-notes.mjs', '--check', tag], {
   encoding: 'utf8',
   maxBuffer: MAXBUF,
   cwd: ROOT,
@@ -163,7 +163,7 @@ if (skipTest) {
       if (w.status === 0) add('pass', 'npm run test:workflow 全绿（编排器 + 守卫 hook）')
       else add('fail', 'test:workflow 未全绿', '修复后重跑。输出尾部：\n' + ((w.stdout || '') + (w.stderr || '')).split('\n').slice(-15).join('\n'))
     } else {
-      add('pass', '编排套件本地不跑（release-check 默认收窄到产品域）', '由 CI workflow-suite（required check）+ finish 门禁 test-gate 编排冒烟分层兜底；确需本地全量：node scripts/release-check.mjs <版本> --with-orchestrator')
+      add('pass', '编排套件本地不跑（release-check 默认收窄到产品域）', '由 CI workflow-suite（required check）+ finish 门禁 test-gate 编排冒烟分层兜底；确需本地全量：node scripts/release/release-check.mjs <版本> --with-orchestrator')
     }
   }
 }

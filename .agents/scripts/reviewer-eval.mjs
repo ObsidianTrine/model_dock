@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // reviewer-eval.mjs — Dockmaster 验船师（orchestrator reviewer）评测集跑分器。
 //
-// 与 scripts/review-eval.mjs（PR 审查 bot 的历史 bug 考题）平级：那边考「PR 审查者」，
+// 与 scripts/gate/review-eval.mjs（PR 审查 bot 的历史 bug 考题）平级：那边考「PR 审查者」，
 // 这边考「Dockmaster 闭环里的验船师」——reviewer 拿到的是 任务卡目标 + files_hint +
 // REVIEW.md 纪律摘要（截 8000 字符，与 orchestrator reviewDiscipline 同口径）+ diff，
 // 输出 REVIEW_SUMMARY 契约行（与 prompt.mjs buildReviewerPrompt/parseReviewVerdict
@@ -37,7 +37,7 @@ import { buildZcodeArgs, parseHeadlessJson, zcodeCliSpec, ZCODE_PROMPT_LIMIT } f
 const BACKENDS = ['zcode-headless', 'claude-headless']
 /** REVIEW.md 纪律摘要截断口径：与 orchestrator.mjs reviewDiscipline 一致。 */
 const DISCIPLINE_CAP = 8000
-/** 单案例材料体积护栏（对齐 scripts/review-eval.mjs 的 120KB 上限）。 */
+/** 单案例材料体积护栏（对齐 scripts/gate/review-eval.mjs 的 120KB 上限）。 */
 const MATERIAL_CAP = 120_000
 /** claude 审查会话默认轮次上限（对齐 orchestrator reviewMaxTurns 缺省 30）。 */
 const DEFAULT_MAX_TURNS = 30

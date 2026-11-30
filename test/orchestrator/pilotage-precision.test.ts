@@ -10,7 +10,7 @@ import { pilotageReason } from '../../.agents/scripts/orchestrator.mjs'
 // 与生产 workflow.json 同构：corePaths 全文件条目，releasePaths 混目录前缀与文件
 const CFG = {
   corePaths: ['src/cli.ts', 'src/gateway/server.ts', 'src/config/store.ts', 'src/util/paths.ts'],
-  releasePaths: ['.github/workflows/', 'scripts/build-sea.mjs', 'scripts/build-all.mjs'],
+  releasePaths: ['.github/workflows/', 'scripts/build/build-sea.mjs', 'scripts/build/build-all.mjs'],
 }
 
 describe('pilotage precision > hintsIntersectExact 文件级口径', () => {
@@ -24,7 +24,7 @@ describe('pilotage precision > hintsIntersectExact 文件级口径', () => {
 
   it('命中清单（文件/目录前缀/双向通配）仍相交——保护语义零放宽', () => {
     expect(hintsIntersectExact(['src/cli.ts'], ['src/cli.ts'])).toBe(true)
-    expect(hintsIntersectExact(['scripts/build-sea.mjs'], ['scripts/build-sea.mjs'])).toBe(true)
+    expect(hintsIntersectExact(['scripts/build/build-sea.mjs'], ['scripts/build/build-sea.mjs'])).toBe(true)
     expect(hintsIntersectExact(['.github/workflows/ci.yml'], ['.github/workflows/'])).toBe(true) // 清单是目录前缀
     expect(hintsIntersectExact(['src/gateway/relay.ts'], ['src/gateway/**'])).toBe(true) // 清单侧通配
     expect(hintsIntersectExact(['src/gateway/**'], ['src/gateway/server.ts'])).toBe(true) // hint 侧通配盖到清单文件
@@ -50,7 +50,7 @@ describe('pilotage precision > pilotageReason 判定链', () => {
 
   it('files_hint 命中 corePaths / releasePaths → 仍判受限（正向保护用例）', () => {
     expect(pilotageReason({ files_hint: ['src/cli.ts'] }, CFG)).toBe('files_hint 命中核心/发布路径')
-    expect(pilotageReason({ files_hint: ['scripts/build-sea.mjs'] }, CFG)).toBe('files_hint 命中核心/发布路径')
+    expect(pilotageReason({ files_hint: ['scripts/build/build-sea.mjs'] }, CFG)).toBe('files_hint 命中核心/发布路径')
     expect(pilotageReason({ files_hint: ['.github/workflows/test.yml'] }, CFG)).toBe('files_hint 命中核心/发布路径')
     expect(pilotageReason({ files_hint: ['src/gateway/**'] }, CFG)).toBe('files_hint 命中核心/发布路径')
   })

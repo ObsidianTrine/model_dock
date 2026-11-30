@@ -11,7 +11,7 @@ import path from 'node:path'
 describe.skipIf(process.platform !== 'win32')('win 托盘 C# 编译冒烟（csc）', () => {
   it('scripts/tray/ModelDockTray.cs 经 csc 编译通过（.cmd 批处理，与 build-sea.mjs ensureWinTray 同参）', { timeout: 180_000 }, () => {
     const root = process.cwd() // vitest cwd = 仓库根（worktree 内即 worktree 根）
-    const cmd = path.join(root, 'scripts', 'tray-compile-check.cmd')
+    const cmd = path.join(root, 'scripts', 'installer', 'tray-compile-check.cmd')
     expect(fs.existsSync(cmd)).toBe(true)
     const r = spawnSync('cmd.exe', ['/d', '/s', '/c', cmd, root], { encoding: 'utf8', timeout: 150_000 })
     const out = `${r.stdout ?? ''}\n${r.stderr ?? ''}`

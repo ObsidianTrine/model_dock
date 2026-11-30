@@ -6,7 +6,7 @@
  * 健康变化区；四段 = 延迟快照 / 当前结论 / 诊断动作 ping+P1+P14 两段式成本确认 / 预算与健康
  * 变化时间线）+ 探针自耗 pill（融进 #health 今日用量仪表）与其明细弹层（月度总花费/预算余量/
  * 按探针分解）。
- * 片段为模板字面量源文本：ui.ts 经 UI_JS_MIN 拼装；新增片段须在 scripts/gen-ui-min.mjs 的 ORDER 登记。
+ * 片段为模板字面量源文本：ui.ts 经 UI_JS_MIN 拼装；新增片段须在 scripts/gen/gen-ui-min.mjs 的 ORDER 登记。
  */
 export const UI_JS_PROBE = `  // ===== 服务探针：verdict 徽标 + 统一诊断弹层 =====
   var probeVerdicts = []

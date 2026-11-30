@@ -11,7 +11,7 @@ import {
   matchRule,
   dedup,
   parseArgs,
-} from '../scripts/test-gate.mjs'
+} from '../scripts/gate/test-gate.mjs'
 
 // 纯函数单测：夹具全部用文件列表字符串，不起子进程、不跑真 vitest、无临时目录。
 
@@ -53,7 +53,7 @@ describe('classifyFiles 域归属', () => {
     expect(classifyFile('test/helpers/x.ts')).toBe('product')
     expect(classifyFile('test/mocks/x.ts')).toBe('product')
     expect(classifyFile('test/setup-fast-kdf.ts')).toBe('product')
-    expect(classifyFile('scripts/release-check.mjs')).toBe('product')
+    expect(classifyFile('scripts/release/release-check.mjs')).toBe('product')
     expect(classifyFile('docs/guide/usage.md')).toBe('product')
     expect(classifyFile('README.md')).toBe('product')
     expect(classifyFile('CHANGELOG.md')).toBe('product')

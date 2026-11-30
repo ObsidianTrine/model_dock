@@ -7,7 +7,7 @@ import path from 'node:path'
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const entryArg = process.argv[2] ?? 'dist/cli.js'
 const runs = Number(process.argv[3] ?? 7)
 const entry = path.resolve(ROOT, entryArg)

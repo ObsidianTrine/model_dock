@@ -6,7 +6,7 @@ import { t } from '../util/i18n.js'
 const execFileP = promisify(execFile)
 
 /** Windows 防火墙入站放行：状态检测 + 一键放行（2026-11）。
- *  规则口径与 scripts/installer.iss 的 EnsureFirewallRule 同源单一事实：name="ModelDock (LAN)"、
+ *  规则口径与 scripts/installer/installer.iss 的 EnsureFirewallRule 同源单一事实：name="ModelDock (LAN)"、
  *  program=当前 SEA exe、dir=in action=allow profile=any remoteip=localsubnet、不限协议不限端口
  *  （LAN TCP 端口冲突顺延 8787→8788… 与 UDP 8787 beacon 一并盖住）。
  *  仅 SEA 安装版进程参与规则管理：tsx dev 进程是 node.exe，程序级规则会放行全部 node 应用，

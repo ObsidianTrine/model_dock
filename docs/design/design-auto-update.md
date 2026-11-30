@@ -100,7 +100,7 @@
 
 ## 5. M1 详设（实施基准）
 
-任务 id：`auto-update-m1`。必读源码：`src/version.ts`、`src/config/store.ts`（`loadConfig/saveConfig/mutateConfig/migrate`）、`src/config/types.ts`、`src/config/secrets.ts`（`getSecret/setSecret`）、`src/cli/gatewaycmd.ts`（`cmdGatewayStart/cmdGatewayStop`，**`sweepGatewayProcesses` 禁用于单测**，见 AGENTS 红线）、`src/gateway/state.ts`（实例注册表）、`src/util/paths.ts`、`src/util/i18n.ts`、`scripts/build-sea.mjs`、`.github/workflows/release.yml`。
+任务 id：`auto-update-m1`。必读源码：`src/version.ts`、`src/config/store.ts`（`loadConfig/saveConfig/mutateConfig/migrate`）、`src/config/types.ts`、`src/config/secrets.ts`（`getSecret/setSecret`）、`src/cli/gatewaycmd.ts`（`cmdGatewayStart/cmdGatewayStop`，**`sweepGatewayProcesses` 禁用于单测**，见 AGENTS 红线）、`src/gateway/state.ts`（实例注册表）、`src/util/paths.ts`、`src/util/i18n.ts`、`scripts/build/build-sea.mjs`、`.github/workflows/release.yml`。
 
 ### 5.1 发现（GitHub API adapter）
 
@@ -160,7 +160,7 @@ CI 产物（现有 + 新增）：
 - 硬约束：安装路径不可写 / 自身不拥有二进制（如未来 npm 全局安装）→ 拒绝并指引用对应方式升级；`/Applications` 无写权限 → 指引用 Finder 安装或修正权限。
 - 更新过程中 **8687 短暂中断是本功能的预期行为**（用户主动触发）；但测试代码绝不允许触达真实实例（见 §5.7）。
 
-### 5.5 CI 产物补充（scripts/build-sea.mjs）
+### 5.5 CI 产物补充（scripts/build/build-sea.mjs）
 
 - `packageMacDmg()` 内、每个 darwin target 的 `buildMacApp()` 完成后，打 `modeldock-<ver>-darwin-<arch>-app.tar.gz`（`tar czf`，包内顶层 ModelDock.app）；
 - `writeSums()` 的 darwin 文件清单加入该 app 包；

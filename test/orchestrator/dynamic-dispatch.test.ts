@@ -69,7 +69,7 @@ describe('dynamic dispatch > difficultyPref（卡难度偏好）', () => {
     const cfg = { corePaths: ['src/gateway/**'], releasePaths: [] }
     expect(difficultyPref({ meta: { files_hint: ['src/gateway/server.ts'] }, cfg })).toBe('claude-headless')
     // 真命中发布路径文件同样偏好 claude（文件级精确口径）
-    expect(difficultyPref({ meta: { files_hint: ['scripts/build-sea.mjs'] }, cfg: { corePaths: [], releasePaths: ['scripts/build-sea.mjs'] } })).toBe('claude-headless')
+    expect(difficultyPref({ meta: { files_hint: ['scripts/build/build-sea.mjs'] }, cfg: { corePaths: [], releasePaths: ['scripts/build/build-sea.mjs'] } })).toBe('claude-headless')
     // 反例：清单外 src 文件（曾用段首粗口径误判高难度，白烧 claude 凭据）
     expect(difficultyPref({ meta: { files_hint: ['src/presets/data.ts'] }, cfg })).toBeNull()
     expect(difficultyPref({ meta: { files_hint: ['src/gateway/other.ts'] }, cfg: { corePaths: ['src/gateway/server.ts'], releasePaths: [] } })).toBeNull()

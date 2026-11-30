@@ -1,5 +1,5 @@
 /**
- * Web 控制台 · 真 TS 通道 bundle（S-03）——由 scripts/gen-ui-ts.mjs 生成，勿手改。
+ * Web 控制台 · 真 TS 通道 bundle（S-03）——由 scripts/gen/gen-ui-ts.mjs 生成，勿手改。
  * 源：src/gateway/ui/ts/**（受 tsconfig 与 ESLint 检查）；源变更后重跑 `npm run gen:ui-ts`，
  * test/ui-ts-bundle-fresh.test.ts 会对拍兜底。JSON 语义的模板转义：反斜杠/反引号/${ 均已转义。
  * 注入点：src/gateway/ui.ts 里既有 UI_JS_MIN 之后的独立 <script>，全局作用域运行

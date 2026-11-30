@@ -4,7 +4,7 @@
  */
 import { UI_TS_BUNDLE } from '../ui-ts-bundled.js'
 
-/** 真 TS 通道注入段（S-03）：由 scripts/gen-ui-ts.mjs 从 src/gateway/ui/ts/** 打包，
+/** 真 TS 通道注入段（S-03）：由 scripts/gen/gen-ui-ts.mjs 从 src/gateway/ui/ts/** 打包，
  *  ui.ts 把它接在既有内联脚本（UI_JS_MIN）之后的独立 <script> 里——bundle 在全局作用域
  *  运行（var 别名挂 window），与旧片段不共用闭包：宿主闭包内符号经 window.__MDUI_HOST__
  *  桥接（UI_JS_BOOT 尾部装配），既有调用点靠全局别名零改动。勿手改产物。 */

@@ -15,7 +15,7 @@
 
 ## 风险等级
 
-<!-- CI 按改动文件自动打 risk:* label（规则见 scripts/pr-risk-tier.mjs），与自评有出入时在此说明。 -->
+<!-- CI 按改动文件自动打 risk:* label（规则见 scripts/gate/pr-risk-tier.mjs），与自评有出入时在此说明。 -->
 
 - [ ] 低（文档 / 模板 / 纯注释）
 - [ ] 中（常规产品改动）

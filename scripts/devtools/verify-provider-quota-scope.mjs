@@ -22,7 +22,7 @@
 //   - 其他状态/网络错误 → 原样展示。
 //
 // 用法：
-//   node scripts/verify-provider-quota-scope.mjs --base-url <上游base_url> --key <API key> \
+//   node scripts/devtools/verify-provider-quota-scope.mjs --base-url <上游base_url> --key <API key> \
 //        --models <主模型>,<备用模型>[,<更多模型...>] [--protocol openai|anthropic]
 //
 //   --base-url   上游 OpenAI 兼容 base_url（如 https://ark.cn-beijing.volces.com/api/v3）；
@@ -53,7 +53,7 @@ const QUOTA_BODY_RE = /quota|insufficient|额度|配额|余额|欠费/i;
 const MODEL_NAME_RE = /^[\w.:/-]{1,200}$/;
 
 const USAGE = [
-  '用法：node scripts/verify-provider-quota-scope.mjs \\',
+  '用法：node scripts/devtools/verify-provider-quota-scope.mjs \\',
   '         --base-url <上游base_url> --key <API key> \\',
   '         --models <主模型>,<备用模型>[,<更多模型...>] [--protocol openai|anthropic]',
 ].join('\n');

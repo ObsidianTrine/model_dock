@@ -46,13 +46,13 @@ describe('orchestrator release-propose > 纯函数', () => {
     const c = { hash: 'abc', subject: 'x', type: 'fix', desc: 'x', breaking: false }
     expect(isProductCommit(c, ['src/gateway/server.ts'])).toBe(true)
     expect(isProductCommit(c, ['scripts/tray/ModelDockTray.cs'])).toBe(true)
-    expect(isProductCommit(c, ['scripts/installer.iss'])).toBe(true) // cd09641 实证：只动安装器脚本也是产品修复
+    expect(isProductCommit(c, ['scripts/installer/installer.iss'])).toBe(true) // cd09641 实证：只动安装器脚本也是产品修复
     expect(isProductCommit(c, ['package.json', 'package-lock.json'])).toBe(true) // undici 先例：生产依赖随 SEA 分发
     expect(isProductCommit(c, [])).toBe(true) // 空提交看不了路径，宁多勿漏
     expect(isProductCommit(c, undefined)).toBe(true)
     expect(isProductCommit(c, ['.agents/scripts/orchestrator.mjs'])).toBe(false)
     expect(isProductCommit(c, ['.github/workflows/test.yml', 'docs/guide/usage.md', 'test/a.test.ts'])).toBe(false)
-    expect(isProductCommit(c, ['scripts/soak.mjs', 'scripts/release-check.mjs'])).toBe(false) // scripts/ 其余是开发工具
+    expect(isProductCommit(c, ['scripts/devtools/soak.mjs', 'scripts/release/release-check.mjs'])).toBe(false) // scripts/ 其余是开发工具
     expect(isProductCommit(c, ['.agents/x.md', 'src/util/fsx.ts'])).toBe(true) // 混合提交：src 决定产品侧
   })
 })
@@ -255,11 +255,11 @@ describe('orchestrator release-propose > 产品/基建分类（用户决策 2026
     }
   })
 
-  it('只动 scripts/installer.iss 的修复 = 产品侧（patch 档；scripts/ 整体当基建会漏掉它）', async () => {
+  it('只动 scripts/installer/installer.iss 的修复 = 产品侧（patch 档；scripts/ 整体当基建会漏掉它）', async () => {
     const repo = seedClean()
     try {
-      fs.mkdirSync(path.join(repo.root, 'scripts'), { recursive: true })
-      fs.writeFileSync(path.join(repo.root, 'scripts', 'installer.iss'), '; installer\n')
+      fs.mkdirSync(path.join(repo.root, 'scripts', 'installer'), { recursive: true })
+      fs.writeFileSync(path.join(repo.root, 'scripts', 'installer', 'installer.iss'), '; installer\n')
       git(repo.root, 'add -A')
       git(repo.root, 'commit -m "fix: 安装强关兜底"')
       const out = await runOrchInproc(repo.root, 'release-propose', SKIP_REMOTE)

@@ -11,7 +11,7 @@ import { REPO_ROOT } from './helpers.js'
  * 基线（总数打平但错误码构成变了同样红，防「修 3 个又新加 3 个」静默打平）。基线数字因此
  * 永远是实测值、不会漂成注释里的一串旧数字。
  *
- * 判定逻辑只在 `scripts/typecheck-agents.mjs` 一处（`npm run typecheck:agents`，CI 接线用它），
+ * 判定逻辑只在 `scripts/gate/typecheck-agents.mjs` 一处（`npm run typecheck:agents`，CI 接线用它），
  * 本测试是它的本地回放：子进程跑同一个入口，非零即红，并把其诊断原样带出来。
  *
  * 测法（调整错误/改基线时按此重新实测，别手写数字）：
@@ -23,7 +23,7 @@ import { REPO_ROOT } from './helpers.js'
  */
 const CONFIG_PATH = path.join(REPO_ROOT, 'tsconfig.agents.json')
 const BASELINE_PATH = path.join(REPO_ROOT, 'typecheck-agents-baseline.json')
-const GATE_SCRIPT = path.join(REPO_ROOT, 'scripts', 'typecheck-agents.mjs')
+const GATE_SCRIPT = path.join(REPO_ROOT, 'scripts', 'gate', 'typecheck-agents.mjs')
 
 /** tsconfig.json / tsconfig.agents.json 是 JSONC：剥掉整行 `//` 注释后再解析。 */
 function readJsonc(file: string): Record<string, unknown> {

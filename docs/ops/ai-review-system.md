@@ -22,18 +22,18 @@
 | 5 | 风险分级人工批准 | 分类器按「改动本身」定档：低 0 / 中 1 / 高 2 个人工批准；agent 的批准永远不算人 | claude-review.yml `risk-tier`：确定性脚本打 `risk:low/medium/high` label + 评论判定依据；CODEOWNERS 标敏感路径；批准刚性靠分支保护承担（见下） | **新增** |
 | 6 | 合并队列 / flag / 渐进发布 | merge queue 重跑全部检查；flag 内部先用；stable 渠道滞后 | **不建**：单维护者 + 本地应用没有合并竞争；发版已有 stable 滞后 latest 的渠道设计（release.md）。出现多人高频合并再上 merge queue | 取舍 |
 | 7 | 快速发现 + 回滚 | flag 一键关停；事故复盘问「哪层该拦住它」 | incident-response.md（8687 故障排查）+ 安装包回滚 + revert 流程 | 已有 |
-| — | 审查者改进闭环 | 事故→考题全量跑分；按作者反应度量噪声；轮次上限 | `.agents/review-evals/` 考题集 + `scripts/review-eval.mjs` 跑分器；噪声按 PR 上作者的回应分类；收敛规则写进 auto-review prompt | **新增** |
+| — | 审查者改进闭环 | 事故→考题全量跑分；按作者反应度量噪声；轮次上限 | `.agents/review-evals/` 考题集 + `scripts/gate/review-eval.mjs` 跑分器；噪声按 PR 上作者的回应分类；收敛规则写进 auto-review prompt | **新增** |
 
 ## 风险分级（第 5 层）
 
-- **判定**：`scripts/pr-risk-tier.mjs` 按改动文件匹配规则，取最高档：
+- **判定**：`scripts/gate/pr-risk-tier.mjs` 按改动文件匹配规则，取最高档：
   - **高**：`.agents/workflow.json` 的 `corePaths`（网关核心/配置存储/密钥/路径锚点/CLI 入口）与 `releasePaths`（CI 工作流/发布构建），加上安装器（installer.iss/inno）、SEA 配置、`src/gateway/proxy.ts`（密钥注入面）、`.github/CODEOWNERS`；
   - **低**：文档（`*.md`、docs/**）、`.agents/` 约定与工作流文档、issue/PR 模板；
   - **中**：其余一切（未命中规则不默认放行）。
 - **输出**：`risk:*` label（`gh label create --force` 幂等建 label，旧档位自动摘除）；opened/reopened 时评论一次判定依据表格（synchronize 不刷屏）。
 - **调整规则**：改 `.agents/workflow.json` 的 corePaths/releasePaths 或脚本内补充段；规则与 CODEOWNERS 敏感路径保持同源，改一边记得改另一边。
 - **等级要求**（评论里会写）：低=自动检查全绿即可合并；中=owner 实际读过 diff 与审查发现；高=逐项核对 AI 审查与安全审查发现 + PR 描述写清测试方式与回滚。
-- **本地手测**：`git diff --name-only develop...HEAD | node scripts/pr-risk-tier.mjs`（`--markdown` / `--tier-only` / `--json`）。
+- **本地手测**：`git diff --name-only develop...HEAD | node scripts/gate/pr-risk-tier.mjs`（`--markdown` / `--tier-only` / `--json`）。
 
 ## 安全审查门禁（第 3 层）
 
@@ -76,7 +76,7 @@ test workflow 在 main / develop 上失败（首次尝试）时，ci-autofix.yml
 ### 事故 → 考题（评测集）
 
 - 位置：`.agents/review-evals/cases/*.json`，schema 与加题步骤见同目录 README.md。
-- 跑分：`node scripts/review-eval.mjs [--case <id>] [--dry] [--out <md>]`——物化修复前代码 → 按 REVIEW.md 组装审查 prompt → 本地 claude CLI 跑 → expect 关键词打分（启发式）；单文件超 120KB 会拒跑（巨物撑爆 prompt，选题避开）。
+- 跑分：`node scripts/gate/review-eval.mjs [--case <id>] [--dry] [--out <md>]`——物化修复前代码 → 按 REVIEW.md 组装审查 prompt → 本地 claude CLI 跑 → expect 关键词打分（启发式）；单文件超 120KB 会拒跑（巨物撑爆 prompt，选题避开）。
 - **基线：20/20 审出**（2026-10-29 claude CLI/deepseek-v4-pro 8 题 + 2026-10-30 夜训 ZCode 会话模型/GLM-5.3-Flash subagent 12 题，两段评分器不同、跨段对比仅供参考；本地 claude CLI 的 DeepSeek key 401 失效期间用 subagent 顶替）。零漏报 → REVIEW.md 未因漏报补强；评测循环同时产出一份「当前版仍存活」的 bug 清单（见 README「评测循环产出」），其中防回环守卫死代码已随夜训修复。此后改审查者全量跑分低于基线即不保留改动。
 - **时机**：每次 revert / 事故修复合并后加题；改 REVIEW.md、workflow prompt、换模型之后全量重跑一次，分数升了才保留改动。
 

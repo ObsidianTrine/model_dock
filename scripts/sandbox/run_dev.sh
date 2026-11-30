@@ -10,16 +10,16 @@
 #       之后两边各自独立。
 #
 # 用法：
-#   ./scripts/run_dev.sh                默认端口 8890（用户 dev 端口；8687 是生产端口，禁止占用）
-#   ./scripts/run_dev.sh 18990          指定端口（改代码即生效，刷新浏览器即可）
+#   ./scripts/sandbox/run_dev.sh                默认端口 8890（用户 dev 端口；8687 是生产端口，禁止占用）
+#   ./scripts/sandbox/run_dev.sh 18990          指定端口（改代码即生效，刷新浏览器即可）
 #   agent 起测试实例：勿共用本脚本默认沙箱（~/.modeldock-dev 是用户 dev 实例专属），
-#   按 AGENTS.md「端口与实例约定」成对覆盖沙箱与端口：MODELRDOCK_FAKE_HOME=<独立目录> ./scripts/run_dev.sh 189xx
+#   按 AGENTS.md「端口与实例约定」成对覆盖沙箱与端口：MODELRDOCK_FAKE_HOME=<独立目录> ./scripts/sandbox/run_dev.sh 189xx
 #
 # 退出：Ctrl+C 停止网关；改到 src/ 下任意文件会自动重启。
 set -e
-# 脚本位于 scripts/，仓库根是其上一级：后续相对路径（scripts/dev-instance-probe.mjs、
+# 脚本位于 scripts/，仓库根是其上一级：后续相对路径（scripts/devtools/dev-instance-probe.mjs、
 # src/cli.ts、package.json）一律以仓库根为锚点。
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 
 PORT="${1:-8890}"   # 默认 8890（用户 dev 测试端口）；8687 为生产常驻实例专用，任何 dev 实例不得监听
 LOG="/tmp/modeldock-dev.$(date +%Y%m%d-%H%M%S).log"   # 日期+时间命名，每次启动新文件不冲突
@@ -32,9 +32,9 @@ mkdir -p "$MODELRDOCK_FAKE_HOME/.modeldock"
 
 # 首次使用沙箱：从生产复制服务配置与密钥（此后两边互不影响）。
 # 剥离 [harness.*] 客户端接管登记——登记里的 files 指向真实客户端文件，原样拷贝会让沙箱
-# 误以为客户端已接入/钉定（删除守卫误拦截），detach/重写还可能碰生产客户端文件（见 scripts/dev-seed.mjs）。幂等。
+# 误以为客户端已接入/钉定（删除守卫误拦截），detach/重写还可能碰生产客户端文件（见 scripts/devtools/dev-seed.mjs）。幂等。
 if [ ! -f "$MODELRDOCK_FAKE_HOME/.modeldock/config.toml" ] && [ -f "$HOME/.modeldock/config.toml" ]; then
-  node scripts/dev-seed.mjs
+  node scripts/devtools/dev-seed.mjs
   echo "▶ 已从生产复制服务配置到沙箱（${MODELRDOCK_FAKE_HOME}，已剥离客户端接管登记），两边此后互不影响"
 fi
 
@@ -44,7 +44,7 @@ if [ "$(uname)" = "Darwin" ]; then OPEN="open"; else OPEN="xdg-open"; fi
 # 不探测的后果——gateway start 见已有实例会打一行黄字后正常退出（exit 0），输出进了日志文件
 # 终端看不见，脚本照样"成功"开浏览器 → 页面连接被拒却不知为何。这里先探测并明说（判定与
 # src/gateway/state.ts 的 gatewayLive 同语义：pid 存活 + health + started_at 三重校验）。
-PROBE="$(node scripts/dev-instance-probe.mjs "$MODELRDOCK_FAKE_HOME/.modeldock/gateway.json" 2>/dev/null || true)"
+PROBE="$(node scripts/devtools/dev-instance-probe.mjs "$MODELRDOCK_FAKE_HOME/.modeldock/gateway.json" 2>/dev/null || true)"
 if [ -n "${PROBE}" ]; then
   OLD_PORT="$(printf '%s\n' "${PROBE}" | cut -d' ' -f1)"
   OLD_PID="$(printf '%s\n' "${PROBE}" | cut -d' ' -f2)"
@@ -63,7 +63,7 @@ if [ -n "${PROBE}" ]; then
   echo "  三选一："
   echo "  ① 直接用旧实例（打开上面直链）；"
   echo "  ② 先停它再跑本脚本：MODELRDOCK_FAKE_HOME=\"${MODELRDOCK_FAKE_HOME}\" npx tsx src/cli.ts gateway stop"
-  echo "  ③ 给新实例换独立沙箱：MODELRDOCK_FAKE_HOME=/tmp/modeldock-test ./scripts/run_dev.sh ${PORT}"
+  echo "  ③ 给新实例换独立沙箱：MODELRDOCK_FAKE_HOME=/tmp/modeldock-test ./scripts/sandbox/run_dev.sh ${PORT}"
   exit 1
 fi
 
@@ -71,7 +71,7 @@ fi
 # 脚本却按原端口开浏览器，必须在这里挡下（含生产 8687，红线：dev 实例不得监听 8687）
 if node -e "const n=require('net');const s=n.connect(Number(process.argv[1]),'127.0.0.1');s.on('connect',()=>{s.destroy();process.exit(0)});s.on('error',()=>process.exit(1));setTimeout(()=>process.exit(1),1500)" "$PORT"; then
   echo "✗ 端口 $PORT 已被占用（监听中的服务不一定是 ModelDock），dev 网关不能共用。"
-  echo "  请换一个端口再跑：./scripts/run_dev.sh $((PORT + 1))"
+  echo "  请换一个端口再跑：./scripts/sandbox/run_dev.sh $((PORT + 1))"
   exit 1
 fi
 

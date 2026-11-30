@@ -1,6 +1,6 @@
 name: bench
 
-# 冷启动基准巡检（D-03）：`scripts/bench-cold-start.mjs` 原先只被 npm script 引用，
+# 冷启动基准巡检（D-03）：`scripts/devtools/bench-cold-start.mjs` 原先只被 npm script 引用，
 # CI 与文档零引用、无声腐烂。这里接入每周 schedule，作为**信息性产物**：
 # - 不设门禁、不做基线对比断言；只有脚本自身错误（入口缺失 / 退出码非 0）才红；
 # - 结果原文（每次耗时 + 中位数 + help 指纹 sha256）上传为 artifact，供人工看趋势；

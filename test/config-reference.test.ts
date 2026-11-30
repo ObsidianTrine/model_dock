@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 // 生成脚本（.mjs 无类型声明；vitest 直跑不类型检查，tsc 构建不含 test/）
-import { generateDocs, parseInventory, METAS } from '../scripts/gen-config-reference.mjs'
+import { generateDocs, parseInventory, METAS } from '../scripts/gen/gen-config-reference.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const norm = (s: string): string => s.replace(/\r\n/g, '\n')
@@ -34,13 +34,13 @@ describe('config reference（生成式文档 freshness）', () => {
     for (const p of must) expect(inventory.paths, `缺键：${p}`).toContain(p)
   })
 
-  it('docs/reference/config-reference.md 为最新生成（红 = 跑 node scripts/gen-config-reference.mjs）', () => {
+  it('docs/reference/config-reference.md 为最新生成（红 = 跑 node scripts/gen/gen-config-reference.mjs）', () => {
     const docs = generateDocs()
     const onDisk = norm(readFileSync(path.join(ROOT, 'docs', 'reference', 'config-reference.md'), 'utf8'))
     expect(onDisk).toBe(docs.zh)
   })
 
-  it('docs/en/reference/config-reference.md 为最新生成（红 = 跑 node scripts/gen-config-reference.mjs）', () => {
+  it('docs/en/reference/config-reference.md 为最新生成（红 = 跑 node scripts/gen/gen-config-reference.mjs）', () => {
     const docs = generateDocs()
     const onDisk = norm(readFileSync(path.join(ROOT, 'docs', 'en', 'reference', 'config-reference.md'), 'utf8'))
     expect(onDisk).toBe(docs.en)

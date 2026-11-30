@@ -2,7 +2,7 @@
 /**
  * ModelDock SEA 构建脚本
  *
- * 用法：node scripts/build-sea.mjs [--target linux-x64|darwin-arm64|win32-x64] [--ico-only] [--pack]
+ * 用法：node scripts/build/build-sea.mjs [--target linux-x64|darwin-arm64|win32-x64] [--ico-only] [--pack]
  *
  * 产物：release/modeldock-{platform}-{arch}[.exe]  +  SHA256SUMS；--pack 时另产 npm 包 modeldock-<版本>.tgz
  *
@@ -188,7 +188,7 @@ async function buildBundle() {
 // Step 3: 生成 SEA blob
 async function buildBlob() {
   log('Step 3/6 — 生成 SEA blob')
-  const seaConfig = path.join(ROOT, 'scripts/sea-config.json')
+  const seaConfig = path.join(ROOT, 'scripts/build/sea-config.json')
   run(`node --experimental-sea-config ${path.relative(ROOT, seaConfig)}`, { cwd: ROOT })
   const blobPath = path.join(DIST, 'modeldock.blob')
   if (!fs.existsSync(blobPath)) err('blob 生成失败')
@@ -405,7 +405,7 @@ async function ensureWinTray() {
     const trayVerCs = path.join(RELEASE, 'ModelDockTray.Version.generated.cs')
     await fsp.writeFile(
       trayVerCs,
-      '// 构建时由 scripts/build-sea.mjs 生成（git tag 版本），勿手改\n' +
+      '// 构建时由 scripts/build/build-sea.mjs 生成（git tag 版本），勿手改\n' +
       'namespace ModelDockTray\n{\n    internal static class TrayMeta\n    {\n' +
       `        internal const string Version = "${String(BUILD_VERSION ?? '0.0.0')}";\n    }\n}\n`
     )
@@ -850,7 +850,7 @@ function sdTriangle(px, py, a, b, c) {
   return inside ? -dist : dist
 }
 
-// 提示语资产：文案固定，预渲染成透明底 2x PNG 提交进仓库（scripts/assets/dmg-hint.png，28px 系统字体），
+// 提示语资产：文案固定，预渲染成透明底 2x PNG 提交进仓库（scripts/installer/assets/dmg-hint.png，28px 系统字体），
 // 构建期只做像素混合——本机/CI 的动态文字渲染（JXA/AppKit）行为不一且版本敏感，不进构建链。
 // 改文案需重新生成该资产（swift + AppKit 渲染 NSAttributedString 导出 PNG，尺寸随内容自定）。
 const DMG_HINT_PNG_PATH = path.join(ROOT, 'scripts', 'assets', 'dmg-hint.png')
@@ -993,7 +993,7 @@ async function packageMacDmg() {
 // Step 5.8: Windows 安装向导
 /**
  * Inno Setup 编译 setup.exe：可选安装路径、开始菜单/桌面快捷方式、写入用户 PATH、
- * 卸载联动 `modeldock uninstall --yes --purge`（详见 scripts/installer.iss）。
+ * 卸载联动 `modeldock uninstall --yes --purge`（详见 scripts/installer/installer.iss）。
  * 仅 Windows 可编译（CI 的 windows-latest 预装 ISCC，本地 mac 构建跳过并提示）。
  * 图标复用 .app 同款 SDF 渲染直接产出各尺寸 modeldock.ico。
  */
@@ -1027,7 +1027,7 @@ function runInnoSetup(iscc) {
   const outputDir = path.join(ROOT, 'release')
   const maxAttempts = 3
   for (let attempt = 1; ; attempt++) {
-    const r = spawnSync(iscc, [`/DAppVersion=${BUILD_VERSION}`, 'scripts/installer.iss'], { cwd: ROOT, encoding: 'utf8' })
+    const r = spawnSync(iscc, [`/DAppVersion=${BUILD_VERSION}`, 'scripts/installer/installer.iss'], { cwd: ROOT, encoding: 'utf8' })
     if (r.error) err(`Inno Setup 启动失败：${r.error.message}`)
     // 与原 stdio:'inherit' 行为一致：ISCC 输出原样透传（含进度与错误详情）
     if (r.stdout) process.stdout.write(r.stdout)
@@ -1181,7 +1181,7 @@ async function main() {
   if (args.includes('--ico-only')) {
     await fsp.mkdir(RELEASE, { recursive: true })
     await generateIco(path.join(RELEASE, 'modeldock.ico'))
-    log(`✓ release/modeldock.ico 已生成（--ico-only，图标由 scripts/build-sea.mjs 内置 SDF 渲染，无需 Node 二进制/网络）`)
+    log(`✓ release/modeldock.ico 已生成（--ico-only，图标由 scripts/build/build-sea.mjs 内置 SDF 渲染，无需 Node 二进制/网络）`)
     return
   }
 

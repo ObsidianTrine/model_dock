@@ -1,6 +1,6 @@
 // Web 控制台「真 TS 通道」构建脚本（S-03）。
-// 用法：node scripts/gen-ui-ts.mjs            # 重新生成 src/gateway/ui-ts-bundled.ts
-//       node scripts/gen-ui-ts.mjs --check    # 只对拍（freshness 测试同款逻辑），漂移退出码 1
+// 用法：node scripts/gen/gen-ui-ts.mjs            # 重新生成 src/gateway/ui-ts-bundled.ts
+//       node scripts/gen/gen-ui-ts.mjs --check    # 只对拍（freshness 测试同款逻辑），漂移退出码 1
 //
 // 原理：src/gateway/ui/ts/ 是真 TypeScript 源码（受 tsconfig 与 ESLint 检查），以 src 目录
 // 内的模块方式 import 宿主类型与彼此。本脚本以 ts/entry.ts 为入口交给 esbuild 打成 IIFE
@@ -14,7 +14,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const ENTRY = path.join(ROOT, 'src', 'gateway', 'ui', 'ts', 'entry.ts')
 
 /** TS 模板字面量转义：反斜杠、反引号、${ 三类，其余原样（与 gen-ui-min 同款语义） */
@@ -73,7 +73,7 @@ export async function buildBundleContent() {
   const bundle = await generateUiTsBundle()
   const header = [
     '/**',
-    ' * Web 控制台 · 真 TS 通道 bundle（S-03）——由 scripts/gen-ui-ts.mjs 生成，勿手改。',
+    ' * Web 控制台 · 真 TS 通道 bundle（S-03）——由 scripts/gen/gen-ui-ts.mjs 生成，勿手改。',
     ' * 源：src/gateway/ui/ts/**（受 tsconfig 与 ESLint 检查）；源变更后重跑 `npm run gen:ui-ts`，',
     ' * test/ui-ts-bundle-fresh.test.ts 会对拍兜底。JSON 语义的模板转义：反斜杠/反引号/${ 均已转义。',
     ' * 注入点：src/gateway/ui.ts 里既有 UI_JS_MIN 之后的独立 <script>，全局作用域运行',
@@ -91,7 +91,7 @@ if (isMain) {
   if (process.argv.includes('--check')) {
     const cur = fs.existsSync(outPath) ? fs.readFileSync(outPath, 'utf8').replace(/\r\n/g, '\n') : ''
     if (cur !== content) {
-      console.error('gen-ui-ts --check: ui-ts-bundled.ts 与重新生成结果不一致（ts/ 源已变更？）——重跑 node scripts/gen-ui-ts.mjs')
+      console.error('gen-ui-ts --check: ui-ts-bundled.ts 与重新生成结果不一致（ts/ 源已变更？）——重跑 node scripts/gen/gen-ui-ts.mjs')
       process.exit(1)
     }
     console.log('gen-ui-ts --check: up to date')

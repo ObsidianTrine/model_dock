@@ -24,9 +24,9 @@
 | 格式化 | `npm run format`（Prettier 全仓写入）/ `npm run format:check`（仅检查，本轮未接 CI） |
 | 排障 debug 日志 | `gateway start --debug` / env `MODELRDOCK_DEBUG=1` / config `[gateway] debug = true`（热加载即效，后台 daemon 也可开）；落 `logs/debug-<date>.jsonl`（管理面访问 + 子进程明细），`doctor` 可查开关状态 |
 | 开发热跑 | `npm run dev -- <cmd>`（tsx 直跑源码，**无热重载**，改码后重启实例再验证） |
-| 本机网关热重载 | `scripts/run_dev.bat`（Win）/ `run_dev.sh`（mac/Linux），默认端口 **8890**（用户 dev 端口）。完全沙箱化：配置/密钥/日志全在 `~/.modeldock-dev`（密钥本地 file，不写系统钥匙环；npm 全局安装重定向进沙箱；脚本类安装拒绝并提示手动），与生产互不影响。**用户本人日常验证专用——agent 一律不得占用其沙箱与 8890 端口**，测试走硬规则 2 的隔离配方 |
+| 本机网关热重载 | `scripts/sandbox/run_dev.bat`（Win）/ `scripts/sandbox/run_dev.sh`（mac/Linux），默认端口 **8890**（用户 dev 端口）。完全沙箱化：配置/密钥/日志全在 `~/.modeldock-dev`（密钥本地 file，不写系统钥匙环；npm 全局安装重定向进沙箱；脚本类安装拒绝并提示手动），与生产互不影响。**用户本人日常验证专用——agent 一律不得占用其沙箱与 8890 端口**，测试走硬规则 2 的隔离配方 |
 | SEA 可执行包 | `npm run build:sea`（产出 `release/` 下各平台**对外发布物**：压缩包（包内单一入口程序，unix 名 `modeldock`）+ `SHA256SUMS`；darwin 另产 `ModelDock.app` + `.dmg`；win 另产 Inno Setup `*-setup.exe`；裸二进制只作构建中间产物，不外发） |
-| 一键发布（tgz + 可执行 + 安装包） | 双击 `scripts/build.bat`（Win）/ `build.sh`（mac/Linux），或 `node scripts/build-all.mjs` |
+| 一键发布（tgz + 可执行 + 安装包） | 双击 `scripts/build/build.bat`（Win）/ `scripts/build/build.sh`（mac/Linux），或 `node scripts/build/build-all.mjs` |
 | UI 真 TS 通道产物 | `npm run gen:ui-ts`（源 `src/gateway/ui/ts/**`，受 tsc/ESLint 检查；漂移由 `test/ui-ts-bundle-fresh.test.ts` 对拍兜底，通道规约见 ui-kit §16） |
 
 > 版本号**唯一事实来源是 git tag**（构建中临时改 `src/version.ts` + `package.json` 后自动还原）。不要手动维护文件里写死的版本号。
@@ -102,7 +102,7 @@
 - **弹层提示归宿（强制）**：Modal 开着时，其按钮触发的错误与提示一律写弹层底栏 msg 槽位（`.mferr` / `.testline`+语义色），**禁止走全局 toast**（磨砂遮罩 z-modal 100 会盖住 z-toast 50）；只有动作会关闭弹层/页面时反馈才写主页面左下角 toast；新弹层 foot 必须配 `{slot:'msg'}`；分流参考 `createOffer`（shareM）与 `updFail`（updM）；弹层内复制成功反馈 = 按钮图标/文案翻转。
 - **对外文档与用户文案**（CHANGELOG / README / 报错与界面文案）：用户视角、一条一事、粗体点题、不写内部黑话。改前必读 `.agents/conventions/docs-writing.md`（README 遵循「README 结构蓝图」，新增内容按「文档体系」表先归位），收尾过 `.agents/workflows/docs-sync.md` checklist（含链接与截图可达性），英文镜像同一交付同步。
 - **ESLint 棘轮基线门禁**：lint 作用域 `src/**`（不含 test/）；`eslint-baseline.json` 登记各规则存量 warn 计数，**只降不升**——新增违规 = test/eslint-baseline.test.ts 红（错误级违规不经基线直接红），修复后顺手下调对应数字。规则全 warn 级保证 `npm run lint` 退出码恒 0，硬门禁只在棘轮测试。type-aware lint 走 `typescript` 模块（TS 6 JS API），`tsc` 二进制仍是 native TS 7（官方 side-by-side 别名布局，见 package.json devDeps）。
-- **agents 工具链类型检查棘轮**：`tsconfig.agents.json` 用 `allowJs` + `checkJs` + `noEmit` 覆盖 `.agents/scripts/**` 与 `scripts/**` 的 .mjs（`strict` 但先关 `noImplicitAny`）；门禁是独立 npm script `npm run typecheck:agents`（`scripts/typecheck-agents.mjs`），把 tsc 错误总数与逐错误码计数对 `typecheck-agents-baseline.json` 核对——**多于基线即红（新增回归），少于基线也红（基线陈旧，须下调数字）**。本地回放见 test/typecheck-agents-baseline.test.ts；该门禁不进 `npm test` 主路径。
+- **agents 工具链类型检查棘轮**：`tsconfig.agents.json` 用 `allowJs` + `checkJs` + `noEmit` 覆盖 `.agents/scripts/**` 与 `scripts/**` 的 .mjs（`strict` 但先关 `noImplicitAny`）；门禁是独立 npm script `npm run typecheck:agents`（`scripts/gate/typecheck-agents.mjs`），把 tsc 错误总数与逐错误码计数对 `typecheck-agents-baseline.json` 核对——**多于基线即红（新增回归），少于基线也红（基线陈旧，须下调数字）**。本地回放见 test/typecheck-agents-baseline.test.ts；该门禁不进 `npm test` 主路径。
 - **端口使用**：遵循上方「端口与实例约定」——**8687 任何形式的测试/访问/改动一律禁止**，**8890 一律不得占用**；测试统一 `MODELRDOCK_FAKE_HOME=<独立目录>` + `--port 189xx`。
 
 ## 回复风格约定
@@ -124,7 +124,7 @@ Agent 回复用户时（无论是否涉及本仓库代码）遵循以下规则�
   |------|------|--------|
   | **L0** | 纯文档 | docs-lint（≤10s） |
   | **L1** | 日常改码 | **按域跑相关测试**：ModelDock 域（`src/**`）跑相关产品测试 `npx vitest run test/<文件>.test.ts`；Dockmaster 域（`.agents/**`、`test/orchestrator/**`）跑相关编排测试 `npx vitest run -c vitest.workflow.config.ts test/orchestrator/<文件>.test.ts`；更窄叠加 `-t "用例名关键词"`。跨文件 mock / 共享模块的改动，相关文件之外至少加跑一组组合文件（见下「vitest 隔离模型」），避免「单独跑绿、组合跑红」 |
-  | **L2** | finish 合并门禁 | `node scripts/test-gate.mjs` 按改动域自动路由：**ModelDock 域**=产品全量（~3min）；**Dockmaster 域**=编排冒烟子集（≤60s，编排全量由 CI workflow-suite required check 兜底；**直接改动的编排测试文件一律自证入跑**，硬排除名单只约束固定抽检面、不豁免被改文件）；**混合域**=两者。接口：无参自动判域；`--base <ref>` 对比基准、`--head <ref>` 对比终点、`--staged` 只看暂存、`--dry` 只打印路由不执行、`--full` 强制双域全量（feature-branch finish 的 testCmd 已接） |
+  | **L2** | finish 合并门禁 | `node scripts/gate/test-gate.mjs` 按改动域自动路由：**ModelDock 域**=产品全量（~3min）；**Dockmaster 域**=编排冒烟子集（≤60s，编排全量由 CI workflow-suite required check 兜底；**直接改动的编排测试文件一律自证入跑**，硬排除名单只约束固定抽检面、不豁免被改文件）；**混合域**=两者。接口：无参自动判域；`--base <ref>` 对比基准、`--head <ref>` 对比终点、`--staged` 只看暂存、`--dry` 只打印路由不执行、`--full` 强制双域全量（feature-branch finish 的 testCmd 已接） |
   | **L3** | 大节点（发布 / develop→main） | 双套件全量 `npm test` + `npm run test:workflow`（实测合计 ~9min：产品 ~200s + 编排 ~320s，编排套件并行 maxWorkers=4）；发布侧 release-check 默认只跑产品域，CI preflight tested 兜底 |
 
 - **CI 触发分级（2026-11-03 定，见 `.github/workflows/test.yml` 注释）**：mac 腿退出 develop push 矩阵（只跑 PR / push main / 每日 schedule 巡检）；`test-workflow` job 常驻（required check），但仅当变更触达 `.agents/**` 或 `test/orchestrator/**` 才真跑套件，改 src/ 的日常推送只付 paths-filter 占位。
@@ -235,8 +235,8 @@ agent 在 GitHub Actions 上做分层 PR 审查与依赖升级验证（配置在
 | `workflows/claude-review.yml` | 分层 PR 审查：`risk-tier` 确定性打 `risk:*` label（零消耗）+ `auto-review` 只读审查（REVIEW.md 纪律，[P0]/[P1]/[P2] + inline，3 轮收敛）+ `security-review`（`SECURITY-VERDICT` 门禁，FAIL 即失败）；`@claude` 评论可交互追问 | `CLAUDE_AUTH_TOKEN`（key；risk-tier 不需要） |
 | `workflows/codeql.yml` | 确定性静态安全扫描（JS/TS；push/PR 仅 main+develop + 每周 cron）：与 security-review 的 LLM 审查互补，补「缺密钥时 skip 视为通过」的确定性缺口；零 secrets；required check 已登记 main/develop（2026-11-15，check 名 `CodeQL (javascript-typescript)`） | 无 |
 | `REVIEW.md` + `.github/CODEOWNERS` | 审查纪律 + 敏感路径归属；审查者动手前必读 | 无 |
-| `scripts/pr-risk-tier.mjs` | PR 风险分级脚本（规则对齐 workflow.json corePaths/releasePaths；测试 `test/pr-risk-tier.test.ts`） | 无 |
-| `.agents/review-evals/` | 审查评测集：事故/revert 变考题（`scripts/review-eval.mjs` 跑分）——**出事故后必读加题**，改 REVIEW.md/prompt/模型后全量重跑 | 无 |
+| `scripts/gate/pr-risk-tier.mjs` | PR 风险分级脚本（规则对齐 workflow.json corePaths/releasePaths；测试 `test/pr-risk-tier.test.ts`） | 无 |
+| `.agents/review-evals/` | 审查评测集：事故/revert 变考题（`scripts/gate/review-eval.mjs` 跑分）——**出事故后必读加题**，改 REVIEW.md/prompt/模型后全量重跑 | 无 |
 | `dependabot.yml` | npm + GitHub Actions 依赖周更；minor/patch 成组降噪，major 单独出 | 无 |
 | `workflows/dependabot-fix.yml` | Claude 验证 Dependabot PR（build+test 全绿评论可合并；失败做最小修复推回；大破坏不硬修） | `CLAUDE_AUTH_TOKEN` + `DEPENDABOT_GH_TOKEN`（PAT） |
 | `workflows/ci-autofix.yml` | 主干 test 失败的投机自动修复（main/develop、首次失败才触发；可 `workflow_dispatch` 手动点火）：最小修复+补测试 → 开 `[ci-autofix]` PR 待审；每 run 仅 1 次；收尾兜底代开 PR + 会话日志 artifact | `CLAUDE_AUTH_TOKEN`（key），无需 PAT |
