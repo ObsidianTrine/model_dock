@@ -23,7 +23,7 @@ import { REPO_ROOT } from './helpers.js'
  */
 const CONFIG_PATH = path.join(REPO_ROOT, 'tsconfig.agents.json')
 const BASELINE_PATH = path.join(REPO_ROOT, 'typecheck-agents-baseline.json')
-const GATE_SCRIPT = path.join(REPO_ROOT, 'scripts', 'typecheck-agents.mjs')
+const GATE_SCRIPT = path.join(REPO_ROOT, 'scripts', 'gate', 'typecheck-agents.mjs')
 
 /** tsconfig.json / tsconfig.agents.json 是 JSONC：剥掉整行 `//` 注释后再解析。 */
 function readJsonc(file: string): Record<string, unknown> {

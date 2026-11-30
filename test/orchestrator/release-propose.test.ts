@@ -258,8 +258,8 @@ describe('orchestrator release-propose > 产品/基建分类（用户决策 2026
   it('只动 scripts/installer/installer.iss 的修复 = 产品侧（patch 档；scripts/ 整体当基建会漏掉它）', async () => {
     const repo = seedClean()
     try {
-      fs.mkdirSync(path.join(repo.root, 'scripts'), { recursive: true })
-      fs.writeFileSync(path.join(repo.root, 'scripts', 'installer.iss'), '; installer\n')
+      fs.mkdirSync(path.join(repo.root, 'scripts', 'installer'), { recursive: true })
+      fs.writeFileSync(path.join(repo.root, 'scripts', 'installer', 'installer.iss'), '; installer\n')
       git(repo.root, 'add -A')
       git(repo.root, 'commit -m "fix: 安装强关兜底"')
       const out = await runOrchInproc(repo.root, 'release-propose', SKIP_REMOTE)

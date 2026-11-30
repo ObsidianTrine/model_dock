@@ -827,7 +827,7 @@ describe('runShell 超时（卡 31：安装命令挂死曾永久挂起端点）'
 // installer.iss 防火墙自动放行段（2026-11）：文本断言锁住关键形态——真实执行在 Windows CI
 // 由 windows 腿装包路径覆盖，mac 上守住「段落被误删/改坏引用」这一层
 describe('installer.iss 防火墙自动放行段（文本断言）', () => {
-  const iss = fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'installer.iss'), 'utf8').replace(/\r\n/g, '\n')
+  const iss = fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'installer', 'installer.iss'), 'utf8').replace(/\r\n/g, '\n')
 
   it('[Code] 三段齐全：自有规则双确认查询 / 广谱查询（覆盖手动放行）/ UAC 提权先删后加', () => {
     expect(iss).toContain("FirewallRuleName = 'ModelDock (LAN)'")
