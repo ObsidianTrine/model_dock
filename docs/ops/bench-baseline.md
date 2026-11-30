@@ -7,8 +7,8 @@
 ## 复跑命令
 
 ```
-node scripts/bench-relay.mjs          # 默认模式：30/30/20/100 样本，全程 <5min（实际 ~1min）
-node scripts/bench-relay.mjs --quick  # 快跑模式：10/10/8/40 样本，全程 <2min
+node scripts/devtools/bench-relay.mjs          # 默认模式：30/30/20/100 样本，全程 <5min（实际 ~1min）
+node scripts/devtools/bench-relay.mjs --quick  # 快跑模式：10/10/8/40 样本，全程 <2min
 ```
 
 脚本自动完成：临时沙箱（`MODELRDOCK_FAKE_HOME`，系统临时目录）+ 18910-18919 白名单端口拉起 mock 上游与网关 → 四场景压测 → 统计输出 → 杀进程树 / 删沙箱 / 核实端口释放。全程黑盒压测，不改动 `src/**`。脚本末尾会打印一个「## 汇总」段落（含 CPU/Node/日期与数字表），把其中表格贴进下方「基线数字」即可。
@@ -60,7 +60,7 @@ node scripts/bench-relay.mjs --quick  # 快跑模式：10/10/8/40 样本，全�
 
 ## 冷启动基准（bench:cold，每周 CI 信息性产物）
 
-- **脚本**：`scripts/bench-cold-start.mjs`，命令 `npm run bench:cold [-- <entry> <runs>]`；缺省 `entry=dist/cli.js`、`runs=7`（先跑 1 次预热不计入）。
+- **脚本**：`scripts/devtools/bench-cold-start.mjs`，命令 `npm run bench:cold [-- <entry> <runs>]`；缺省 `entry=dist/cli.js`、`runs=7`（先跑 1 次预热不计入）。
 - **产物**：每次采样耗时、中位数（median）与 `--help` 输出的 sha256 指纹；指纹用于判断前后两次改动是否动过 CLI 表面。
 - **CI 位置**：`.github/workflows/bench.yml`，每周一 03:00 UTC 跑一次（另支持手动 `workflow_dispatch`），结果原文上传为 artifact `bench-cold-start`（保留 90 天）。
 - **不作门禁**：workflow 不对毫秒数做任何阈值断言，脚本只有自身错误（入口缺失、退出码非 0）才让 job 变红。跨 runner / 跨机器的绝对毫秒不可比——趋势只在同一 runner 类别（`ubuntu-latest` + node 24）上读。

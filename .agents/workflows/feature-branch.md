@@ -36,7 +36,7 @@ npx vitest run -c vitest.workflow.config.ts test/orchestrator/<相关文件>.tes
 
 需要更窄时叠加 `-t "用例名关键词"`。相关用例全绿才能进入合并步骤（项目 AGENTS.md「判定边界」）；涉及跨文件 mock / 共享模块的改动，相关文件之外至少加跑一组组合文件（见 AGENTS.md「vitest 隔离模型」——单独跑绿 ≠ 组合绿）。
 
-- **域分层**：L0 纯文档跑 docs-lint 即可；L1 日常改码按域跑上方命令；L2 合并门禁交给 finish 的自动 `testCmd`（已接 `node scripts/test-gate.mjs`，按改动域自动路由：ModelDock 域=产品全量 ~3min、Dockmaster 域=编排冒烟子集 ≤60s（全量由 CI workflow-suite required check 兜底）、混合域=两者）；L3 双套件全量保留给版本发布、develop→main 合并等大节点与 CI 门禁。
+- **域分层**：L0 纯文档跑 docs-lint 即可；L1 日常改码按域跑上方命令；L2 合并门禁交给 finish 的自动 `testCmd`（已接 `node scripts/gate/test-gate.mjs`，按改动域自动路由：ModelDock 域=产品全量 ~3min、Dockmaster 域=编排冒烟子集 ≤60s（全量由 CI workflow-suite required check 兜底）、混合域=两者）；L3 双套件全量保留给版本发布、develop→main 合并等大节点与 CI 门禁。
 - 测试期间遵守项目自身的红线约定（见项目 AGENTS.md，如端口/实例/环境限制）。
 
 ### 4. 合并回 develop（串行、保留完整信息）

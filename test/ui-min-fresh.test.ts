@@ -2,13 +2,13 @@ import fs, { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { buildModuleContent } from '../scripts/gen-ui-min.mjs'
+import { buildModuleContent } from '../scripts/gen/gen-ui-min.mjs'
 import { UI_HTML } from '../src/gateway/ui.js'
 import { UI_JS_MIN } from '../src/gateway/ui-minified.js'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
-// PERF-25 Phase 2 防漂移：ui/ 源片段或 console-shared 变更后必须重跑 scripts/gen-ui-min.mjs，
+// PERF-25 Phase 2 防漂移：ui/ 源片段或 console-shared 变更后必须重跑 scripts/gen/gen-ui-min.mjs，
 // 否则服务出去的最小化脚本就是旧的。此处复用生成器同款逻辑对拍（--check 等价）。
 describe('ui-minified.ts freshness（对拍防漂移）', () => {
   it('重新生成结果与提交产物逐字节一致（LF 归一）', async () => {

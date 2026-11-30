@@ -116,11 +116,11 @@ function mentionedInUnreleased(desc, unreleased) {
 /** 产品面判定（2026-10-29 用户决策）：CHANGELOG 只写 ModelDock 产品功能——仓库基建
  *  （agent 工具链 / CI / 开发者文档 / 测试基建 / 开发脚本）不进 CHANGELOG 草稿、不计 semver 档位。
  *  按触碰文件白名单分类：触碰任一产品路径 = 产品侧；只动基建路径 = 基建；空提交看不了路径，从产品（宁多勿漏，人工收口兜底）。
- *  产品路径 = 随程序分发的面：src/**、托盘源码 scripts/tray/**、Windows 安装器脚本
- *  scripts/installer.iss、生产依赖清单 package.json / package-lock.json / sea-config.json。
+ *  产品路径 = 随程序分发的面：src/**、托盘源码 scripts/tray/**、Windows 安装器目录
+ *  scripts/installer/**、生产依赖清单 package.json / package-lock.json / sea-config.json。
  *  （scripts/ 其余是开发工具——实测踩中：cd09641 只动 installer.iss，把 scripts/ 整体当基建
  *  会把「Windows 安装强关」修复错判成基建踢出 CHANGELOG。） */
-const PRODUCT_PATH_RE = /^(?:src\/|scripts\/tray\/|scripts\/installer\.iss$|package\.json$|package-lock\.json$|sea-config\.json$)/;
+const PRODUCT_PATH_RE = /^(?:src\/|scripts\/tray\/|scripts\/installer\/|package\.json$|package-lock\.json$|sea-config\.json$)/;
 
 /** hash → 触碰文件列表。分隔符放行首（%x1e%h）：--name-only 的文件列表跟在 hash 行之后、
  *  与下一条 hash 之间无分隔——若把分隔符放行尾（%h%x1e），本提交的文件会错位配给下一提交

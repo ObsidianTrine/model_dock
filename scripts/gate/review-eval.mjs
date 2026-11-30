@@ -4,11 +4,11 @@
 // does code review》——事故变考题，审查者的任何改动先在全量考题上重跑，分数升了才保留）。
 //
 // 用法：
-//   node scripts/review-eval.mjs --dry                     # 只打印组装好的 prompt，不调模型
-//   node scripts/review-eval.mjs                           # 全量跑（本地 claude CLI）
-//   node scripts/review-eval.mjs --case 2026-10-update-stoptray
-//   node scripts/review-eval.mjs --model deepseek-v4-pro   # 透传给 claude --model
-//   node scripts/review-eval.mjs --out eval-report.md      # 报告落盘（默认 stdout）
+//   node scripts/gate/review-eval.mjs --dry                     # 只打印组装好的 prompt，不调模型
+//   node scripts/gate/review-eval.mjs                           # 全量跑（本地 claude CLI）
+//   node scripts/gate/review-eval.mjs --case 2026-10-update-stoptray
+//   node scripts/gate/review-eval.mjs --model deepseek-v4-pro   # 透传给 claude --model
+//   node scripts/gate/review-eval.mjs --out eval-report.md      # 报告落盘（默认 stdout）
 //
 // 前置：本机装有 claude CLI 且已登录/配好端点（脚本透传环境变量，不自带 key）。
 // 打分是启发式（expect 关键词命中），只作趋势参考；是否真审出，看报告里的模型原文。
@@ -19,7 +19,7 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..')
 const CASES_DIR = join(ROOT, '.agents', 'review-evals', 'cases')
 
 function listCases() {
@@ -164,7 +164,7 @@ function main() {
   if (argv.includes('--help') || argv.includes('-h')) {
     console.log(
       [
-        '用法：node scripts/review-eval.mjs [--dry] [--case <id>] [--model <m>] [--out <file>] [--timeout-min <n>]',
+        '用法：node scripts/gate/review-eval.mjs [--dry] [--case <id>] [--model <m>] [--out <file>] [--timeout-min <n>]',
         '',
         '  考题在 .agents/review-evals/cases/*.json，加题与判读见同目录 README.md。',
         '  退出码恒为 0（评测是信息不是门禁）；--strict 时有未审出的题则退出码 1。',

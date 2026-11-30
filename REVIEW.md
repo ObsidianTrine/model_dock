@@ -8,7 +8,7 @@
 - **网关转发**（src/gateway/）：路由/模型映射错；密钥或 token 出现在日志与错误消息；流式响应中断处理缺失；端口/句柄/子进程泄漏。
 - **配置与密钥**（src/config/）：静默丢用户数据；绕过 atomicWrite 直接写盘；secrets 明文外泄或权限过宽。
 - **适配器**（src/adapters/）：写坏客户端配置文件（丢注释/丢格式）；detach 冲掉用户自己的改动。
-- **更新与安装**（src/update/、scripts/installer.iss）：更新中途留残留进程或半成品文件；强杀误伤无辜进程。
+- **更新与安装**（src/update/、scripts/installer/installer.iss）：更新中途留残留进程或半成品文件；强杀误伤无辜进程。
 - **测试**（test/）：踩 vitest 隔离雷（跨文件 vi.mock / clearAllMocks）；监听 8687/8890；NTFS 权限断言无平台分支；写死 /tmp 或盘符；收尾在后台任务（同步引擎 tick 等长尾）仍在飞时恢复 env/关闭资源——配置整包写穿真实 home（2026-10-30 realhome 事故，stopSyncEngine 不等在飞 tick）。
 - **拆分/搬移类 refactor**（目录+shim、模板抽纯模块——T04/T05/T22/T23/T24 同款）：
   静态门禁与生成脚本按**文件路径**读源（ui-lint 令牌扫描、gen-ui-min 等），文件搬家后扫描面没跟着走——表现为门禁必红（令牌缺失/白名单陈旧）或更糟的静默漏检；
@@ -40,6 +40,6 @@
 
 ## 分级提示
 
-PR 的风险档位由 `scripts/pr-risk-tier.mjs` 按改动文件自动判定（risk:* label）：
+PR 的风险档位由 `scripts/gate/pr-risk-tier.mjs` 按改动文件自动判定（risk:* label）：
 低=文档/模板类，中=常规源码，高=网关核心/密钥/CI/发布面（规则见 `.agents/workflow.json` corePaths/releasePaths）。
 高风险 PR 的发现逐条都要有把握——漏报一条的代价比多报一条高。

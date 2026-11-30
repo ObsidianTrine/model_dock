@@ -4,7 +4,7 @@
  * 审阅宽弹层——configpack.ts 分流构造来源（chips+逐包口令行 / 链接文本 / nearby ticket），预览成功后
  * mgSetApplySource 注入 apply 载荷构造器，勾选模式（追加默认/整体替换迁移）后 /merge/apply。
  * 预览/展示全程不落盘；key 只出指纹（服务端红线）。片段为模板字面量源文本：ui.ts 经 UI_JS_MIN 拼装；
- * 本片段仍在 scripts/gen-ui-min.mjs 的 ORDER 登记。
+ * 本片段仍在 scripts/gen/gen-ui-min.mjs 的 ORDER 登记。
  */
 export const UI_JS_MERGE = `  // ===== 多包合并（融入「配置包文件」tab 的多选流）=====
   var MG_META = {

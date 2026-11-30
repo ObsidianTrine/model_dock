@@ -10,10 +10,10 @@
 //               文档/模板/约定类 → 低；其余默认中。
 //
 // 用法：
-//   git diff --name-only develop...HEAD | node scripts/pr-risk-tier.mjs                # 文本摘要
-//   gh pr diff --name-only <PR> | node scripts/pr-risk-tier.mjs --markdown            # PR 评论体
-//   gh pr diff --name-only <PR> | node scripts/pr-risk-tier.mjs --tier-only           # 仅 low|medium|high
-//   node scripts/pr-risk-tier.mjs --base develop                                      # 无 stdin 时本地取 git diff
+//   git diff --name-only develop...HEAD | node scripts/gate/pr-risk-tier.mjs                # 文本摘要
+//   gh pr diff --name-only <PR> | node scripts/gate/pr-risk-tier.mjs --markdown            # PR 评论体
+//   gh pr diff --name-only <PR> | node scripts/gate/pr-risk-tier.mjs --tier-only           # 仅 low|medium|high
+//   node scripts/gate/pr-risk-tier.mjs --base develop                                      # 无 stdin 时本地取 git diff
 //
 // 退出码恒为 0（分级是信息不是门禁；门禁由 CI 与分支保护承担）。
 
@@ -22,7 +22,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { execFileSync } from 'node:child_process'
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..')
 const TIER_ORDER = { low: 0, medium: 1, high: 2 }
 const TIER_BADGE = { low: '🟢', medium: '🟡', high: '🔴' }
 const TIER_REQUIREMENT = {
@@ -51,9 +51,9 @@ export function buildRules({ corePaths = [], releasePaths = [] } = {}) {
   push('high', 'corePaths：网关核心 / 配置存储 / 密钥 / 路径锚点 / CLI 入口', corePaths)
   push('high', 'releasePaths：CI 工作流与发布构建面', releasePaths)
   push('high', '发布面：安装器与 SEA 配置', [
-    'scripts/installer.iss',
-    'scripts/inno/**',
-    'scripts/sea-config.json'
+    'scripts/installer/installer.iss',
+    'scripts/installer/inno/**',
+    'scripts/build/sea-config.json'
   ])
   push('high', '密钥注入面：上游转发注入真实 key', ['src/gateway/proxy.ts'])
   push('high', '访问控制面', ['.github/CODEOWNERS'])
@@ -119,7 +119,7 @@ function markdown({ tier, hits, unmatched }) {
   lines.push('')
   lines.push(`**该等级要求**：${TIER_REQUIREMENT[tier]}`)
   lines.push('')
-  lines.push('> 自动判定：`scripts/pr-risk-tier.mjs`（规则对齐 `.agents/workflow.json` 的 corePaths / releasePaths）。等级含义与调整方法见 docs/ops/ai-review-system.md「风险分级」。')
+  lines.push('> 自动判定：`scripts/gate/pr-risk-tier.mjs`（规则对齐 `.agents/workflow.json` 的 corePaths / releasePaths）。等级含义与调整方法见 docs/ops/ai-review-system.md「风险分级」。')
   return lines.join('\n')
 }
 
@@ -147,7 +147,7 @@ async function main() {
   if (argv.includes('--help') || argv.includes('-h')) {
     console.log(
       [
-        '用法：cat <文件列表> | node scripts/pr-risk-tier.mjs [flags]',
+        '用法：cat <文件列表> | node scripts/gate/pr-risk-tier.mjs [flags]',
         '',
         '  文件列表：每行一个仓库相对路径（git diff --name-only / gh pr diff --name-only 的输出）。',
         '  stdin 为空（TTY）时回落到 git diff --name-only <base>...HEAD。',

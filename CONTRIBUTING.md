@@ -24,7 +24,7 @@ npm install
 | 覆盖率 | `npm run test:coverage` |
 | 编译 | `npm run build` |
 | 热跑调试 | `npm run dev -- <cmd>` |
-| 本机网关 | `scripts/run_dev.bat`（Win）/ `scripts/run_dev.sh`（mac/Linux） |
+| 本机网关 | `scripts/sandbox/run_dev.bat`（Win）/ `scripts/sandbox/run_dev.sh`（mac/Linux） |
 | 工作流套件 | `npm run test:workflow`（.agents/ 编排器与守卫 hook，随仓库改动按需跑） |
 
 ## 代码结构导览

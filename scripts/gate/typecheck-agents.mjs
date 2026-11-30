@@ -11,7 +11,7 @@ import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 
 /** 仓库根（scripts/ 上一级） */
-const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const CONFIG = path.join(REPO_ROOT, 'tsconfig.agents.json')
 const BASELINE = path.join(REPO_ROOT, 'typecheck-agents-baseline.json')
 

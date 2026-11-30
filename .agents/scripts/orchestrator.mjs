@@ -408,7 +408,7 @@ export async function cmdRun(repoRoot, taskId, opts) {
 
   // ui_check 预校验：卡要求 UI 冒烟但仓库没配 uiCheckCmd → 快速失败，卡留 pending 不动
   if (meta.ui_check && !runConfig(repoRoot).uiCheckCmd) {
-    die('任务卡声明 ui_check: true，但 .agents/workflow.json 未配置 uiCheckCmd（Web 控制台沙箱冒烟命令）。\n补配置（如 "node scripts/ui-smoke.mjs"）或去掉该字段后重试。');
+    die('任务卡声明 ui_check: true，但 .agents/workflow.json 未配置 uiCheckCmd（Web 控制台沙箱冒烟命令）。\n补配置（如 "node scripts/devtools/ui-smoke.mjs"）或去掉该字段后重试。');
   }
 
   // backend 持久化：retry/resume 续跑沿用上次会话的后端（显式 --backend 可覆盖）

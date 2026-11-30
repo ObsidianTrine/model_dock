@@ -2,7 +2,7 @@
 /**
  * 从 CHANGELOG.md 提取指定版本的发布说明输出到 stdout——release.yml 用作 GitHub Release 正文。
  *
- * 用法：node scripts/extract-release-notes.mjs [--check] [tag]
+ * 用法：node scripts/release/extract-release-notes.mjs [--check] [tag]
  *   tag 形如 v1.1.0（缺省读 GITHUB_REF_NAME）；对应 CHANGELOG 的 `## [1.1.0]` 段，
  *   提取该标题之后、下一个 `## [` 之前的内容（标题本身不进正文——Release 标题已是版本号）。
  *   --check：校验模式——版本段存在则打印确认并退出 0，缺失则给出修复提示并退出 1
@@ -15,7 +15,7 @@ const REPO = 'ObsidianTrine/model_dock'
 const args = process.argv.slice(2)
 const check = args.includes('--check')
 const tag = String(args.find((a) => a !== '--check') || process.env.GITHUB_REF_NAME || '').replace(/^v/, '')
-const changelog = fs.readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8')
+const changelog = fs.readFileSync(new URL('../../CHANGELOG.md', import.meta.url), 'utf8')
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 

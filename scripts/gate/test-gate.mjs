@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * scripts/test-gate.mjs —— 测试域路由器（AGENTS.md「测试指南」L2：finish 合并门禁的大脑）。
+ * scripts/gate/test-gate.mjs —— 测试域路由器（AGENTS.md「测试指南」L2：finish 合并门禁的大脑）。
  *
  * 按改动文件的域归属自动路由验证强度：
  *   产品域（src/**、scripts/**、顶层 test/** 等）→ 产品全量 npm test（约 3-4 分钟）
@@ -11,13 +11,13 @@
  * 跨域契约联动：计费面文件变更追加三支计费用例；ui-kit.md / workflow.json 触发产品侧定点用例。
  *
  * 用法：
- *   node scripts/test-gate.mjs                # 自动口径：merge-base <baseBranch>..HEAD
+ *   node scripts/gate/test-gate.mjs                # 自动口径：merge-base <baseBranch>..HEAD
  *                                             # （worktree finish 场景；baseBranch 读 .agents/workflow.json）
- *   node scripts/test-gate.mjs --base <ref>   # 用指定基准对比（diff = merge-base <ref>..HEAD）
- *   node scripts/test-gate.mjs --head <ref>   # 区间终点默认 HEAD；历史归类抽验用（如 --base A~1 --head A）
- *   node scripts/test-gate.mjs --staged       # 只看暂存区（pre-commit 场景）
- *   node scripts/test-gate.mjs --dry          # 只打印路由计划不执行
- *   node scripts/test-gate.mjs --full         # 强制双套件全量（npm test + npm run test:workflow）
+ *   node scripts/gate/test-gate.mjs --base <ref>   # 用指定基准对比（diff = merge-base <ref>..HEAD）
+ *   node scripts/gate/test-gate.mjs --head <ref>   # 区间终点默认 HEAD；历史归类抽验用（如 --base A~1 --head A）
+ *   node scripts/gate/test-gate.mjs --staged       # 只看暂存区（pre-commit 场景）
+ *   node scripts/gate/test-gate.mjs --dry          # 只打印路由计划不执行
+ *   node scripts/gate/test-gate.mjs --full         # 强制双套件全量（npm test + npm run test:workflow）
  *
  * 兜底：HEAD 就在基准分支上时改看暂存区，暂存区为空再用 HEAD~1——所用口径随输出说明；
  *       diff 无法计算时保守按双域全跑并输出警告。
@@ -30,7 +30,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import fs from 'node:fs';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const MAXBUF = 32 * 1024 * 1024;
 
 // ─────────────────────────── 域归属表（显式常量，便于测试） ───────────────────────────
@@ -377,7 +377,7 @@ export function parseArgs(argv) {
 
 export const USAGE = `测试域路由器（AGENTS.md「测试指南」L2：finish 合并门禁的大脑）
 
-用法：node scripts/test-gate.mjs [选项]
+用法：node scripts/gate/test-gate.mjs [选项]
   （无参数）        自动口径：merge-base <baseBranch>..HEAD；HEAD 就在基准分支上时
                     改看暂存区，暂存区为空再用 HEAD~1（口径随输出说明）
   --base <ref>      用指定基准对比（diff = merge-base <ref>..HEAD）
@@ -496,7 +496,7 @@ function execAction(action) {
       console.log(`  命令：node node_modules/vitest/vitest.mjs run ${action.files.join(' ')}`);
       return runVitest(['run', ...action.files]);
     default:
-      console.error(`✗ 未知动作类型：${action.kind}——scripts/test-gate.mjs 路由表与执行器不同步`);
+      console.error(`✗ 未知动作类型：${action.kind}——scripts/gate/test-gate.mjs 路由表与执行器不同步`);
       return { status: 1 };
   }
 }
@@ -510,7 +510,7 @@ function runActions(actions) {
       const missing = missingFiles(a.files);
       if (missing.length) {
         console.error(`✗ 文件不存在：${missing.join('、')}`);
-        console.error('  若为冒烟子集成员（目录/文件更名），请同步更新 scripts/test-gate.mjs 的 ORCH_SMOKE_FILES');
+        console.error('  若为冒烟子集成员（目录/文件更名），请同步更新 scripts/gate/test-gate.mjs 的 ORCH_SMOKE_FILES');
         results.push({ ...a, ok: false, seconds: 0 });
         return;
       }

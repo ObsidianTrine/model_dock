@@ -28,7 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: CHANGELOG 版本段预检
-        run: node scripts/extract-release-notes.mjs --check "$GITHUB_REF_NAME"
+        run: node scripts/release/extract-release-notes.mjs --check "$GITHUB_REF_NAME"
       - name: 核验 tag commit 的 test workflow 结论
         id: tested
         env:
@@ -98,7 +98,7 @@ jobs:
       - id: nodever
         if: matrix.target == 'linux-arm64' || matrix.target == 'darwin-x64'
         shell: bash
-        run: echo "ver=$(grep -oE 'node-v[0-9]+\.[0-9]+\.[0-9]+' scripts/build-sea.mjs | head -1)" >> "$GITHUB_OUTPUT"
+        run: echo "ver=$(grep -oE 'node-v[0-9]+\.[0-9]+\.[0-9]+' scripts/build/build-sea.mjs | head -1)" >> "$GITHUB_OUTPUT"
       - name: Cache cross-compiled Node binaries
         if: matrix.target == 'linux-arm64' || matrix.target == 'darwin-x64'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -134,7 +134,7 @@ jobs:
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
 
       - name: Build SEA
-        run: node scripts/build-sea.mjs --target ${{ matrix.target }}
+        run: node scripts/build/build-sea.mjs --target ${{ matrix.target }}
 
       # 发布资产与校验名单一致性门：Inno Setup 不保证逐字节可复现，若在此重新构建会让
       # SHA256SUMS 与实际上传资产失配（win-setup 自更新将永久校验失败）——这里只复核不重建
@@ -207,7 +207,7 @@ jobs:
         run: find artifacts -type f | sort
 
       - name: Extract release notes from CHANGELOG
-        run: node scripts/extract-release-notes.mjs "$GITHUB_REF_NAME" > release-notes.md
+        run: node scripts/release/extract-release-notes.mjs "$GITHUB_REF_NAME" > release-notes.md
 
       - name: Create release
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4

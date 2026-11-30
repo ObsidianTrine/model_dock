@@ -14,7 +14,7 @@
 ## 前置检查（动手前，在 develop 上）
 
 - [ ] 当前在 `develop` 分支，`git status` 干净，且 `git log origin/develop..develop` 为空（本地不领先远程）。
-- [ ] 机器门禁全过：`node scripts/release-check.mjs vX.Y.Z`（含 npm test + test:workflow 两套件，约 5 分钟；清单见 `docs/ops/RELEASE_CHECKLIST.md`，⚠ 警告项须逐条过目）。
+- [ ] 机器门禁全过：`node scripts/release/release-check.mjs vX.Y.Z`（含 npm test + test:workflow 两套件，约 5 分钟；清单见 `docs/ops/RELEASE_CHECKLIST.md`，⚠ 警告项须逐条过目）。
 - [ ] 托管 Node 钉版核对含在门禁内（npm 客户端 engines 冲突会 ✗ 阻断、补丁滞后/新 LTS 大版本会 ⚠ 提示）：出现 ⚠ 时按 `docs/ops/RELEASE_CHECKLIST.md` §2 的年度评估条目裁决是否随本版 bump `MANAGED_NODE_VERSION`。
 
 ## 流程（严格按顺序，不可跳步）
@@ -68,7 +68,7 @@ git push origin main
 
 ### 4. 打 tag，只推这一个
 
-- 机器门禁快速复核（`node scripts/release-check.mjs vX.Y.Z --skip-test`，查 CHANGELOG 段、链接表、版本号占用与递增）**已提前到推完 main 时执行**，与等 CI 并行——其检查项不依赖 CI 结论（见「并行执行羽翼」）；tag 前确认其结果全绿即可。若当时漏跑，此刻在 main 上补跑也可接受（「当前在 main 分支」warn 属预期，其余 ⚠ 仍须逐条过目）。
+- 机器门禁快速复核（`node scripts/release/release-check.mjs vX.Y.Z --skip-test`，查 CHANGELOG 段、链接表、版本号占用与递增）**已提前到推完 main 时执行**，与等 CI 并行——其检查项不依赖 CI 结论（见「并行执行羽翼」）；tag 前确认其结果全绿即可。若当时漏跑，此刻在 main 上补跑也可接受（「当前在 main 分支」warn 属预期，其余 ⚠ 仍须逐条过目）。
 - 先确认版本号未被占用（两条都应无输出；撤回过的版本号不可复用）：
 
   ```bash
@@ -84,11 +84,11 @@ git push origin main
   ```
 
 - ❌ **禁止** `git push --tags`：会把本地所有 `v*` tag 一并推出，每个都触发一次 Release。
-- tag 名即版本号唯一事实来源（`scripts/build-sea.mjs` 用 `git describe --tags --abbrev=0` 读取），不要手动改 `src/version.ts` / `package.json` 里的版本号。
+- tag 名即版本号唯一事实来源（`scripts/build/build-sea.mjs` 用 `git describe --tags --abbrev=0` 读取），不要手动改 `src/version.ts` / `package.json` 里的版本号。
 
 ### 5. 验证 Release 产物
 
-- **机器化一键验证**：`node scripts/release-verify.mjs vX.Y.Z --spot darwin-arm64`——Release 存在性、11 资产清点、正文与 CHANGELOG 版本段对拍、SHA256SUMS 覆盖清点，`--spot` 再抽包（下载 → SHA256 对账 → 解压核对单文件布局；darwin 目标在本机直接跑 `--version` 核对版本号，其余平台只验布局）。以下人工清单为兜底（网络不佳时按平台再补抽）：
+- **机器化一键验证**：`node scripts/release/release-verify.mjs vX.Y.Z --spot darwin-arm64`——Release 存在性、11 资产清点、正文与 CHANGELOG 版本段对拍、SHA256SUMS 覆盖清点，`--spot` 再抽包（下载 → SHA256 对账 → 解压核对单文件布局；darwin 目标在本机直接跑 `--version` 核对版本号，其余平台只验布局）。以下人工清单为兜底（网络不佳时按平台再补抽）：
 - 到 GitHub Releases 页面确认 `release.yml` 构建完成，5 平台产物齐全（共 11 个资产，名字不带 v 前缀）：
   - 每平台一个压缩包：darwin/linux `.tar.gz`、win `.zip`（包内单一入口程序，unix 名 `modeldock`）——共 5 个
   - darwin 另有每平台一个自更新整包 `*-darwin-{x64,arm64}-app.tar.gz`（内含 ModelDock.app）——共 2 个
@@ -119,13 +119,13 @@ git push origin develop
 
 ### agent 执行序（v<X.Y.Z> 为用户口述版本）
 
-1. `node scripts/release-check.mjs <X.Y.Z>`（机器门禁一键检查；全绿才继续）
+1. `node scripts/release/release-check.mjs <X.Y.Z>`（机器门禁一键检查；全绿才继续）
 2. 盘点 + 文档收口（本文件「流程」步骤 1 的内容，含 CHANGELOG / README / usage 核对）
 3. `git checkout main && git merge develop`
 4. `AGENTS_ALLOW_RELEASE=1 git push origin main`
-5. 推完 main 后并行两路：`node scripts/release-check.mjs <X.Y.Z> --skip-test`（tag 前快速复核；此时在 main 上，「当前在 main 分支」warn 属预期）＋ `gh run watch` 挂后台盯 test.yml（全部 job 全绿：三平台 + 工作流套件，按 `--workflow=test` 过滤并以 headSha 核对提交；gh 不可用时降级为网页查看，**不绿就停**；腿被基础设施取消时 `gh run rerun --failed` 补一脚，见步骤 3）
+5. 推完 main 后并行两路：`node scripts/release/release-check.mjs <X.Y.Z> --skip-test`（tag 前快速复核；此时在 main 上，「当前在 main 分支」warn 属预期）＋ `gh run watch` 挂后台盯 test.yml（全部 job 全绿：三平台 + 工作流套件，按 `--workflow=test` 过滤并以 headSha 核对提交；gh 不可用时降级为网页查看，**不绿就停**；腿被基础设施取消时 `gh run rerun --failed` 补一脚，见步骤 3）
 6. CI 绿且步骤 5 复核全绿 → `AGENTS_ALLOW_RELEASE=1 git tag -a v<X.Y.Z> -m "v<X.Y.Z>"` → `AGENTS_ALLOW_RELEASE=1 git push origin v<X.Y.Z>`
-7. `gh run watch`（release.yml）挂后台 → 构建完成跑 `node scripts/release-verify.mjs <X.Y.Z> --spot darwin-<与主机架构一致，x64/arm64>`（11 资产清点 + 正文对拍 + SHA256SUMS + 抽包 `--version`，即「流程」步骤 5 的机器化；网络不佳时按「流程」步骤 5 逐项人工兜底）
+7. `gh run watch`（release.yml）挂后台 → 构建完成跑 `node scripts/release/release-verify.mjs <X.Y.Z> --spot darwin-<与主机架构一致，x64/arm64>`（11 资产清点 + 正文对拍 + SHA256SUMS + 抽包 `--version`，即「流程」步骤 5 的机器化；网络不佳时按「流程」步骤 5 逐项人工兜底）
 8. develop 对齐 main（「流程」步骤 6）：`git checkout develop && git merge --ff-only main` → `AGENTS_ALLOW_RELEASE=1 git push origin develop`（develop 有新提交时 ff 拒绝，改普通 merge）
 
 ## 并行执行羽翼（多 agent / 后台任务）
@@ -138,7 +138,7 @@ git push origin develop
 | 文档收口按文件分区 | 步骤 1 | CHANGELOG / README / usage.md / 英文镜像互不重叠，可分 agent 并写；**commit 一律由主链统一做** |
 | tag 前快速复核提前 | 推完 main 后立即（与步骤 3 等 CI 并行） | `release-check --skip-test` 的检查项（CHANGELOG 段、链接表、tag 占用、版本递增）不依赖 CI 结论；在 main 上跑，「当前在 main 分支」warn 属预期 |
 | 盯 CI / 盯构建 | 步骤 3 / 5 | `gh run watch` 挂后台任务（headSha 核对前置），完成即回报，不占人等待 |
-| 产物验证 | 等 release.yml 构建期间（约 10-15 分钟） | `scripts/release-verify.mjs` 一键清点 + 对拍；SHA256 对账、资产清点、抽包互不依赖，可分 agent 并行 |
+| 产物验证 | 等 release.yml 构建期间（约 10-15 分钟） | `scripts/release/release-verify.mjs` 一键清点 + 对拍；SHA256 对账、资产清点、抽包互不依赖，可分 agent 并行 |
 | 大变更集分区审查 | 盘点清单出来后、收口采纳前 | 按区域（src/gateway / src/adapters / 文档）拆多个审查 agent 并行读 diff，结论汇回主链统一裁决 |
 
 **不可并行压缩的红线**：盘点 → 收口 → commit → merge → 推 main → **CI 绿** → tag → 推 tag → 构建完 → 验证闭合 → develop 对齐，顺序不可动；「不绿不 tag」由流程纪律与 release.yml preflight 双重保障。

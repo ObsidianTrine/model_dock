@@ -12,8 +12,8 @@
 // 「收到即验证」（改写是否发生）是压测脚本自身的断言，不进入网关。
 //
 // 用法：
-//   node scripts/bench-relay.mjs           默认模式：30/30/20/100 样本，全程 <5min
-//   node scripts/bench-relay.mjs --quick   快跑：10/10/8/40 样本，全程 <2min
+//   node scripts/devtools/bench-relay.mjs           默认模式：30/30/20/100 样本，全程 <5min
+//   node scripts/devtools/bench-relay.mjs --quick   快跑：10/10/8/40 样本，全程 <2min
 //
 // 平台兼容：路径一律 path.join；Windows 用 taskkill /T /F 杀树，unix 用进程组信号；
 // 临时目录 os.tmpdir()（不写死 /tmp）。
@@ -27,7 +27,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const PORT_MIN = 18910;
 const PORT_MAX = 18919;
 const START_TIMEOUT_MS = 45_000;

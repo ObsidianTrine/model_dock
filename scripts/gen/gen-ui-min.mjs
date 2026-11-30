@@ -1,6 +1,6 @@
 // UI 内联 JS 最小化产物生成（PERF-25 Phase 2，T4 拆分的发布构建链配套）。
-// 用法：node scripts/gen-ui-min.mjs            # 重新生成 src/gateway/ui-minified.ts
-//       node scripts/gen-ui-min.mjs --check    # 只对拍（CI/freshness 测试同款逻辑），漂移退出码 1
+// 用法：node scripts/gen/gen-ui-min.mjs            # 重新生成 src/gateway/ui-minified.ts
+//       node scripts/gen/gen-ui-min.mjs --check    # 只对拍（CI/freshness 测试同款逻辑），漂移退出码 1
 //
 // 原理：src/gateway/ui/ 各域模块是「模板字面量源文本」（ui.ts 按原次序拼装）。本脚本按 ui.ts
 // 拼装次序抽出各片段源文本 + 解析 console-shared.ts 的共用片段，合成完整内联脚本后交给
@@ -12,7 +12,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
 /** 从「export const NAME = `...`」形态的 TS 模块里抽出字面量源文本（不含首尾反引号）。
  *  终止反引号按转义感知扫描（前缀反斜杠数为偶数才是真结束），兼容行首/行尾两种收尾格式。 */
@@ -64,7 +64,7 @@ export function generateUiMin() {
     'UI_JS_PROBE',
     'UI_JS_EVOLVE',
     'UI_JS_SYNCSETUP',
-    // UI_JS_USAGE 已迁入真 TS 通道（src/gateway/ui/ts/usage.ts，由 scripts/gen-ui-ts.mjs 打包）：
+    // UI_JS_USAGE 已迁入真 TS 通道（src/gateway/ui/ts/usage.ts，由 scripts/gen/gen-ui-ts.mjs 打包）：
     // 不在本清单内，避免片段被重复拼装进最小化产物
     'UI_JS_MERGE',
     'UI_JS_BOOT',
@@ -108,8 +108,8 @@ export async function buildModuleContent() {
   const min = await generateUiMin()
   const header = [
     '/**',
-    ' * Web 控制台 · 内联 JS 最小化产物（PERF-25 Phase 2）——由 scripts/gen-ui-min.mjs 生成，勿手改。',
-    ' * 源片段在 src/gateway/ui/ 各域模块；源变更后重跑 `node scripts/gen-ui-min.mjs`，',
+    ' * Web 控制台 · 内联 JS 最小化产物（PERF-25 Phase 2）——由 scripts/gen/gen-ui-min.mjs 生成，勿手改。',
+    ' * 源片段在 src/gateway/ui/ 各域模块；源变更后重跑 `node scripts/gen/gen-ui-min.mjs`，',
     ' * test/ui-min-fresh.test.ts 会对拍兜底。JSON 语义的模板转义：反斜杠/反引号/${ 均已转义。',
     ' */',
     'export const UI_JS_MIN = `',
@@ -124,7 +124,7 @@ if (isMain) {
   if (process.argv.includes('--check')) {
     const cur = fs.existsSync(outPath) ? fs.readFileSync(outPath, 'utf8').replace(/\r\n/g, '\n') : ''
     if (cur !== content) {
-      console.error('gen-ui-min --check: ui-minified.ts 与重新生成结果不一致（源片段已变更？）——重跑 node scripts/gen-ui-min.mjs')
+      console.error('gen-ui-min --check: ui-minified.ts 与重新生成结果不一致（源片段已变更？）——重跑 node scripts/gen/gen-ui-min.mjs')
       process.exit(1)
     }
     console.log('gen-ui-min --check: up to date')

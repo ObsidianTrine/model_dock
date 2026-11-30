@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 // 生成 src/providers/catalog-snapshot.generated.ts：models.dev 社区模型目录的捆绑快照
 // （SEA 离线开箱可用的目录兜底层，运行时刷新的本地缓存盖过它）。
-// 用法：node scripts/gen-catalog-snapshot.mjs [本地 api.json 路径]
+// 用法：node scripts/gen/gen-catalog-snapshot.mjs [本地 api.json 路径]
 //   缺省在线拉取 https://models.dev/api.json（可设 MODELRDOCK_CATALOG_URL 换源）。
 // 生成后提交入库；过滤逻辑与 src/providers/catalog.ts 的 normalizeApiCatalog 保持一致。
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
+const root = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))))
 const out = path.join(root, 'src', 'providers', 'catalog-snapshot.generated.ts')
 const url = (process.env.MODELRDOCK_CATALOG_URL || 'https://models.dev/api.json').trim()
 const src = process.argv[2]
@@ -67,8 +67,8 @@ if (JSON.stringify(JSON.parse(payload)) !== payload) {
   console.error('对拍失败：payload JSON 往返不一致，未写出快照')
   process.exit(1)
 }
-const ts = `// 由 scripts/gen-catalog-snapshot.mjs 生成（数据源 models.dev api.json，${fetchedAt}）；勿手改，
-// 刷新：node scripts/gen-catalog-snapshot.mjs。运行时以 ~/.modeldock/model-catalog.json 缓存（若存在）为准。
+const ts = `// 由 scripts/gen/gen-catalog-snapshot.mjs 生成（数据源 models.dev api.json，${fetchedAt}）；勿手改，
+// 刷新：node scripts/gen/gen-catalog-snapshot.mjs。运行时以 ~/.modeldock/model-catalog.json 缓存（若存在）为准。
 // JSON 字符串形态 + catalog.ts 的 catalogSnapshot() 懒解析（PERF-03）：对象字面量在模块求值时
 // 就要付整包解析成本，字符串把成本推迟到首次触达模型目录（--help / gateway stop 等命令零成本）。
 

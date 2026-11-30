@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 // soak.mjs — 常驻网关长稳/压测工具：为内存/日志增长与流式稳定性提供实测证据。
 //
-// 用法：node scripts/soak.mjs --minutes <N> [--report-dir <dir>]
+// 用法：node scripts/devtools/soak.mjs --minutes <N> [--report-dir <dir>]
 //   --minutes N    压测时长（分钟；4 小时级挂机用 240）
 //   --report-dir   报告目录（metrics.csv + report.md），默认 os.tmpdir() 下新建
 //   退出码：0 = PASS；非 0 = FAIL（含自清理失败与端口未释放）
 //
 // 一轮流程自包含：
 //   临时 FAKE_HOME（os.tmpdir()+随机后缀，结束删除）→ 编程 seed 一个 provider+profile+harness
-//   （调 src/config 的 mutateConfig/setSecret，经 tsx loader 子进程执行，见 scripts/ui-smoke.mjs
+//   （调 src/config 的 mutateConfig/setSecret，经 tsx loader 子进程执行，见 scripts/devtools/ui-smoke.mjs
 //   同款处理）→ 子进程拉起网关（node --import tsx src/cli.ts gateway start --port <18910-18919>，
 //   前台子进程即网关本体，pid 直接采样 RSS）→ 内置 mock 上游（http.createServer，SSE 流式与
 //   非流式两种带 usage 响应）→ 流量发生器：4 路并发，90% POST /v1/messages（50% 流式）+
@@ -40,7 +40,7 @@ import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const PORT_MIN = 18910
 const PORT_MAX = 18919
 const START_TIMEOUT_MS = 60_000
@@ -431,7 +431,7 @@ function srcUrl(rel) {
 }
 
 function seedSource(mockPort, token) {
-  return `// 由 scripts/soak.mjs 生成（一次性 seed 子进程）。先设 FAKE_HOME 再动态 import 源码模块。
+  return `// 由 scripts/devtools/soak.mjs 生成（一次性 seed 子进程）。先设 FAKE_HOME 再动态 import 源码模块。
 const { mutateConfig } = await import('${srcUrl('config/store.ts')}')
 const { setSecret } = await import('${srcUrl('config/secrets.ts')}')
 const keyRef = await setSecret('soak-provider', 'sk-soak-${crypto.randomBytes(12).toString('hex')}', 'file')
@@ -454,7 +454,7 @@ console.log('[soak-seed] ok')
 }
 
 function reloadSource() {
-  return `// 由 scripts/soak.mjs 生成（周期性配置 reload 子进程）。翻转 retries 制造无害字节变化，
+  return `// 由 scripts/devtools/soak.mjs 生成（周期性配置 reload 子进程）。翻转 retries 制造无害字节变化，
 // 经 config.toml 原子写触发网关 watcher 热加载（reloads+1，由 soak 主进程经 /health 核实）。
 const { mutateConfig } = await import('${srcUrl('config/store.ts')}')
 let applied = 0
@@ -514,7 +514,7 @@ function parseArgs() {
       if (argv[i - 1] === '--minutes') minutes = Number(v)
       else reportDir = v
     } else if (argv[i] === '--help' || argv[i] === '-h') {
-      console.log('用法: node scripts/soak.mjs --minutes <N> [--report-dir <dir>]')
+      console.log('用法: node scripts/devtools/soak.mjs --minutes <N> [--report-dir <dir>]')
       console.log('  --minutes N   压测时长（分钟），4 小时级挂机用 240')
       console.log('  --report-dir  报告目录（metrics.csv + report.md），默认 os.tmpdir() 下新建')
       console.log('  退出码: 0 = PASS；非 0 = FAIL')

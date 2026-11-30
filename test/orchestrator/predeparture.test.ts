@@ -164,9 +164,9 @@ describe('predeparture B3 引水闸 > run 拦截与放行', () => {
   })
 
   it('files_hint 命中发布路径：同样拦截（保护语义零放宽）', () => {
-    const repo = mkRepo({ extra: { releasePaths: ['scripts/build-sea.mjs'] } })
+    const repo = mkRepo({ extra: { releasePaths: ['scripts/build/build-sea.mjs'] } })
     try {
-      submitCard(repo.root, 'release-pilot', { files_hint: ['scripts/build-sea.mjs'] })
+      submitCard(repo.root, 'release-pilot', { files_hint: ['scripts/build/build-sea.mjs'] })
       const r = tryOrch(repo.root, 'run release-pilot --backend mock')
       expect(r.status).not.toBe(0)
       expect(r.stderr).toContain('--pilot-approved')

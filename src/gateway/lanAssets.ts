@@ -1,4 +1,4 @@
-/** PWA 图标（/m 页添加到主屏幕用）：与 scripts/build-sea.mjs 的 iconSample 同源渲染
+/** PWA 图标（/m 页添加到主屏幕用）：与 scripts/build/build-sea.mjs 的 iconSample 同源渲染
  *  （紫色对角渐变 #6D7CFF→#4F46E5 满幅出血 + 顶部柔光 + 白 M 字标满标度——无深色衬底与透明角，
  *  iOS 主屏图标不支持透明、深色衬底会露出黑圈；M 极值距中心 ≈0.31，处于 maskable 0.40 安全区内），生成于 2026-10-05。
  *  SEA 单文件打包无外部资源文件，故 base64 内嵌；App 图标若改版，需同源重生成这两张。 */

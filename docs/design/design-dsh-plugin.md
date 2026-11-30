@@ -318,5 +318,5 @@ v1 不支持 `--mode file`（直连）入口，仅网关模式（理由见 D3）
 - 本机实证：dsh 0.2.0-rc.2（`dsh --help`：profile/patch/plugin 命令面）；`~/.dsh/profiles/web/package.json`（bundles 结构）；`@1e0zj/dsh-plugin-mall@0.4.17`（`src/index.js` 头部插件契约注释、`cordis.patch.yml` bundle 层教训注释、installer/restart 协议）；`dsh-rewind-plugin@0.17.1`（`dsh.client` 出口、`engines.dsh` 钉法、`./locale/*.json` exports）。
 - npm 公开包：`@deepseek-ai/cordis-plugin-loader@1.0.6`（"Plugin loader for cordis"）、`@deepseek-ai/dsh-tools@0.0.1-rc.1`（"Tool registry and execution pipeline for the DeepSeek Harness"）。
 - npm 名占用：`modeldock@0.1.2` → nimjal/ModelDock（"A unified AI workspace"），与本仓库无关。
-- 本仓库锚点：`src/adapters/dsh.ts`（接入写入逻辑）、`src/cli/index.ts`（`attach/detach/token`、`gateway start/install` 选项面）、`src/gateway/server.ts`（`/_modeldock/health` 无鉴权豁免）、`scripts/build-sea.mjs`（发布资产命名）、`src/util/paths.ts`（`dshHomeDir()` 的 `$DSH_HOME` > `~/.dsh` 解析与沙箱覆盖）。
+- 本仓库锚点：`src/adapters/dsh.ts`（接入写入逻辑）、`src/cli/index.ts`（`attach/detach/token`、`gateway start/install` 选项面）、`src/gateway/server.ts`（`/_modeldock/health` 无鉴权豁免）、`scripts/build/build-sea.mjs`（发布资产命名）、`src/util/paths.ts`（`dshHomeDir()` 的 `$DSH_HOME` > `~/.dsh` 解析与沙箱覆盖）。
 - 相关文档：`.agents/docs/design-orchestrator.md`（体例参照）、`AGENTS.md`（端口红线、三平台清单、i18n 约定）。

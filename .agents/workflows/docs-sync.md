@@ -26,7 +26,7 @@
 ### 使用指南与配置参考（docs/guide/usage.md、docs/reference/config-reference.md）
 
 - [ ] 安装 / 卸载 / 命令行为变了？→ usage.md 对应节同步（细节级改动 README 不展开，落 usage.md）。
-- [ ] 新增 / 改了配置键？→ config-reference 由脚本生成（`node scripts/gen-config-reference.mjs`），确认生成结果已随交付更新，勿手编。
+- [ ] 新增 / 改了配置键？→ config-reference 由脚本生成（`node scripts/gen/gen-config-reference.mjs`），确认生成结果已随交付更新，勿手编。
 
 ### AGENTS.md
 

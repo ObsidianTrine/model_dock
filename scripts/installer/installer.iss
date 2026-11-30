@@ -1,12 +1,12 @@
 ; ModelDock Windows 安装向导（Inno Setup 6）
-; AppVersion 由 CI 传入：ISCC /DAppVersion=x.y.z scripts/installer.iss
-; 相对路径以本 .iss 所在目录（scripts/）为基准解析，产物实际在仓库根 release/，故用 ..\ 前缀。
+; AppVersion 由 CI 传入：ISCC /DAppVersion=x.y.z scripts/installer/installer.iss
+; 相对路径以本 .iss 所在目录（scripts/installer/）为基准解析，产物实际在仓库根 release/，故用 ..\..\ 前缀。
 ; 用户级安装（不需要管理员权限）：默认 %LOCALAPPDATA%\Programs\ModelDock，可自选路径；
 ; 写入用户 PATH、开始菜单/桌面快捷方式；卸载时先跑 modeldock uninstall --yes --purge 还原客户端并彻底清理（含配置与密钥）。
 ; 防火墙自动放行（2026-11）：安装/更新收尾检查「ModelDock (LAN)」入站放行规则——已有（含用户手动加的
 ; 任意放行规则）则零打扰；缺失时经 UAC 提权一次写入（拒绝/失败静默跳过不阻断，控制台一键放行与系统弹窗兜底）。
 ; 界面语言跟随系统显示语言：中文 Windows 显示简体中文，其余回退英文。
-; 简体中文包内置在 scripts/inno/lang/（Inno 默认发行不含中文）；来源为 Inno Setup 官方仓库
+; 简体中文包内置在 scripts/installer/inno/lang/（Inno 默认发行不含中文）；来源为 Inno Setup 官方仓库
 ; issrc 的 Files/Languages/ChineseSimplified.isl（目标 Inno 6.5.0+，维护者 Kira），
 ; 升级 Inno 或需更新译文时从官方仓库同步覆盖该文件。
 
@@ -22,9 +22,9 @@ AppPublisher=ModelDock
 DefaultDirName={localappdata}\Programs\ModelDock
 PrivilegesRequired=lowest
 DisableProgramGroupPage=yes
-OutputDir=..\release
+OutputDir=..\..\release
 OutputBaseFilename=modeldock-{#AppVersion}-win32-x64-setup
-SetupIconFile=..\release\modeldock.ico
+SetupIconFile=..\..\release\modeldock.ico
 UninstallDisplayIcon={app}\modeldock.exe
 Compression=lzma2
 SolidCompression=yes
@@ -45,9 +45,9 @@ Name: "chinesesimplified"; MessagesFile: "inno\lang\ChineseSimplified.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-Source: "..\release\modeldock-win32-x64.exe"; DestDir: "{app}"; DestName: "modeldock.exe"; Flags: ignoreversion
+Source: "..\..\release\modeldock-win32-x64.exe"; DestDir: "{app}"; DestName: "modeldock.exe"; Flags: ignoreversion
 ; 右下角托盘（csc 编译产物；构建侧编译失败时不存在该文件，跳过不报错）
-Source: "..\release\ModelDockTray.exe"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
+Source: "..\..\release\ModelDockTray.exe"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 
 [Icons]
 ; 快捷方式指向托盘程序（GUI 子系统，无黑窗）：双击 = 确保网关拉起 + 弹控制台 + 常驻托盘

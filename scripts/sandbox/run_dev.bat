@@ -8,8 +8,8 @@ REM          First run copies the production service config into the sandbox; af
 REM Stop the gateway by closing that window or pressing Ctrl+C inside it.
 setlocal
 REM This script lives in scripts\; the repo root is its parent - all relative paths below
-REM (scripts\dev-instance-probe.mjs, src\cli.ts, package.json) are anchored to the repo root.
-cd /d "%~dp0.."
+REM (scripts\devtools\dev-instance-probe.mjs, src\cli.ts, package.json) are anchored to the repo root.
+cd /d "%~dp0..\.."
 
 set "PORT=%~1"
 if not defined PORT set "PORT=8890"
@@ -19,18 +19,18 @@ if not defined MODELRDOCK_FAKE_HOME set "MODELRDOCK_FAKE_HOME=%USERPROFILE%\.mod
 if not exist "%MODELRDOCK_FAKE_HOME%\.modeldock" mkdir "%MODELRDOCK_FAKE_HOME%\.modeldock"
 REM First run: copy the production service config into the sandbox, minus client-attachment
 REM registrations ([harness.*]) - those carry real client-file paths and would make the sandbox
-REM think a client is attached/pinned (delete guard false-positives; see scripts\dev-seed.mjs). Idempotent.
+REM think a client is attached/pinned (delete guard false-positives; see scripts\devtools\dev-seed.mjs). Idempotent.
 if not exist "%MODELRDOCK_FAKE_HOME%\.modeldock\config.toml" if exist "%USERPROFILE%\.modeldock\config.toml" (
-  node scripts\dev-seed.mjs
+  node scripts\devtools\dev-seed.mjs
   echo [dev] Copied production config into the sandbox ^(client attachments stripped^); the two are independent.
 )
 
 REM Sandbox already has a live instance? One sandbox hosts ONE gateway instance - a second
 REM "gateway start" would be silently refused by the single-instance guard (its hint goes to
 REM the gateway window only) while the browser still opens on %PORT% and fails. Surface it here.
-REM Probe output: one line "port pid started_at token" (see scripts\dev-instance-probe.mjs).
+REM Probe output: one line "port pid started_at token" (see scripts\devtools\dev-instance-probe.mjs).
 set "OLD_PORT="
-for /f "usebackq tokens=1-4" %%A in (`node scripts\dev-instance-probe.mjs "%MODELRDOCK_FAKE_HOME%\.modeldock\gateway.json" 2^>nul`) do (
+for /f "usebackq tokens=1-4" %%A in (`node scripts\devtools\dev-instance-probe.mjs "%MODELRDOCK_FAKE_HOME%\.modeldock\gateway.json" 2^>nul`) do (
   set "OLD_PORT=%%A"
   set "OLD_PID=%%B"
   set "OLD_STARTED=%%C"

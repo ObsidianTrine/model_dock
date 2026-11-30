@@ -10,7 +10,7 @@
 | `version` | number | 1 | 配置 schema 版本 |
 | `projectName` | string | ModelDock | 项目名（提案/报告文案用） |
 | `baseBranch` | string | develop | 基准分支（feature-branch 起点；直改保护对象） |
-| `testCmd` | string | `node scripts/test-gate.mjs` | finish/门禁跑的测试命令（L2 域路由） |
+| `testCmd` | string | `node scripts/gate/test-gate.mjs` | finish/门禁跑的测试命令（L2 域路由） |
 | `testCmdL0` | string | `npx vitest run test/docs-lint.test.ts` | 纯文档改动的 L0 门禁 |
 | `setupCmd` | string | `npm ci --prefer-offline` | worktree start 后的初始化命令（失败仅告警） |
 | `buildCmd` | string | `npm run build` | tsc 门禁 |
@@ -19,7 +19,7 @@
 | `corePaths` | string[] | cli.ts / gateway 核心 / config / paths | 改动分级 L2 核心路径（永人工闸） |
 | `releasePaths` | string[] | .github/workflows / build-sea / build-all | 改动分级 L3 发布流水线（永人工闸） |
 | `reviewNotes` | string | 端口/硬编码/atomicWrite/… | 注入 reviewer 的红线提醒文本 |
-| `uiCheckCmd` | string | `node scripts/ui-smoke.mjs` | UI 冒烟命令（fastlane ui_check） |
+| `uiCheckCmd` | string | `node scripts/devtools/ui-smoke.mjs` | UI 冒烟命令（fastlane ui_check） |
 
 ## 后端与模型
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildRules, classifyRisk, matchPattern } from '../scripts/pr-risk-tier.mjs'
+import { buildRules, classifyRisk, matchPattern } from '../scripts/gate/pr-risk-tier.mjs'
 
 describe('matchPattern', () => {
   it('目录 /** 前缀匹配（不吞同级近名目录）', () => {
@@ -33,7 +33,7 @@ describe('matchPattern', () => {
 describe('classifyRisk', () => {
   const rules = buildRules({
     corePaths: ['src/cli.ts', 'src/config/secrets.ts'],
-    releasePaths: ['.github/workflows/', 'scripts/build-sea.mjs']
+    releasePaths: ['.github/workflows/', 'scripts/build/build-sea.mjs']
   })
 
   it('命中 corePaths / releasePaths → 高风险，且给出规则与命中文件', () => {
@@ -72,8 +72,8 @@ describe('classifyRisk', () => {
 
   it('脚本补充规则：安装器与密钥注入面 → 高风险', () => {
     const full = buildRules({ corePaths: [], releasePaths: [] })
-    expect(classifyRisk(['scripts/installer.iss'], full).tier).toBe('high')
-    expect(classifyRisk(['scripts/inno/setup.iss'], full).tier).toBe('high')
+    expect(classifyRisk(['scripts/installer/installer.iss'], full).tier).toBe('high')
+    expect(classifyRisk(['scripts/installer/inno/setup.iss'], full).tier).toBe('high')
     expect(classifyRisk(['src/gateway/proxy.ts'], full).tier).toBe('high')
   })
 })

@@ -303,7 +303,7 @@ describe('policy.mjs > 改动分级（classifyChange，Phase 2 自动合并裁�
 
   it('L3：发布流水线', () => {
     expect(classifyChange(['.github/workflows/release.yml']).level).toBe('L3')
-    expect(classifyChange(['scripts/build-sea.mjs']).level).toBe('L3')
+    expect(classifyChange(['scripts/build/build-sea.mjs']).level).toBe('L3')
   })
 
   it('取最高级：文档改动混入核心路径 → L2', () => {
