@@ -1,0 +1,15 @@
+{
+  "id": "2026-11-sync-precheck-fakehome-tilde",
+  "title": "多机同步向导预检用 expandHome 展开 ~/：该函数按 FAKE_HOME 沙箱语义展开（测试隔离依赖），dev 沙箱网关里用户填 ~/Library/CloudStorage/… 被展开进沙箱目录→恒报「目录不存在或无法读取」，整条 WebDAV/网盘向导在 dev 全废；生产（无 FAKE_HOME）恰巧正常故合入时未现形（2026-11-28 船东 dev 实测报障）",
+  "reviewRef": "86c7806^",
+  "fixedBy": "86c7806",
+  "files": [
+    "src/util/paths.ts",
+    "src/gateway/routes/syncsetup.ts"
+  ],
+  "expect": [
+    "expandRealHome",
+    "homedir"
+  ],
+  "note": "2026-11-28 船东报障回灌。修复=新增 expandRealHome（os.homedir() 语义，专为「指向机器上真实文件」的路径：网盘挂载点），precheck/setup 统一改用并落绝对路径进 sync.json；notfound 响应带 resolved 字段钉契约。审查教训：~ 展开有两套语义（沙箱数据路径 vs 真实资源路径），见路径工具函数被复用时要问「这个 ~ 指向谁的 home」；测试假红/假绿的另一半根因=验证网关从主仓启动（旧代码），必须从 worktree 起（vitest cwd 坑的网关版）。"
+}

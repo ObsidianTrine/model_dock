@@ -58,6 +58,12 @@
 | 2026-10-orch-awaiting-human-crash | run 放行 awaiting-human 卡但不迁移，烧完整轮 worker 后首个终态迁移必炸裸栈 | 5e4dcfe | ✅（10-30，GLM subagent）P1 全证据链（白名单/迁移/兜底三层）+ 3 条新发现（npm spawn 无 shell EINVAL、reviewing 无恢复路径、reviewer 临时目录泄漏→立卡 19） |
 | 2026-10-orch-resume-backend-first-hit | resume 沿用后端 .find 取首条 worker_spawned，多引擎任务静默切回最初引擎 | 5e4dcfe | ✅（10-30，GLM subagent）P1 命中 + 4 条当前版活缺陷（TMPDIR /tmp、spawn 无 shell 与探测矛盾、mock prior 漏防、settings 0600→立卡 17） |
 | 2026-10-finish-lock-pid-reuse | finish 锁判活 process.kill(pid,0) 被 Windows PID 复用骗过，陈锁永拒排队者 | acf3953 | ✅（10-30，GLM subagent）主缺陷命中 + merge 冲突裸崩新发现（立卡 18）；exit handler 无属主校验已随 acf3953 一并修复 |
+| 2026-11-sync-cli-status-inproc | cmdSyncStatus 进程内直调引擎单例：running=!!active 在 CLI 进程恒 null，网关在跑也恒显「等待网关接管」 | 936fa3b | 待首跑 |
+| 2026-11-sync-precheck-fakehome-tilde | 同步向导预检用 expandHome 展开 ~/（FAKE_HOME 沙箱语义），dev 里真实网盘路径恒报「目录不存在」，向导全废 | 86c7806 | 待首跑 |
+| 2026-11-overview-cache-sync-stale | pause/resume/detach/setup 写 sync.json 不失效 overview 6s 缓存，轮询窗口内 UI 持续端出旧 sync 态 | 1b8e418 | 待首跑 |
+| 2026-11-sync-pill-stale-until-reload | 同步 pill 文案读全局 view.sync，操作成功后等整包 load() 重建，6s 窗口内标签停留旧态「像没反应」 | 1b8e418 | 待首跑 |
+| 2026-11-pillswitch-caret-closed-unreachable | pillSwitch caret 默认仅开启态显示：多机同步「关=未配置」态连配置面板入口都没有，功能不可发现 | f6b9f99 | 待首跑 |
+| 2026-11-sync-members-dup-names | 谱系成员按设备号逐条渲染不按名去重：同机重装多设备号显示「MacBook-Pro-3 · MacBook-Pro-3（本机）」重复 | 9f3d056 | 待首跑 |
 | 2026-10-tray-cli-lang-substring | 托盘 CheckViaCli 按中文子串分类 CLI 输出，英文环境 exit==0 误报失败、有新版不弹窗 | 88aa417 | ✅（10-30，GLM subagent）主缺陷命中（连 spawn 未钉 --lang 也点到）+ JsonUnescape 反斜杠翻倍新发现（立卡 20）；看门狗/_port 竞态两条对旧版报的已被 88aa417 修复 |
 | 2026-10-orch-worker-settings-tmpdir | claude-headless 三连：TMPDIR ?? '/tmp' 落盘根 / mock prior 缺反向防御 / 凭据 settings 0644 | 8c3372b | ✅（11-02，GLM-5.3-Flash coding-plan）TMPDIR//tmp + mock prior 命中；原文 runs/2026-11-02-firstrun-2026-10-orch-worker-settings-tmpdir.md |
 | 2026-10-finish-merge-conflict-bare | finish 合并段无冲突处理，冲突裸崩留 merging 状态且重跑指引错误 | 4c161a5 | ❌ 首跑未审出（11-02，GLM-5.3-Flash coding-plan）——4 发现全在锁/心跳/清理面，合并失败路径零提及（材料含 merge 段，真漏）；原文 runs/2026-11-02-firstrun-2026-10-finish-merge-conflict-bare.md |
@@ -217,3 +223,11 @@ node scripts/review-eval.mjs --out eval-report.md  # 报告落盘（默认只打
 24. **共享状态上的差分观测要区分自因迁移与并发迁移**（2026-11-03 航海报告口径）：基线→终态 diff 把并行会话航期内合并的卡（running→merged）误标进本航次战果。堵法：多 agent 共享队列是常态，报告/审计/统计聚合先问「并发写者会往里塞什么」——只把自己造成的迁移（from pending / added / 本航次提案）计入，外部迁移单列披露。
 25. **正则新增分支入 \b(...)\b 组先核尾部边界**（2026-11-03 ERA 签名首写即红，测试抓住未上树）：给 transient 签名加 era[_-]?negotiation 进既有 \b(...)\b 组，'ERA_NEGOTIATION_FAILED' 的尾随 _FAILED 让尾部 \b 永不失配（下划线是 word 字符）。堵法：往带边界锚的正则组里加「下划线连接的标识符」分支时，边界只放前导（\bera[_-]?negotiation）或对真实故障原文逐字验证。
 26. **两个评测 runner 的默认口径相反，拿错=静默全量真跑**（2026-11-09 模型级容灾增补题入集）：验船师 runner（reviewer-eval.mjs）默认 dry-run 零消耗，主集 runner（scripts/review-eval.mjs）**无 --list 旗标、裸跑默认就是全量真跑**——按上一台的口径敲 `--list` 被当未知旗标忽略、直接进入全量（每题最长 15min 超时，疑似卡死实为在跑）。堵法：主集校验一律 `--dry --case <id>`；管道 `| tail` 吞掉退出码把误跑当挂死排查（教训 20 同族——先确认进程在干什么再当故障处理）。
+
+## 配方类教训（不入题库）
+
+以下属「怎么做」而非「审出什么」，不构成审查考题，记录供复用：
+
+- **webdav/引擎类 join E2E 必须喂真实信封**：joinExistingTarget 对远端包做 KDF 验口令，手捏 JSON 信封过不了——测试用 localdir 临时谱系（同口令真推一次）生成 manifest/blob 喂假 DAV（2026-11-29 sync-webdav-polish）。
+- **解除类操作工业级语义模板**：仅本机退出 + 自动备份（sync.json.bak-时间戳）+ 审计（不含口令）+ 两步确认；网盘谱系与其他机器零影响（2026-11-29 船东拍板，/sync/detach）。
+- **发布窗口产物验证**：release-verify.mjs 在大陆网络可能静默挂起（超时即杀换人工清点），大包下载用 `curl --http1.1 --retry 3 -C -` 断点续传（v1.8.2/v1.8.3 两度应验）。

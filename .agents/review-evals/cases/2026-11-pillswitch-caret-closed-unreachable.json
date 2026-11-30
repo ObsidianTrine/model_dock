@@ -1,0 +1,16 @@
+{
+  "id": "2026-11-pillswitch-caret-closed-unreachable",
+  "title": "kit pillSwitch 的 caret 默认仅开启态显示（caret.hidden=!st.on）：多机同步迁入服务工具行后若沿用，「关=未配置」态连配置面板入口都没有——功能在 UI 上不可发现不可配置，与「控制台开放同步配置」的迁移目标自相矛盾",
+  "reviewRef": "f6b9f99^",
+  "fixedBy": "f6b9f99",
+  "files": [
+    "src/gateway/ui/kit.ts",
+    "src/gateway/ui/page.ts",
+    "src/gateway/ui/syncsetup.ts"
+  ],
+  "expect": [
+    "caretAlways",
+    "caret"
+  ],
+  "note": "2026-11-29 迁移实施中的设计陷阱（船东两轮原型反馈收敛出的关键差异点）。修复=kit 加 caretAlways 选项（未开启态也显示 caret），多机同步主体点击按状态分流（未配置→向导；开启→暂停；暂停→恢复；冲突/错误→只开面板不盲目恢复），tone(on) 自由定色（冲突琥珀/错误红）；ui-kit.md 同步。审查教训：复用「状态开关」组件承载「配置入口」时，组件的隐含默认（caret=已开启附属品）会静默吃掉关态可达性——评审迁移类改动要逐状态过一遍「每个态怎么进入配置」。"
+}

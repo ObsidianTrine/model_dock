@@ -1,0 +1,14 @@
+{
+  "id": "2026-11-sync-pill-stale-until-reload",
+  "title": "多机同步 pill 文案走 syncState() 读全局 view.sync，onToggle 成功后仅 pill.set({on}) 并等整包 load() 重建 view——overview 6s TTL/SWR 窗口内标签停留旧态秒级，点击「像没反应」（2026-11-29 船东反馈）",
+  "reviewRef": "1b8e418^",
+  "fixedBy": "1b8e418",
+  "files": [
+    "src/gateway/ui/syncsetup.ts"
+  ],
+  "expect": [
+    "view.sync",
+    "syncPillRefresh"
+  ],
+  "note": "2026-11-29 船东反馈回灌。修复=POST 成功即本地补丁 view.sync.paused + syncPillRefresh()（标签瞬时翻转），load() 转背景收敛不挡反馈。审查教训：UI 文案派生自全局视图对象时，「先请求后整包刷新」的反馈链在存在缓存的视图上必然滞后——操作成功路径要做局部即时补丁；测试夹具须模拟真服务器翻新（夹具保持旧态会把后台 load 的收敛误判为回归）。"
+}

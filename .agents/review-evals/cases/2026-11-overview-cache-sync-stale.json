@@ -1,0 +1,15 @@
+{
+  "id": "2026-11-overview-cache-sync-stale",
+  "title": "pause/resume/detach/setup 只写 sync.json 不失效 overview 缓存（6s TTL+SWR）：控制台 5s 轮询在窗口内继续端出旧 sync 态——暂停后徽标/面板最慢 6s+ 仍显示旧状态，与「数秒内生效」承诺矛盾",
+  "reviewRef": "1b8e418^",
+  "fixedBy": "1b8e418",
+  "files": [
+    "src/gateway/routes/syncsetup.ts",
+    "src/gateway/overview-view.ts"
+  ],
+  "expect": [
+    "invalidateOverviewCache",
+    "OVERVIEW_TTL"
+  ],
+  "note": "2026-11-29 船东反馈「开/暂停点击像 BUG」的一半根因（另一半见 2026-11-sync-pill-stale-until-reload）。修复=四端点（setup/pause/resume/detach）状态变更后统一 invalidateOverviewCache()，routes 测试加 overviewCache 置空断言。审查教训：给「有缓存读侧」的字段新增写侧端点时，缓存失效清单要跟着写侧走——只看读写各自正确、不看失效链路，是缓存类 bug 的固定成因。"
+}

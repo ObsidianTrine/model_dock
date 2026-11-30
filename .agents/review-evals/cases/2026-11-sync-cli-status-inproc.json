@@ -1,0 +1,17 @@
+{
+  "id": "2026-11-sync-cli-status-inproc",
+  "title": "cmdSyncStatus 进程内直调引擎 syncStatus()：running=!!active 的引擎单例活在网关进程，CLI 进程恒 null——网关明明在跑，两台机器的 CLI 全部恒显「等待网关接管（网关运行中则数秒内自动开始）」，与控制台徽标/overview 权威态自相矛盾（2026-11-27 两台实测）",
+  "reviewRef": "936fa3b^",
+  "fixedBy": "936fa3b",
+  "files": [
+    "src/cli/sync.ts",
+    "src/sync/engine.ts",
+    "src/gateway/state/state-file.ts"
+  ],
+  "expect": [
+    "gatewayLive",
+    "overview",
+    "running"
+  ],
+  "note": "2026-11-27 多机同步接入实测发现。修复=gatewayLive() 探针在跑网关→GET /_modeldock/overview（x-modeldock-admin 头）取权威 sync 视图（1.5s 超时），探不到/401 回退本地 syncStatus()。审查教训：跨进程状态查询必须问权威来源——把「引擎单例」当可跨进程读取的全局态是本类 bug 的通用形态；另 /_modeldock/status 端点没有 sync 键（权威在 overview），打错端点会得出「引擎没挂」的假诊断（本会话排查时先踩过）。"
+}
