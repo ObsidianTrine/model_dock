@@ -41,7 +41,6 @@
 | 2026-10-realhome-write-through | 测试收尾 restoreHomes 后同步引擎长尾 tick 把测试配置整包写进真实 home：stopSyncEngine 不等在飞 tick、单例无 home 钉扎、tick 中途写盘路径随 env 漂移（2026-10-30 生产配置覆盖事故，P0） | f77dc02 | ❌（T31 首跑 glm-4.5-air 只报表层）→ ✅ 强审查者复跑审出（T31 同日 GLM-5.3-Flash，stopSyncEngine 机制命中，原文 runs/firstrun-sweep-realhome-write-through.md） |
 | 2026-10-jsonpath-tokenizer-regression | CORRECT-08 修复自带回归：tokenize 正则不消费段间「.」，多段点句式全部误判无法解析（develop HEAD 实测 12 例红含 2 例期望矛盾） | f77dc02 | ❌（T31 首跑 glm-4.5-air 弱模型真漏）→ ✅ 强审查者复跑审出（T31 同日 GLM-5.3-Flash，consumed/正则命中，原文 runs/firstrun-sweep-jsonpath-tokenizer-regression.md） |
 | 2026-10-finish-lock-wait-contract | 锁心跳改造合入未跑套件：finish-lock 夹具假设 fail-fast 默认，与 T13「默认有界等待 300s」契约冲突——develop test:workflow 3 例红，回归信号被红噪声淹没 | 92a78ac | ❌（T31 首跑 glm-4.5-air 弱模型真漏）→ ✅ 强审查者复跑审出（T31 同日 GLM-5.3-Flash，FINISH_LOCK_WAIT_SECONDS/300s/fail-fast 三关键词全中，原文 runs/firstrun-sweep-finish-lock-wait-contract.md） |
-| 2026-10-relay-failover-observability | failover 链三处可观测性 lie：数组体改写谎报 modelAfter、全候选 skip 耗尽降级 502 吞 status/hint、replayed_from 只记最后一跳（CORRECT-09） | bf730c6 | ❌（T31 首跑 glm-4.5-air 只报表层）→ ✅ 强审查者复跑审出（T31 同日 GLM-5.3-Flash，三处 lie 逐条定位 relay.ts:334/:637-639/:594-613，原文 runs/firstrun-sweep-relay-failover-observability.md） |
 | 2026-10-daemon-stderr-pipe-pin | `gateway start --daemon` 就绪后 CLI 不返回：child.stderr 管道读端钉住事件循环，CLI 等 stdout 结束等不到（CORRECT-07，P1） | 07cfca4 | ✅ 审出（T31 强审查者首跑 2026-10-31，GLM-5.3-Flash，stderr/unref/pipe 三关键词全中，原文 runs/firstrun-sweep-daemon-stderr-pipe-pin.md；此前入库漏表行，本行补记） |
 | 2026-10-jsonpath-lenient-parse | CORRECT-08 三处宽容解析：括号句式静默写歪键 / star 裸崩 TypeError / 对象上下文下标落键 "0"（fd235ea 修复） | fd235ea | ✅ 审出（T31 强审查者首跑 2026-10-31，GLM-5.3-Flash，tokenize/setpath 命中，原文 runs/firstrun-sweep-jsonpath-lenient-parse.md；此前入库漏表行，本行补记） |
 | 2026-10-tray-win32-basename | trayPidsFromProcessLines 用平台相关 path.basename 切 Windows CIM 反斜杠命令行，非 Windows 宿主整类托盘行不命中：9 例单测红恰逢 runner 短缺漏进 develop（生产行为恰因 win32 上两 basename 同义而未坏、更隐蔽） | d6c0a9f | ❌ 首跑未审出（10-30，GLM subagent）——4 个真发现全在别处（:77 未闭引号截尾 / :277、:298 静默回滚 / :362 幻影清理 / unix 枚举失败即弃），path.basename 平台语义没进视野：审查者抠了紧邻目标行的引号解析却没问「输入什么平台格式、解析端跑在哪」。首道平台解析题漏报实录，REVIEW.md 平台解析堵法待下次全量跑分一并评估；原文见 runs/2026-10-30-batch3-2026-10-tray-win32-basename.md |
@@ -231,3 +230,7 @@ node scripts/review-eval.mjs --out eval-report.md  # 报告落盘（默认只打
 - **webdav/引擎类 join E2E 必须喂真实信封**：joinExistingTarget 对远端包做 KDF 验口令，手捏 JSON 信封过不了——测试用 localdir 临时谱系（同口令真推一次）生成 manifest/blob 喂假 DAV（2026-11-29 sync-webdav-polish）。
 - **解除类操作工业级语义模板**：仅本机退出 + 自动备份（sync.json.bak-时间戳）+ 审计（不含口令）+ 两步确认；网盘谱系与其他机器零影响（2026-11-29 船东拍板，/sync/detach）。
 - **发布窗口产物验证**：release-verify.mjs 在大陆网络可能静默挂起（超时即杀换人工清点），大包下载用 `curl --http1.1 --retry 3 -C -` 断点续传（v1.8.2/v1.8.3 两度应验）。
+
+## 已删题台账
+
+- 2026-10-relay-failover-observability（2026-11-30 删）：reviewRef/fixedBy 指向 bf730c6，对象不在本仓历史（疑 rebase 前的提交），全量 --dry/跑分必炸；修复内容（CORRECT-09 failover 三处可观测性 lie）已在 README 上方 failover 相关行有覆盖。
