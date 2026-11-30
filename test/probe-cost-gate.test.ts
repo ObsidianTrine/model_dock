@@ -365,7 +365,7 @@ describe('probe-cost-gate · POST /_modeldock/probe/run 确认 token 闸', () =>
   it('ctx 确认模式：二段 confirmToken 即人工当场拍板 → 直接放行，全程不生成待确认单（evolve-confirm-inline）', async () => {
     const up = await startCanaryUpstream()
     const cfg = endpointCfg(up.port)
-    cfg.providers.pv.models.m1.context_window = 100_000 // 声明档位：no-claim 前置闸需要
+    cfg.providers.pv.models!.m1.context_window = 100_000 // 声明档位：no-claim 前置闸需要
     const t = await setupEndpoint(cfg)
     try {
       // 第一段：needConfirm（闸在引擎运行期，计划期不建票、零上游请求）
