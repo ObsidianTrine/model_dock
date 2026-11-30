@@ -1721,11 +1721,13 @@ describe('桌面控制台 DOM（happy-dom 挂载）', () => {
     EVOLVE_FIXTURE.decide = undefined
   }
 
-  it('元数据进化面板：待确认花费卡渲染（evolve-confirm-inline）——provider/model/预估 + 批准调 /evolve/confirm + 重拉；count 徽标含票数', async () => {
+  it('元数据进化面板暂隐（hide-evolve-ui 船东决策）+ 回开功能完好：hidden 态零请求；待确认花费卡渲染（evolve-confirm-inline）——批准调 /evolve/confirm + 重拉；count 徽标含票数', async () => {
     const calls: Array<{ url: string; body?: unknown }> = []
+    let proposalsCalls = 0
     const prev = globalThis.fetch
     vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
       const p = String(url).split('?')[0]
+      if (p === '/_modeldock/evolve/proposals') proposalsCalls++
       if (p === '/_modeldock/evolve/confirm') {
         calls.push({ url: String(url), body: init && init.body ? JSON.parse(String(init.body)) : undefined })
         return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }), text: () => Promise.resolve('{"ok":true}') })
@@ -1737,6 +1739,17 @@ describe('桌面控制台 DOM（happy-dom 挂载）', () => {
       EVOLVE_FIXTURE.pendings = [{ id: 'cafe0000cafe0000', provider: 'coding-plan', model: 'glm-5.4', estimate: 900000, at: Date.now() }]
       mountPage()
       await flush()
+      // 暂隐态：卡 hidden、首屏零拉取（loadEvolve 守卫）
+      const card = document.getElementById('evolveCard') as HTMLElement
+      expect(card.hidden).toBe(true)
+      expect(proposalsCalls).toBe(0)
+      // 回开（恢复入口=删 hidden）：visibilitychange 重拉走同一守卫路径，功能完好。
+      // 断言增量口径（0→>0）：mountPage 重复挂载会累积 visibilitychange 监听器，单次 dispatch
+      // 会触发多次重拉，绝对次数不稳定
+      card.hidden = false
+      document.dispatchEvent(new Event('visibilitychange'))
+      await flush()
+      expect(proposalsCalls).toBeGreaterThan(0)
       const box = document.getElementById('evolveBox') as HTMLElement
       // 待确认卡：服务/模型 + 待确认花费 pill + 垫包预估 + 30 分钟口径；无提案也照常出卡（不落「无待审提案」）
       expect(box.textContent).toContain('coding-plan / glm-5.4')
@@ -1751,7 +1764,8 @@ describe('桌面控制台 DOM（happy-dom 挂载）', () => {
       expect(calls.some((c) => c.url.endsWith('/evolve/confirm') && (c.body as { id?: string })?.id === 'cafe0000cafe0000')).toBe(true)
       expect(document.querySelectorAll('#toastWrap .toast').length).toBeGreaterThan(0)
       EVOLVE_FIXTURE.pendings = []
-      mountPage()
+      card.hidden = false
+      document.dispatchEvent(new Event('visibilitychange'))
       await flush()
       expect((document.getElementById('evolveBox') as HTMLElement).textContent).toContain('无待审提案')
     } finally {
@@ -1764,13 +1778,18 @@ describe('桌面控制台 DOM（happy-dom 挂载）', () => {
     try {
       mountPage()
       await flush()
+      expect((document.getElementById('evolveCard') as HTMLElement).hidden).toBe(true) // 暂隐态（回开=删 hidden）
+      const card = document.getElementById('evolveCard') as HTMLElement
+      card.hidden = false
+      document.dispatchEvent(new Event('visibilitychange'))
+      await flush()
       const box = document.getElementById('evolveBox') as HTMLElement
       // 默认夹具 enabled=false：引导文案（含 [evolve] 开启方法），不渲染「无待审提案」
       expect(box.textContent).toContain('元数据进化未开启')
       expect(box.textContent).toContain('[evolve]')
       expect(box.textContent).not.toContain('无待审提案')
       EVOLVE_FIXTURE.enabled = true
-      mountPage()
+      document.dispatchEvent(new Event('visibilitychange'))
       await flush()
       expect((document.getElementById('evolveBox') as HTMLElement).textContent).toContain('无待审提案')
     } finally {
@@ -1794,6 +1813,10 @@ describe('桌面控制台 DOM（happy-dom 挂载）', () => {
       EVOLVE_FIXTURE.enabled = true
       EVOLVE_FIXTURE.proposals = [{ ...EVOLVE_PROPOSAL }, { ...EVOLVE_PROPOSAL, id: 'e5e5e5e5e5e5e5e5', severity: 'info', field: 'capabilities', old_value: null, new_value: ['vision'] }]
       mountPage()
+      await flush()
+      const card = document.getElementById('evolveCard') as HTMLElement
+      card.hidden = false // 回开（暂隐默认态；恢复入口=page.ts 删 hidden）
+      document.dispatchEvent(new Event('visibilitychange'))
       await flush()
       const box = document.getElementById('evolveBox') as HTMLElement
       // warn 优先排序：冲突 pill 在前；diff 两端呈现（旧值 → 新值加粗）+ 来源标注；count 徽标
