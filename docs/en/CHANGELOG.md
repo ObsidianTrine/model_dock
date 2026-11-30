@@ -5,7 +5,13 @@
 
 This file records ModelDock's version history. The format follows [Keep a Changelog](https://keepachangelog.com/en-US/1.1.0/).
 
-## [Unreleased]
+## [1.9.0] - 2026-11-30
+
+Multi-machine sync goes visual and config-package imports are reshaped, rate-limit backoff no longer interrupts running tasks, Windows firewall auto-allow; the model-metadata self-evolution engine (experimental) ships; a round of probe budget and badge polish.
+
+### Added
+
+- **Model metadata self-evolution engine (experimental)**: model metadata (context window, capability tags) gets more accurate with real usage — a daily three-way reconciliation across the built-in catalog, the online model directory and local probe measurements produces structured proposals (old value, new value, provenance) on every conflict or stale entry, adjudicated one by one via `modeldock evolve list / show / approve / reject / prune`; every change follows "proposal → your approval → then it settles", and the app's own behavior is never modified. Defaults to confirm mode: read-only reconciliation runs automatically, while spendy context probing first issues a "pending spend" ticket (30-minute release window) awaiting your approval, with an independent monthly budget and a per-run padding clamp to prevent runaway cost (the `[evolve]` config section — see the usage guide's "Metadata self-evolution" chapter). The console panel is not shown this release; CLI and config work as usual.
 
 ### Improved
 
@@ -35,12 +41,18 @@ This file records ModelDock's version history. The format follows [Keep a Change
 - **The "Reconfigure…" button on the detach-success view is right-aligned**: the button on the post-detach confirmation page was still left-aligned (one more button row that slipped through); four scattered inline right-alignment workarounds across the sync wizard and done pages are also consolidated into a single button-row component, so button-row alignment now has one definition site.
 - **Multi-machine sync is now configurable from the console**: a "Sync" switch joins the services toolbar next to "Mobile console" — one click to pause/resume, and the caret opens the sync panel (target, revision, members, conflict/error at a glance) with the built-in setup wizard: after entering the drive folder it auto-pre-checks and tells you clearly whether you will "join an existing lineage" or "create rev 1"; a wrong path or an unfinished drive sync raises an amber warning that blocks accidental islands (the silent-island trap of the CLI era). The panel also offers "Detach": local-only exit (auto-backed up; the drive lineage and other machines are unaffected). Zero CLI required.
 - **Multi-machine sync now supports WebDAV drives**: the setup wizard gains a "WebDAV" target type — enter the URL, subfolder, username and app password to join an existing lineage on Jianguoyun / Nextcloud / Synology and the like (auto pre-check once all four fields are filled; credentials are used only for the connection check and key derivation, never logged). Panel and detach-confirm buttons are now right-aligned, and the sync panel gets the same framed look as the mobile-console panel.
+- **Probe progress is now visible live**: during a multi-round health check the diagnostics button used to just spin; it now shows "sample n/3 · round m/5", so the total of 15 requests is predictable.
+- **The health badge is back to always-on**: service-card health badges return to "shown whenever a verdict exists" (healthy green included); blank means probes have never run — the previous release's "only when abnormal" rule is retired, so health state is readable at a glance.
+- **Two security hardenings**: static security scan alerts are now at zero — the negative cache for failed model-list pulls no longer uses password-hash-class functions (an in-process trusted domain needs no fingerprinting), and admin route dispatch became a traversal with equality matching; no behavior change.
 
 - **Probe verdict evidence no longer keeps a stale "unverified" flag**: when a multi-sample consensus probe settles into a stable state, the winning evidence could permanently carry the conflict-period "unverified" marker on disk and in views, making a verified conclusion look unverified; consensus buffers now store clean evidence, so the settled verdict matches the actual measurement.
 - **The shared direct-connection pool is no longer torn down**: with a service set to "follow environment-variable proxy" while no proxy variable is set, a console switch or config hot reload closed the pool shared by all direct services — every direct request then failed with "client is destroyed" until the gateway was restarted. The shared pool now survives config reloads, and proxy caches are keyed by the resolved proxy address (env changes take effect instead of freezing the first result).
 
 - **cc-switch official login rows no longer falsely report "TOML parse error"**: the OpenAI official login row carries no custom config (empty config) and was previously treated as a corrupted config, producing an unusable diagnostic entry; it is now skipped silently.
 - **cc-switch database read failures now report the real cause**: when the built-in SQLite fails to read the database (locked or corrupted file), the error used to be swallowed while falling back to the external sqlite3 command, so the reported message came from the command layer and masked the real cause; the true error is now surfaced directly.
+- **Streaming models' probe spend is no longer under-counted**: streaming probes previously received no usage report, so spend was recorded as empty — budget consumption and the "probe self-usage" meter both ran below reality; spend is now recorded faithfully and the budget gate and meter read true again.
+- **The console overview no longer snaps back to stale state**: when a config change (e.g. toggling autostart) landed while a refresh was in flight, the in-flight old result overwrote the page; refreshes now carry a generation guard and stale results are always dropped.
+- **Three interaction fixes in merge-import review**: confirming no longer double-submits (options and buttons lock while a run is in flight); the review page's progress indicator no longer overflows when long; selecting more than 16 packages at once now errors explicitly instead of silently truncating.
 
 ## [1.8.3] - 2026-11-27
 
@@ -731,7 +743,8 @@ ModelDock's first public release: bring every AI client's upstream configuration
 [1.8.3]: https://github.com/ObsidianTrine/model_dock/compare/v1.8.2...v1.8.3
 [1.8.2]: https://github.com/ObsidianTrine/model_dock/compare/v1.8.1...v1.8.2
 [1.8.1]: https://github.com/ObsidianTrine/model_dock/compare/v1.8.0...v1.8.1
-[Unreleased]: https://github.com/ObsidianTrine/model_dock/compare/v1.8.2...HEAD
+[Unreleased]: https://github.com/ObsidianTrine/model_dock/compare/v1.9.0...HEAD
+[1.9.0]: https://github.com/ObsidianTrine/model_dock/compare/v1.8.3...v1.9.0
 [1.8.0]: https://github.com/ObsidianTrine/model_dock/compare/v1.7.3...v1.8.0
 [1.7.3]: https://github.com/ObsidianTrine/model_dock/compare/v1.7.2...v1.7.3
 [1.7.2]: https://github.com/ObsidianTrine/model_dock/compare/v1.7.1...v1.7.2

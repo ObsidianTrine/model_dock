@@ -58,7 +58,7 @@ sequenceDiagram
 | **Non-invasive & revertible** | Before `attach`, your existing configs are read-only; every write to a client config is auto-snapshotted, `detach` / `restore` revert in one command |
 | **Always-on** | `gateway install` registers auto-start with crash restart; a permanent macOS menu bar / Windows tray entry keeps the gateway running when the console window closes; "Lightweight mode" collapses everything to the tray |
 | **Web & phone console** | Switching routes, scheduled switching, key replacement and client onboarding all have a GUI; the status line shows today's requests and estimated cost in real time; scan a QR code to open the compact phone console on your LAN (off by default, one-click enable) |
-| **Portability & multi-machine sync** | Export / import passphrase-encrypted config packages, or a 10-minute one-time share link; `modeldock sync setup` targets a WebDAV drive or a local sync folder — changes across your computers converge both ways, conflicts never lose data |
+| **Portability & multi-machine sync** | Export / import passphrase-encrypted config packages (**preview, tick, then apply** — additive by default), or a 10-minute one-time share link; the console "Sync" switch + setup wizard, or `modeldock sync setup`, targets a WebDAV drive or a local sync folder — changes across your computers converge both ways, conflicts never lose data |
 | **Upgrades & extensibility** | `modeldock update` upgrades in one command: new versions are prefetched in the background so one click installs in seconds; built-in adapters (Claude Code / ZCode / Codex and more, 8 kinds) plus declarative packs for zero-code onboarding; existing configs import from cc-switch / claude-code-router / one-api and more |
 
 ## Quick start
@@ -125,8 +125,11 @@ modeldock gateway status        # gateway running & auto-start service state
 modeldock gateway rotate-token  # rotate the admin token; all existing logins expire
 modeldock update                # one-command upgrade: download → verify → replace → auto-restart gateway (--check to look only)
 modeldock model refresh <id>    # fetch the upstream model list automatically
+modeldock evolve list           # metadata self-evolution proposals (experimental): approve / reject one by one
 modeldock config export         # move to a new computer: export a passphrase-encrypted package (services/routes/presets/schedules, keys included)
-modeldock config import <file>  # import on the new computer: preview what will be replaced → confirm → auto-backup then apply
+modeldock config import <file>  # import a config package: preview → tick → apply selected (additive by default, full replace optional)
+modeldock config merge <files>  # merge several config packages: dedupe + health annotations, tick and write once
+modeldock provider test <id>    # service health check: 15 probes give a verdict (per-key audit for key pools)
 modeldock sync setup            # multi-machine auto-sync: target = WebDAV drive / local sync folder, changes converge both ways
 modeldock detach <harness>      # restore the pre-attach original config
 modeldock harness restore <harness>  # revert to any snapshot (--list to show); detach is a full revert
