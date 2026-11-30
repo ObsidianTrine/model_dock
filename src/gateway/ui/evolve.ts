@@ -37,20 +37,31 @@ export const UI_JS_EVOLVE = `  var evolveData = null // 最近一次 /evolve/pro
     if (!box) return
     var d = evolveData
     var ps = (d && d.proposals) || []
+    // 待确认花费单（confirm 模式）：无人在场的自动/周期 ctx 触发在此等人工放行——手动路径
+    // 已在弹层/CLI 当场确认（probe/run 二段打放行标记），不再产生此类票（evolve-confirm-inline）
+    var pends = (d && d.pendings) || []
     if (count) {
-      count.textContent = ps.length + ' ' + t('待审', 'pending')
-      count.hidden = ps.length === 0
+      count.textContent = (ps.length + pends.length) + ' ' + t('待审', 'pending')
+      count.hidden = ps.length + pends.length === 0
     }
     // 总闸未开：不渲染空态（空态语义 = 开着但暂无提案），给可操作的开户引导
     if (d && d.enabled === false) {
       box.innerHTML = '<p class="empty">' + esc(t('元数据进化未开启。在 config.toml 里加 [evolve] 段并设 enabled = true 后，探针实测与模型目录对出的差异才会生成提案；当前不产生任何提案。', 'Metadata evolution is off. Add an [evolve] section with enabled = true in config.toml; only then do probe/catalog differences become proposals. Nothing runs right now.')) + '</p>'
       return
     }
-    if (!ps.length) {
+    if (!ps.length && !pends.length) {
       box.innerHTML = '<p class="empty">' + esc(t('无待审提案', 'No pending proposals')) + '</p>'
       return
     }
-    box.innerHTML = ps.map(function (p) {
+    // 待确认花费卡排在提案前（更紧急：放行窗口 30 分钟 TTL）；提案行结构保持不变
+    var html = pends.map(function (p) {
+      return '<div class="service"><div class="info"><span class="name">' + esc(p.provider) + ' / ' + esc(p.model) + '</span> ' +
+        '<span class="pill warn">' + esc(t('待确认花费', 'Pending spend')) + '</span>' +
+        '<br><span class="meta">' + esc(t('垫包预估 ', 'Pad estimate ')) + (p.estimate != null ? p.estimate : '?') + esc(t(' tokens · 批准后 30 分钟内放行', ' tokens · approval releases it for 30 minutes')) + '</span></div>' +
+        '<span><button class="btn small primary" data-evconfirm="' + esc(p.id) + '" title="' +
+        t('放行该模型的垫包探测：30 分钟内有效，过期未用需重新触发生成', 'Release the padded probe for this model: valid for 30 minutes; re-trigger to create a fresh one after expiry') + '">' + esc(t('批准', 'Approve')) + '</button></span></div>'
+    }).join('')
+    html += ps.map(function (p) {
       var sev = p.severity === 'warn'
         ? '<span class="pill warn">' + t('冲突', 'Conflict') + '</span> '
         : '<span class="pill dim">' + t('信息', 'Info') + '</span> '
@@ -63,12 +74,29 @@ export const UI_JS_EVOLVE = `  var evolveData = null // 最近一次 /evolve/pro
         '<button class="btn small danger" data-evreject="' + esc(p.id) + '" title="' +
         t('拒绝该差异：同样的（字段，旧值 → 新值）以后不再提案', 'Reject this diff: the same (field, old → new) will never be proposed again') + '">' + t('拒绝', 'Reject') + '</button></span></div>'
     }).join('')
+    box.innerHTML = html
+    Array.prototype.forEach.call(box.querySelectorAll('[data-evconfirm]'), function (b) {
+      b.onclick = function () { evolveConfirmSpend(b.getAttribute('data-evconfirm')) }
+    })
     Array.prototype.forEach.call(box.querySelectorAll('[data-evapprove]'), function (b) {
       b.onclick = function () { evolveDecide('approve', b.getAttribute('data-evapprove')) }
     })
     Array.prototype.forEach.call(box.querySelectorAll('[data-evreject]'), function (b) {
       b.onclick = function () { evolveDecide('reject', b.getAttribute('data-evreject')) }
     })
+  }
+
+  // 待确认花费批准：点击即执行（同 evolveDecide 先例），成功 toast + 重拉；错误写本区块 msg 槽
+  function evolveConfirmSpend(id) {
+    setEvolveMsg('')
+    api('/evolve/confirm', { method: 'POST', body: JSON.stringify({ id: id }) })
+      .then(function () {
+        toast('✓ ' + t('已放行：30 分钟内该模型的垫包探测直接执行', 'Released: padded probes for this model run directly for 30 minutes'), true)
+        return loadEvolve()
+      })
+      .catch(function (e) {
+        setEvolveMsg(t('放行失败：', 'Approval failed: ') + e.message, 'err')
+      })
   }
 
   // 批准/拒绝：点击即执行（同 clients.ts detach 先例），成功 toast + 重拉列表；错误写本区块

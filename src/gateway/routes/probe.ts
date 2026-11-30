@@ -7,7 +7,8 @@ import type { GatewayRuntime, ProviderAvailability } from '../state.js'
 import { reloadRuntime } from '../state.js'
 import { buildProbePlan, makeRelayProbeTransport, probeConfigView, runProbeSuite, clearProbeRunProgress, registerProbeRunProgress } from '../probe/engine.js'
 import { probeBudgetState, probeMonthBreakdown, probeSpendSeries, readProbeLedger } from '../probe/ledger.js'
-import { PROBE_REGISTRY, getProbeDef } from '../probe/registry.js'
+import { PROBE_REGISTRY, CTX_PROBE_ID, getProbeDef } from '../probe/registry.js'
+import { ctxMarkConfirmed } from '../probe/ctxgate.js'
 import { getProbeRunner } from '../probe/runners/index.js'
 import { probeVerdictTimeline, probeVerdictTimelinePage, probeVerdictView } from '../probe/verdict.js'
 
@@ -110,6 +111,10 @@ export async function hProbeRun(c: AdminCtx): Promise<void> {
     providerId,
     bi('{probes} × {n} 目标 · 预估 {e} tokens', '{probes} × {n} targets · estimate {e} tokens', { probes: probeIds.join(','), n: plan.planned, e: plan.estimate })
   )
+  // 二段 confirmToken 已验 = 人工当场拍板本次花费：ctx 直接打放行标记（evolve-confirm-inline），
+  // 不再转待确认单让人去面板批第二次——待确认单只留给无人在场的自动/周期触发。
+  // plan.model 即引擎目标解析结果（resolveProbeModel），与闸的 (provider, model) 键一致
+  if (probeIds.includes(CTX_PROBE_ID) && plan.model) ctxMarkConfirmed(rt, providerId, plan.model)
   // 轮次进度（p14-progress）：runId 可选（前端生成，字符白名单净化）；注册建位 → 运行 →
   // finally 删。非法/缺席不拦运行——进度是体验增强，不属正确性
   const runId = typeof b.runId === 'string' ? b.runId.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64) : ''

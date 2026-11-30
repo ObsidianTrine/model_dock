@@ -111,10 +111,11 @@ const SYNC_PAUSE_FIXTURE: Record<string, any> = { ok: true, paused: true }
 /** /_modeldock/lan 夹具（防火墙警示显隐用例按需改写；enabled/platform/firewall 三键） */
 const LAN_STATUS_FIXTURE: Record<string, any> = { ok: true, enabled: false, platform: 'win32', firewall: 'ok' }
 /** /_modeldock/evolve/* 夹具（元数据进化面板用例按需改写；默认 enabled=false 引导态） */
-const EVOLVE_FIXTURE: { ok: boolean; enabled: boolean; proposals: any[]; decide?: { ok: true } | { error: true } } = {
+const EVOLVE_FIXTURE: { ok: boolean; enabled: boolean; proposals: any[]; pendings: any[]; decide?: { ok: true } | { error: true } } = {
   ok: true,
   enabled: false,
   proposals: [],
+  pendings: [],
 }
 
 /** stub fetch：已知端点回夹具，未知端点回 {ok:true} 并打日志（spike 期便于发现漏配） */
@@ -140,7 +141,8 @@ function stubFetch(): void {
     '/_modeldock/sync/pause': () => ({ body: SYNC_PAUSE_FIXTURE }),
     '/_modeldock/sync/resume': () => ({ body: { ok: true, paused: false } }),
     '/_modeldock/merge/apply': () => ({ body: { ok: true, report: { providers: [], profiles: [], presetCount: 0, scheduleRules: 0, overwrittenProviders: [], skippedProfiles: [] }, droppedProfiles: [] } }),
-    '/_modeldock/evolve/proposals': () => ({ body: { ok: true, enabled: EVOLVE_FIXTURE.enabled, proposals: EVOLVE_FIXTURE.proposals } }),
+    '/_modeldock/evolve/proposals': () => ({ body: { ok: true, enabled: EVOLVE_FIXTURE.enabled, proposals: EVOLVE_FIXTURE.proposals, pendings: EVOLVE_FIXTURE.pendings } }),
+    '/_modeldock/evolve/confirm': () => ({ body: { ok: true } }),
     '/_modeldock/evolve/approve': () => EVOLVE_FIXTURE.decide && 'error' in EVOLVE_FIXTURE.decide ? { body: { ok: false, error: 'boom' }, raw: '{"ok":false,"error":"boom"}' } : { body: { ok: true } },
     '/_modeldock/evolve/reject': () => EVOLVE_FIXTURE.decide && 'error' in EVOLVE_FIXTURE.decide ? { body: { ok: false, error: 'boom' }, raw: '{"ok":false,"error":"boom"}' } : { body: { ok: true } },
   }
@@ -1778,8 +1780,48 @@ describe('桌面控制台 DOM（happy-dom 挂载）', () => {
   function resetEvolve(): void {
     EVOLVE_FIXTURE.enabled = false
     EVOLVE_FIXTURE.proposals = []
+    EVOLVE_FIXTURE.pendings = []
     EVOLVE_FIXTURE.decide = undefined
   }
+
+  it('元数据进化面板：待确认花费卡渲染（evolve-confirm-inline）——provider/model/预估 + 批准调 /evolve/confirm + 重拉；count 徽标含票数', async () => {
+    const calls: Array<{ url: string; body?: unknown }> = []
+    const prev = globalThis.fetch
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+      const p = String(url).split('?')[0]
+      if (p === '/_modeldock/evolve/confirm') {
+        calls.push({ url: String(url), body: init && init.body ? JSON.parse(String(init.body)) : undefined })
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }), text: () => Promise.resolve('{"ok":true}') })
+      }
+      return (prev as (u: string, i?: RequestInit) => unknown)(String(url), init)
+    })
+    try {
+      EVOLVE_FIXTURE.enabled = true
+      EVOLVE_FIXTURE.pendings = [{ id: 'cafe0000cafe0000', provider: 'coding-plan', model: 'glm-5.4', estimate: 900000, at: Date.now() }]
+      mountPage()
+      await flush()
+      const box = document.getElementById('evolveBox') as HTMLElement
+      // 待确认卡：服务/模型 + 待确认花费 pill + 垫包预估 + 30 分钟口径；无提案也照常出卡（不落「无待审提案」）
+      expect(box.textContent).toContain('coding-plan / glm-5.4')
+      expect(box.textContent).toContain('待确认花费')
+      expect(box.textContent).toContain('900000')
+      expect(box.textContent).toContain('30 分钟')
+      expect(box.textContent).not.toContain('无待审提案')
+      expect((document.getElementById('evolveCount') as HTMLElement).textContent).toContain('1')
+      // 批准：POST /evolve/confirm 带 id；成功 toast + 重拉（重拉后夹具票已清 → 卡消失）
+      ;(box.querySelector('[data-evconfirm="cafe0000cafe0000"]') as HTMLElement).click()
+      await flush()
+      expect(calls.some((c) => c.url.endsWith('/evolve/confirm') && (c.body as { id?: string })?.id === 'cafe0000cafe0000')).toBe(true)
+      expect(document.querySelectorAll('#toastWrap .toast').length).toBeGreaterThan(0)
+      EVOLVE_FIXTURE.pendings = []
+      mountPage()
+      await flush()
+      expect((document.getElementById('evolveBox') as HTMLElement).textContent).toContain('无待审提案')
+    } finally {
+      resetEvolve()
+      vi.stubGlobal('fetch', prev)
+    }
+  })
 
   it('元数据进化面板：enabled=false 出开户引导（不出空态）；开着无提案出「无待审提案」空态', async () => {
     try {
