@@ -1884,6 +1884,10 @@ describe('多机同步工具行 pillSwitch 与面板（sync-panel-relocate）', 
       ;(document.getElementById('syncCaret') as HTMLElement).click()
       await flush()
       expect(document.getElementById('syncPanelBody')!.textContent).toContain('已同步到')
+      // 面板按钮统一 small 档（fix-sync-btn-small）：裸 .btn 是 fs-md 大字，与面板 fs-sm 正文
+      // 不符（向导提交按钮本就是 btn small）——状态面板两按钮断言 small；danger 保持语义色
+      expect((document.getElementById('syncReconfigBtn') as HTMLElement).className).toContain('small')
+      expect((document.getElementById('syncDetachBtn') as HTMLElement).className).toContain('small danger')
       expect((document.getElementById('syncMembersVal') as HTMLElement).textContent).toContain('MacBook-Pro-3（本机）')
       expect((document.getElementById('syncMembersVal') as HTMLElement).textContent).toContain('WIN-G5XK2')
 

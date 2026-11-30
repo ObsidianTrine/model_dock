@@ -117,8 +117,8 @@ export const UI_JS_SYNCSETUP = `  // ===== 多机同步：工具行 pillSwitch +
         '<div>' + esc(t('谱系成员：', 'Lineage members: ')) + '<span id="syncMembersVal">' + esc(t('读取中…', 'loading…')) + '</span></div>' +
       '</div>' + conflict +
       '<div class="actions right">' +
-        '<button type="button" class="btn" id="syncReconfigBtn">' + esc(t('重新配置…', 'Reconfigure…')) + '</button>' +
-        '<button type="button" class="btn danger" id="syncDetachBtn">' + esc(t('解除同步…', 'Detach…')) + '</button>' +
+        '<button type="button" class="btn small" id="syncReconfigBtn">' + esc(t('重新配置…', 'Reconfigure…')) + '</button>' +
+        '<button type="button" class="btn small danger" id="syncDetachBtn">' + esc(t('解除同步…', 'Detach…')) + '</button>' +
       '</div>'
     document.getElementById('syncReconfigBtn').onclick = function () { syncRenderWizard() }
     document.getElementById('syncDetachBtn').onclick = function () { syncRenderDetach() }
@@ -337,7 +337,7 @@ export const UI_JS_SYNCSETUP = `  // ===== 多机同步：工具行 pillSwitch +
       (r.envKeyRefs && r.envKeyRefs.length ? '<p class="shint" style="color:var(--warn)">' + esc(t('以下服务的 key 走环境变量引用，不随同步迁移：', 'These services reference keys via env vars, which do not travel with sync: ')) + esc(r.envKeyRefs.join(', ')) + '</p>' : '') +
       (r.missingKeys && r.missingKeys.length ? '<p class="shint" style="color:var(--warn)">' + esc(t('以下服务的 key 未能随包迁移（导出机上已读取不到），导入后需补填：', 'These service keys could not travel (unreadable at the source); re-enter them after joining: ')) + esc(r.missingKeys.join(', ')) + '</p>' : '') +
       '<p class="shint">' + esc(t('同步口令请妥善保管——遗忘后已同步密文无法恢复（无后门）。', 'Keep the sync passphrase safe — a forgotten passphrase means the synced ciphertext is unrecoverable (no backdoor).')) + '</p>' +
-      '<div class="actions right"><button type="button" class="btn" id="syncDoneBtn">' + esc(t('查看同步状态', 'View sync status')) + '</button></div>'
+      '<div class="actions right"><button type="button" class="btn small" id="syncDoneBtn">' + esc(t('查看同步状态', 'View sync status')) + '</button></div>'
     document.getElementById('syncDoneBtn').onclick = function () {
       var s = view && view.sync
       if (s && s.mode !== 'off') syncRenderStatus()
@@ -360,8 +360,8 @@ export const UI_JS_SYNCSETUP = `  // ===== 多机同步：工具行 pillSwitch +
         (s && s.devid ? '<div>' + esc(t('本机设备：', 'This device: ')) + '<span class="mono">' + esc(s.devid) + '</span></div>' : '') +
       '</div>' +
       '<div class="actions right">' +
-        '<button type="button" class="btn" id="syncDetachCancel">' + esc(t('取消', 'Cancel')) + '</button>' +
-        '<button type="button" class="btn danger" id="syncDetachGo">' + esc(t('确认解除', 'Detach')) + '</button>' +
+        '<button type="button" class="btn small" id="syncDetachCancel">' + esc(t('取消', 'Cancel')) + '</button>' +
+        '<button type="button" class="btn small danger" id="syncDetachGo">' + esc(t('确认解除', 'Detach')) + '</button>' +
       '</div>'
     document.getElementById('syncDetachCancel').onclick = function () { syncRenderStatus() }
     document.getElementById('syncDetachGo').onclick = function () {
@@ -377,7 +377,7 @@ export const UI_JS_SYNCSETUP = `  // ===== 多机同步：工具行 pillSwitch +
               '<div class="kv">' + esc(t('推拉已停止，本机配置保持不变；网盘谱系与其他机器不受影响。', 'Push/pull stopped; local config untouched; the drive lineage and other machines are unaffected.')) +
               (r.backup ? '<br>' + esc(t('解除前的状态已备份：', 'Pre-detach state backed up: ')) + '<span class="mono">' + esc(r.backup) + '</span>' : '') + '</div>' +
             '</div>' +
-            '<div class="actions right"><button type="button" class="btn" id="syncRejoinBtn">' + esc(t('重新配置…', 'Reconfigure…')) + '</button></div>'
+            '<div class="actions right"><button type="button" class="btn small" id="syncRejoinBtn">' + esc(t('重新配置…', 'Reconfigure…')) + '</button></div>'
           var re = document.getElementById('syncRejoinBtn')
           if (re) re.onclick = function () { syncRenderWizard() }
           if (typeof load === 'function') load()
