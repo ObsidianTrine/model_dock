@@ -270,16 +270,10 @@ export const UI_JS_PROBE = `  // ===== 服务探针：verdict 徽标 + 统一诊
       '<button class="btn small" id="diagP14Go">' + esc(t('确认花费', 'Confirm spend')) + '</button>' +
       '<button class="btn small" id="diagP14Cancel">' + esc(t('取消', 'Cancel')) + '</button></div>' +
       '<p class="dres" id="diagP14Res"></p></div>'
-    // ctx（model-meta-evolution）：分层垫包验证声明上下文档位，结论沉淀进元数据供对账。
-    // 成本随声明档位放大（1M 声明 ≈ 90 万 tokens 垫包），静态估式失真——confirm 行文案在
-    // diagStage1 用服务端真实 estimate 动态回填，costchip 只给口径不给数
-    html += '<div class="diagrow"><div class="dtop"><span class="dname">' + esc(t('上下文窗口验证', 'Context window probe')) + ' <span class="dim mono">CTX</span></span>' +
-      '<span class="dact"><span class="costchip">' + esc(t('预估视声明档位', 'est. varies by declared tier')) + '</span>' + payBtn('diagCtxBtn') + '</span></div>' +
-      '<p class="ddesc">' + esc(t('分层垫包验证模型声明的上下文窗口：≈声明值 90% 垫包证真，被拒降档证伪；结论沉淀进元数据供对账。', 'Tiered pad verification of the declared context window: a pad at ≈90% of the claimed tier proves it; on rejection, lower tiers disprove it. Results settle into model metadata for reconciliation.')) + '</p>' +
-      '<div class="dconfirm" id="diagCtxConfirm" hidden><span class="cest">' + esc(t('按声明档位 ≈90% 垫包，实际花费以预估为准；确认后发出并记入探针账本', 'A pad at ≈90% of the declared tier; actual spend per the estimate below; sent after confirmation and charged to the probe ledger')) + '</span>' +
-      '<button class="btn small" id="diagCtxGo">' + esc(t('确认花费', 'Confirm spend')) + '</button>' +
-      '<button class="btn small" id="diagCtxCancel">' + esc(t('取消', 'Cancel')) + '</button></div>' +
-      '<p class="dres" id="diagCtxRes"></p></div>'
+    // ctx 入口暂隐（evolve-ctx-ui-hide，船东决策 2026-11-30「太花费 tokens」）：UI 不再渲染
+    // ctx 行（大垫包验证一次烧掉声明档位 × 90% tokens）。接线代码全部保留（diagPaidGuard/
+    // wirePaid/stage2 等待提示均对缺席元素 null 容错）——恢复入口 = 还原本段 html 即可。
+    // 后端端点与 CLI 显式跑不受影响；自动/周期触发在确认模式下只出待确认单、批准前零花费。
     return html
   }
   // 探针模型下拉行（probe-model-select）：显式值回显，未指定=「跟随默认模型」；选项 = 该服务
