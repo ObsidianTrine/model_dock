@@ -573,7 +573,9 @@ code{font-family:var(--mono);font-size:var(--fs-sm);background:var(--bg);border:
 #syncPanel .syncpre.errp .t{color:var(--err)}
 #syncPanel .kvrows{font-size:var(--fs-sm);line-height:1.9;color:var(--muted)}
 #syncPanel .kvrows b{color:var(--text);font-weight:500}
-#syncPanel .actions.right{justify-content:flex-end;border-top:1px solid var(--border);padding-top:10px;margin-top:12px}
+/* 按钮行右对齐：display:flex 是 justify-content 生效的前提——缺它整条规则只剩分隔线、按钮靠左
+   （2026-11-29 面板重构引入回归，2026-11-30 修） */
+#syncPanel .actions.right{display:flex;justify-content:flex-end;gap:8px;border-top:1px solid var(--border);padding-top:10px;margin-top:12px}
 /* 导入弹层选项卡：三个互斥来源各一页（走 kit 的 .seg.grow，选中蓝底白字） */
 #importTabs{margin:0 0 14px}
 #impPeers .peercard{display:flex;align-items:center;gap:10px;border:1px solid var(--border);border-radius:var(--r-sm);padding:10px 12px;margin:0 0 8px}
