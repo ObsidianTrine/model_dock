@@ -21,7 +21,7 @@ import { evolveEnabled, settleEvolveMeta } from '../evolve/store.js'
 import type { EvolvePatch } from '../evolve/store.js'
 import { probeBudgetTokens, probeMonthKey, probeMonthSpend, readProbeLedger, recordProbeLedgerEntry } from './ledger.js'
 import type { ProbeLedgerEntry } from './ledger.js'
-import { CTX_PROBE_ID, ctxClaimTokens, ctxDispatchGate, ctxIsConfirmed, ctxLadderTokens, ctxPadTarget, ctxPendingConfirmAdd } from './ctxgate.js'
+import { CTX_PROBE_ID, ctxClaimTokens, ctxDispatchGate, ctxLadderTokens, ctxPadTarget, ctxPendingConfirmAdd } from './ctxgate.js'
 import { DEFAULT_PROBE_CONCURRENCY, PROBE_CONCURRENCY_MAX, PROBE_CONCURRENCY_MIN } from '../../config/types.js'
 import type { ProbeConfig } from '../../config/types.js'
 import type { GatewayRuntime, ProbeCapabilityRecord, ProbeEngineRuntime, ProbeVerdict, ProbeVerdictState, ResolvedTarget } from '../state/types.js'
@@ -506,8 +506,15 @@ export function makeRelayProbeTransport(
 }
 
 /** 探针套件运行入口：跑 probeIds × targets 全组合。 */
-export async function runProbeSuite(rt: GatewayRuntime, opts: ProbeRunOptions): Promise<ProbeRunResult> {
-  const skipped: ProbeRunSkip[] = []
+/** ctx 单元预估 tokens：首档垫包目标（与 runner 实发及待确认单同源；review 2026-11-30 P0——
+ *  名义 unitTokens 10k 会把 1M 声明的 ≈90 万垫包在确认弹窗里显示成一万）。无声明回落名义档
+ *  （此时闸会 no-claim 拦截，预估仅用于账面）。 */
+function ctxUnitEstimate(rt: GatewayRuntime, providerId: string, model: string): number {
+  const ladder = ctxLadderTokens(ctxClaimTokens(rt, providerId, model))
+  return ladder.length ? ctxPadTarget(ladder[0]) : probeEstimateTokens(getProbeDef(CTX_PROBE_ID)!)
+}
+
+export async function runProbeSuite(rt: GatewayRuntime, opts: ProbeRunOptions): Promise<ProbeRunResult> {  const skipped: ProbeRunSkip[] = []
   let units: ProbeUnit[] = []
   let planned = 0
   const pcfg = probeConfigView(rt)
@@ -540,13 +547,12 @@ export async function runProbeSuite(rt: GatewayRuntime, opts: ProbeRunOptions): 
       if (def.id === CTX_PROBE_ID) {
         // ctx 三闸（ctxgate.ts，design §2.3/§2.4）：[evolve] 总闸 / 声明档位·硬钳 / 独立预算·次数，
         // 任一触发 skip 留痕零请求；ctx 不占 [probe].budget（互不挤占），预估照常入账面。
-        // confirm 模式（缺省）+ 用户已确认放行（30 分钟内）→ 跳过闸直入派发；否则 pending-confirm
-        // 记待确认单（控制台弹窗数据源）并 skip 留痕。
-        const confirmed = ctxIsConfirmed(rt, target.providerId, target.model)
-        const gateReason = confirmed ? undefined : ctxDispatchGate(rt, target.providerId, target.model, ledgerEntries, monthKey)
+        // confirm 模式（缺省）：闸内自判确认放行（ctxIsConfirmed 只豁免 pending-confirm 档，
+        // off/钳/预算无条件保留——review 2026-11-30 P0）；未确认则 pending-confirm 记待确认单
+        // （控制台弹窗数据源）并 skip 留痕。预估用真实垫包目标（ctxUnitEstimate），非名义档。
+        const gateReason = ctxDispatchGate(rt, target.providerId, target.model, ledgerEntries, monthKey)
         if (gateReason === 'pending-confirm') {
-          const ladder = ctxLadderTokens(ctxClaimTokens(rt, target.providerId, target.model))
-          ctxPendingConfirmAdd(rt, target.providerId, target.model, ladder.length ? ctxPadTarget(ladder[0]) : 0)
+          ctxPendingConfirmAdd(rt, target.providerId, target.model, ctxUnitEstimate(rt, target.providerId, target.model))
           skip('pending-confirm')
           continue
         }
@@ -564,7 +570,8 @@ export async function runProbeSuite(rt: GatewayRuntime, opts: ProbeRunOptions): 
   }
 
   let estimate = 0
-  for (const u of units) estimate += probeEstimateTokens(u.def)
+  // ctx 单元预估用真实垫包目标（名义 unitTokens 与实际垫包差两个数量级，review 2026-11-30 P0）
+  for (const u of units) estimate += u.def.id === CTX_PROBE_ID ? ctxUnitEstimate(rt, u.target.providerId, u.target.model) : probeEstimateTokens(u.def)
   // [probe] 预算闸的「主动探针」口径不含 ctx（互不挤占：ctx 走 [evolve] 独立预算，
   // 诊断探针的预算耗尽不停 ctx，ctx 的大垫包也不烧诊断预算）
   const probeBudgetScope = (u: ProbeUnit): boolean => u.def.cost !== 'none' && u.def.id !== CTX_PROBE_ID
@@ -655,7 +662,7 @@ export async function runProbeSuite(rt: GatewayRuntime, opts: ProbeRunOptions): 
         key_fp: u.target.keyFp ?? '-',
         model: u.target.model,
         tokens: c.tokens ?? 0,
-        estimated_tokens: u.def.unitTokens,
+        estimated_tokens: u.def.id === CTX_PROBE_ID ? ctxUnitEstimate(rt, u.target.providerId, u.target.model) : u.def.unitTokens,
         ms: c.ms ?? 0,
         ts: new Date().toISOString(),
       }
@@ -779,18 +786,15 @@ export async function runProbeSuite(rt: GatewayRuntime, opts: ProbeRunOptions): 
           if (u.def.id === CTX_PROBE_ID) {
             // ctx 三闸派发期复核（in-run 累计）：同轮前序 ctx 单元的调用已入 ledgerLive，
             // 额度/次数在剩余不足时在此拦下（计划期闸只看快照；同 provider 链内串行有序，
-            // 跨 provider 并发窗口的超发受硬钳与阶梯合计 bounded）。确认放行（30 分钟内）
-            // 跳过闸——本次运行内的后续降档重试同享放行（闸本就按条目从紧，重试已计入次数）。
-            if (!ctxIsConfirmed(rt, u.target.providerId, u.target.model)) {
-              const gateReason = ctxDispatchGate(rt, u.target.providerId, u.target.model, ledgerLive, monthKey)
-              if (gateReason) {
-                if (gateReason === 'pending-confirm') {
-                  const ladder = ctxLadderTokens(ctxClaimTokens(rt, u.target.providerId, u.target.model))
-                  ctxPendingConfirmAdd(rt, u.target.providerId, u.target.model, ladder.length ? ctxPadTarget(ladder[0]) : 0)
-                }
-                skipped.push({ probeId: u.def.id, providerId: u.target.providerId, model: u.target.model, reason: gateReason })
-                continue
+            // 跨 provider 并发窗口的超发受硬钳与阶梯合计 bounded）。确认放行在闸内自判
+            // （只豁免 pending-confirm 档，off/钳/预算无条件保留）。
+            const gateReason = ctxDispatchGate(rt, u.target.providerId, u.target.model, ledgerLive, monthKey)
+            if (gateReason) {
+              if (gateReason === 'pending-confirm') {
+                ctxPendingConfirmAdd(rt, u.target.providerId, u.target.model, ctxUnitEstimate(rt, u.target.providerId, u.target.model))
               }
+              skipped.push({ probeId: u.def.id, providerId: u.target.providerId, model: u.target.model, reason: gateReason })
+              continue
             }
           }
           // runner 计划期解析（runnerFor 优先）：未实现 id 记 not-implemented 跳过、零上游请求——
@@ -925,7 +929,8 @@ export async function buildProbePlan(
           ? [{ providerId, model, keyIndex: keys[0].index, keyFp: keyFingerprint(keys[0].key) }]
           : []
     for (const target of targets) units.push({ probeId, target })
-    perProbeCost[probeId] = targets.length * probeEstimateTokens(def)
+    // ctx 单元预估用真实垫包目标（同 runProbeSuite 内口径；弹层确认花费数字的数据源）
+    perProbeCost[probeId] = targets.length * (probeId === CTX_PROBE_ID ? ctxUnitEstimate(rt, providerId, model) : probeEstimateTokens(def))
   }
   let estimate = 0
   for (const v of Object.values(perProbeCost)) estimate += v

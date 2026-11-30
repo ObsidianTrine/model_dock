@@ -162,10 +162,15 @@ export const UI_JS_SYNCSETUP = `  // ===== 多机同步：工具行 pillSwitch +
     syncMsg('')
   }
 
-  // 目标类型切换：localdir=本地目录（防抖自动预检）；webdav=地址/子目录/用户名/密码（凭据齐后防抖预检）
+  // 目标类型切换：localdir=本地目录（防抖自动预检）；webdav=地址/子目录/用户名/密码（凭据齐后防抖预检）。
+  // 首行失效在途预检（review 2026-11-30 P2）：WebDAV 预检是网络 PROPFIND（最长 15s），在飞时切回
+  // 本地目录，旧响应过 seq 检查后被按当前 syncKind 盖章渲染出交叉污染预检卡——确认即落到错误目标
   function syncSetKind(kind, prefillDir) {
     syncKind = kind === 'webdav' ? 'webdav' : 'localdir'
+    syncPreSeq++
+    if (syncPreTimer) { clearTimeout(syncPreTimer); syncPreTimer = null }
     syncPreState = null
+    document.getElementById('syncPreSlot').innerHTML = ''
     Array.prototype.forEach.call(document.getElementById('syncKindSeg').querySelectorAll('button'), function (btn) {
       btn.className = btn.getAttribute('data-kind') === syncKind ? 'on' : ''
     })
@@ -244,6 +249,11 @@ export const UI_JS_SYNCSETUP = `  // ===== 多机同步：工具行 pillSwitch +
   function syncRenderPre() {
     var j = syncPreState
     var card = ''
+    // WebDAV 明文警示（review 2026-11-30 P3）：http 的 Basic 应用密码走公网是明文——不拒收
+    //（内网自建 NAS 合法），但预检卡顶部要让人看到风险再决定
+    var plainWarn = j.kind === 'webdav' && /^http:\/\//i.test(String(j.url || '')) && !/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])/i.test(String(j.url || ''))
+      ? '<div class="syncpre warn"><div class="t">⚠ ' + esc(t('WebDAV 地址是 http 明文——应用密码将不加密传输', 'WebDAV URL is plain http — the app password travels unencrypted')) + '</div><div class="kv">' + esc(t('公网环境请改用 https；仅限可信内网（如自建 NAS）时可继续。', 'Use https over the public internet; continue only on a trusted LAN (e.g. a self-hosted NAS).')) + '</div></div>'
+      : ''
     if (j.state === 'join') {
       card = '<div class="syncpre join"><div class="t">✓ ' + esc(t('发现已有同步谱系——将加入', 'Existing sync lineage found — you will join it')) + '</div><div class="kv">' +
         esc(t('谱系版本：', 'Lineage rev: ')) + '<b>' + esc(String(j.rev)) + '</b>' +
@@ -260,7 +270,7 @@ export const UI_JS_SYNCSETUP = `  // ===== 多机同步：工具行 pillSwitch +
       card = '<div class="syncpre errp"><div class="t">✗ ' + esc(t('目录不存在或无法读取', 'Folder does not exist or is unreadable')) + '</div><div class="kv">' +
         esc(t('请确认路径拼写与网盘客户端的同步状态后再试。', 'Check the path spelling and your drive client sync status, then retry.')) + '</div></div>'
     }
-    document.getElementById('syncPreSlot').innerHTML = card + '<div id="syncPassArea"></div>'
+    document.getElementById('syncPreSlot').innerHTML = plainWarn + card + '<div id="syncPassArea"></div>'
     var area = document.getElementById('syncPassArea')
     if (j.state === 'join') area.innerHTML = syncPassOne()
     else if (j.state === 'new') area.innerHTML = syncPassTwo('')

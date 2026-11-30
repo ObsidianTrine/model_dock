@@ -93,8 +93,8 @@ export const EXTRA: Record<string, KnownMeta> = {
   'minimax-m3-modelhub': { context_window: 1048576, max_output: 131072 },
   // MiniMax M3.1-Flash（2026-10-19 发布，faq/models.md「1M 上下文、原生多模态」；最大输出官方未公布不填）。
   // 官方 API id 为混合大小写 MiniMax-M3.1-Flash，查表链路无大小写归一化（knownModelMeta 精确匹配），
-  // 官方形态与小写形态（models.dev 聚合商惯例）双收；视觉已被下条前缀覆盖
-  'MiniMax-M3.1-Flash': { context_window: 1048576 },
+  // 官方形态与小写形态（models.dev 聚合商惯例）双收；官方混合大小写形态吃不到小写前缀 minimax-m3，vision 在此显式声明
+  'MiniMax-M3.1-Flash': { context_window: 1048576, capabilities: ['vision'] },
   'minimax-m3.1-flash': { context_window: 1048576 },
   'kimi-k2-7-code-260601': { context_window: 262144, max_output: 32768 },
   'kimi-k2.8-preview': { context_window: 1048576, max_output: 1048576 },
@@ -135,7 +135,7 @@ const VISION_PREFIXES = [
   'gpt-4o', 'gpt-4.1', 'gpt-4-turbo', 'gpt-5', 'gpt-6', 'o1', 'o3', 'o4',
   'gemini',
   'minimax-m3',
-  'kimi-k3', 'kimi-k3.1', 'kimi-k2.7-code', 'kimi-k2-7-code', 'kimi-k2.6', 'kimi-k2-6', // K 全系原生视觉（K3.1 2026-11 官方核对：图片 base64/视频 ms:// 引用）
+  'kimi-k3', 'kimi-k2.7-code', 'kimi-k2-7-code', 'kimi-k2.6', 'kimi-k2-6', // K 全系原生视觉（'kimi-k3' 前缀已覆盖 kimi-k3.1*；2026-11 官方核对：图片 base64/视频 ms:// 引用）
   'mimo-v2.5', 'mimo-v2.6', // 小米 MiMo v2.5/v2.6 全系全模态
   'doubao-seed-2-1-turbo', 'doubao-seed-2.1-turbo',
   'doubao-seed-2-1-pro', 'doubao-seed-2.1-pro', 'doubao-seed-2-1-lite', 'doubao-seed-2.1-lite', // pro/lite 多模态理解含 GUI（2026-11-27 方舟模型列表核对，2026-11-30 修漏标）
@@ -143,7 +143,7 @@ const VISION_PREFIXES = [
   'deepseek-v4-flash-vision',
   'deepseek-v4.1-flash', 'deepseek-v4-1-flash', // V4.1-Flash 多模态（=预设 deepseek-flash 同款；官方点号 id 与连字符变体；pro 系不带）
   'glm-5.4', // GLM-5.4 输入视频+图像+文本+文件（2026-11-30 docs.bigmodel.cn 核对；5.3 及更早系视觉以预设 capabilities 为准）
-  'qwen3.7', 'qwen3.8', 'qwen4', // 百炼 qwen3.7/3.8/4 系原生多模态（2026-10-11/11-30 官方详情页核对；qwen3-32b 等旧款除外）
+  'qwen3.7', 'qwen3.8', 'qwen4', // 百炼 qwen3.7/3.8/4 系原生多模态（2026-10-11/11-30 官方详情页核对；qwen3-32b 等旧款除外）；qwen4 单样本放开，qwen4-coder 等纯文本 SKU 出现时收窄
 ]
 /** id 自带视觉语义（vision/vl）：表未收录的新变体也能识别。
  *  只匹配词边界整段（-vision / _vision / .vision / 开头 vision），避免裸 /vision/i 把 envisign/revision 等误判为视觉模型 */

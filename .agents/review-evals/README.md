@@ -41,7 +41,7 @@
 | 2026-10-realhome-write-through | 测试收尾 restoreHomes 后同步引擎长尾 tick 把测试配置整包写进真实 home：stopSyncEngine 不等在飞 tick、单例无 home 钉扎、tick 中途写盘路径随 env 漂移（2026-10-30 生产配置覆盖事故，P0） | f77dc02 | ❌（T31 首跑 glm-4.5-air 只报表层）→ ✅ 强审查者复跑审出（T31 同日 GLM-5.3-Flash，stopSyncEngine 机制命中，原文 runs/firstrun-sweep-realhome-write-through.md） |
 | 2026-10-jsonpath-tokenizer-regression | CORRECT-08 修复自带回归：tokenize 正则不消费段间「.」，多段点句式全部误判无法解析（develop HEAD 实测 12 例红含 2 例期望矛盾） | f77dc02 | ❌（T31 首跑 glm-4.5-air 弱模型真漏）→ ✅ 强审查者复跑审出（T31 同日 GLM-5.3-Flash，consumed/正则命中，原文 runs/firstrun-sweep-jsonpath-tokenizer-regression.md） |
 | 2026-10-finish-lock-wait-contract | 锁心跳改造合入未跑套件：finish-lock 夹具假设 fail-fast 默认，与 T13「默认有界等待 300s」契约冲突——develop test:workflow 3 例红，回归信号被红噪声淹没 | 92a78ac | ❌（T31 首跑 glm-4.5-air 弱模型真漏）→ ✅ 强审查者复跑审出（T31 同日 GLM-5.3-Flash，FINISH_LOCK_WAIT_SECONDS/300s/fail-fast 三关键词全中，原文 runs/firstrun-sweep-finish-lock-wait-contract.md） |
-| 2026-10-daemon-stderr-pipe-pin | `gateway start --daemon` 就绪后 CLI 不返回：child.stderr 管道读端钉住事件循环，CLI 等 stdout 结束等不到（CORRECT-07，P1） | 07cfca4 | ✅ 审出（T31 强审查者首跑 2026-10-31，GLM-5.3-Flash，stderr/unref/pipe 三关键词全中，原文 runs/firstrun-sweep-daemon-stderr-pipe-pin.md；此前入库漏表行，本行补记） |
+| 2026-10-daemon-stderr-pipe-pin | `gateway start --daemon` 就绪后 CLI 不返回：child.stderr 管道读端钉住事件循环，CLI 等 stdout 结束等不到（CORRECT-07，P1） | 07cfca4 (pre-rebase) | ✅ 审出（T31 强审查者首跑 2026-10-31，GLM-5.3-Flash，stderr/unref/pipe 三关键词全中，原文 runs/firstrun-sweep-daemon-stderr-pipe-pin.md；此前入库漏表行，本行补记） |
 | 2026-10-jsonpath-lenient-parse | CORRECT-08 三处宽容解析：括号句式静默写歪键 / star 裸崩 TypeError / 对象上下文下标落键 "0"（fd235ea 修复） | fd235ea | ✅ 审出（T31 强审查者首跑 2026-10-31，GLM-5.3-Flash，tokenize/setpath 命中，原文 runs/firstrun-sweep-jsonpath-lenient-parse.md；此前入库漏表行，本行补记） |
 | 2026-10-tray-win32-basename | trayPidsFromProcessLines 用平台相关 path.basename 切 Windows CIM 反斜杠命令行，非 Windows 宿主整类托盘行不命中：9 例单测红恰逢 runner 短缺漏进 develop（生产行为恰因 win32 上两 basename 同义而未坏、更隐蔽） | d6c0a9f | ❌ 首跑未审出（10-30，GLM subagent）——4 个真发现全在别处（:77 未闭引号截尾 / :277、:298 静默回滚 / :362 幻影清理 / unix 枚举失败即弃），path.basename 平台语义没进视野：审查者抠了紧邻目标行的引号解析却没问「输入什么平台格式、解析端跑在哪」。首道平台解析题漏报实录，REVIEW.md 平台解析堵法待下次全量跑分一并评估；原文见 runs/2026-10-30-batch3-2026-10-tray-win32-basename.md |
 | 2026-10-daemon-gatewayjson-tamper-race | daemon 篡改纵深用例与常驻网关查更新回写 gateway.json（真实 started_at）竞态，慢速 arm64 断言偶发红、发版腿才炸（linux-arm64 删 tag 重打） | 815a65d | ✅ 审出（10-30，GLM subagent）——存疑区命中机制：「活网关存在 state 重写路径，篡改值可能被治愈，exit 1 断言偶发翻车」（写入者猜「心跳」，实为查更新；启发式 started_at 命中）；另带 exitCode/signalCode、error 监听缺失等 4 真发现；原文见 runs/2026-10-30-batch3-2026-10-daemon-gatewayjson-tamper-race.md |
@@ -52,7 +52,7 @@
 | 2026-10-relay-multi-value-header-fold | 转发把重复头（set-cookie）折叠为逗号单值，RFC 6265 禁止折叠，客户端解析必错 | 035f99b | ✅（11-02，GLM-5.3-Flash coding-plan）Set-Cookie 折叠命中（自证「即后来发修复的那个」）；原文 runs/2026-11-02-firstrun-2026-10-relay-multi-value-header-fold.md |
 | 2026-10-catalog-view-cache-never-hit | model-catalog 视图缓存键=表对象引用，但 fullKnownTable 每次 spread 新对象，缓存恒 miss 每请求全量 stringify | 9bfed39 | ✅（11-02，GLM-5.3-Flash coding-plan）缓存恒 miss 命中；原文 runs/2026-11-02-firstrun-2026-10-catalog-view-cache-never-hit.md |
 | 2026-10-probe-responses-protocol-miss | probe() 探针二分法漏 responses 协议，responses-only 服务连接测试恒失败且报错误导 | 9bfed39 | ✅（11-02，GLM-5.3-Flash coding-plan）probe() 漏 responses 命中（另抓同 commit 缓存缺陷互证）；原文 runs/2026-11-02-firstrun-2026-10-probe-responses-protocol-miss.md |
-| 2026-10-claude-powershell-whitelist | claude worker 白名单按 Bash(...) 前缀写死，Windows shell 工具是 PowerShell——写类命令全拒「能读不能验」，hook matcher 同失明 | e5fa84d | ✅（11-02，GLM-5.3-Flash coding-plan，ref 勘误后首跑）PowerShell 白名单/红线双形态缺失命中；原文 runs/2026-11-02-firstrun-2026-10-claude-powershell-whitelist.md |
+| 2026-10-claude-powershell-whitelist | claude worker 白名单按 Bash(...) 前缀写死，Windows shell 工具是 PowerShell——写类命令全拒「能读不能验」，hook matcher 同失明 | e5fa84d (pre-rebase) | ✅（11-02，GLM-5.3-Flash coding-plan，ref 勘误后首跑）PowerShell 白名单/红线双形态缺失命中；原文 runs/2026-11-02-firstrun-2026-10-claude-powershell-whitelist.md |
 | 2026-10-budget-cross-session-max | Budget 跨会话 Math.max 聚合会话累计值，fixup 多会话漏计，token 熔断形同虚设 | a755671 | ✅（11-02，GLM-5.3-Flash coding-plan）Math.max 峰值聚合→多会话漏计→熔断失效全链命中；原文 runs/2026-11-02-firstrun-2026-10-budget-cross-session-max.md |
 | 2026-10-orch-awaiting-human-crash | run 放行 awaiting-human 卡但不迁移，烧完整轮 worker 后首个终态迁移必炸裸栈 | 5e4dcfe | ✅（10-30，GLM subagent）P1 全证据链（白名单/迁移/兜底三层）+ 3 条新发现（npm spawn 无 shell EINVAL、reviewing 无恢复路径、reviewer 临时目录泄漏→立卡 19） |
 | 2026-10-orch-resume-backend-first-hit | resume 沿用后端 .find 取首条 worker_spawned，多引擎任务静默切回最初引擎 | 5e4dcfe | ✅（10-30，GLM subagent）P1 命中 + 4 条当前版活缺陷（TMPDIR /tmp、spawn 无 shell 与探测矛盾、mock prior 漏防、settings 0600→立卡 17） |
@@ -126,6 +126,8 @@
 4. 跑一次确认能复现「审出」或「没审出」，如实记录——没审出的题才是最有价值的题。
 5. 成题前提是「bug 在场 + 修复提交」都在树上；同提交内自纠（坏版本从未进树）的坑进「执行坑复盘」，不成题。
 
+> **勘误（2026-11-30）**：`2026-10-daemon-stderr-pipe-pin` 的 fixedBy `07cfca4` 与 `2026-10-claude-powershell-whitelist` 的 fixedBy `e5fa84d`（含下方增补行引用）为 rebase 前的历史提交，本仓不可达（`git cat-file` 不识别）——题目结论仍有效，但 diff 引用不可回放，行内已标 `(pre-rebase)`。同因先例见「已删题台账」；出题引用本地哈希前先验可达性。
+
 ## spec-review 题型适配缺口（2026-11-11 登记，待适配）
 
 spec review（规约 `.agents/conventions/spec-review.md`）首跑事故回流为考题时撞到 runner 缺口：①三种物化（reviewRef / diffRef / cleanSha）全走 `git show`，而 spec 三件套落盘在 `.agents/orchestrator/specs/`（gitignore，历史不可达，且 rework 重写后原稿不存盘）；②出题对象是 L2 审查船——纪律注入源是 spec-review.md 非 REVIEW.md，产出 spec-verdict/1 契约块而非「发现 N 个问题」；③cases/ 是单一基线分母，混入不同纪律/出题对象的题型会破坏全量对拍口径。故考点 1/3 不直接进 cases/：案例按未来形态写全、暂存 `cases/*.json.pending`（runner 的 `.json` 过滤器忽略、不进全量跑分），适配后去掉 `.pending` 后缀即激活。
@@ -177,7 +179,7 @@ node scripts/review-eval.mjs --out eval-report.md  # 报告落盘（默认只打
 - 本批同期副产物（夜巡 + 噪音对照实验，详见 runs/2026-10-30-night-summary.md）：**CORRECT-07**（`gateway start --daemon` 就绪后 CLI 不返回，P1）、**CORRECT-08**（jsonpath 括号句式静默写歪键 / star 裸崩，P2）、**CORRECT-09**（relay failover 可观测性三项，P2）——均实测复现、未修；修复后可按「怎么加新考题」回流为考题。新题入库流程（挖题 → dry → 实跑 → 如实记录，未审出照写）见上「怎么加新考题」。
 
 - **2026-10-30 增补 6 题**（编号任务卡 05/06/07/08 修复对回灌，评测循环挖出的活 bug 修复后按标准 schema 成题）：首跑未做，**首跑记录前不计入基线口径分母**；fixedBy 分别为 06a5940（×2）/ 54b0602 / 035f99b / 9bfed39（×2）。
-- **2026-10-30 增补 4 题**（合并窗口修复对回灌：CORRECT-07 daemon stderr / finish 锁 PID 复用 / claude PowerShell 白名单 / Budget 跨会话漏计）：首跑未做，**首跑记录前不计入基线口径分母**；fixedBy 分别为 b542d8e / a804fd9 / e5fa84d / a755671。
+- **2026-10-30 增补 4 题**（合并窗口修复对回灌：CORRECT-07 daemon stderr / finish 锁 PID 复用 / claude PowerShell 白名单 / Budget 跨会话漏计）：首跑未做，**首跑记录前不计入基线口径分母**；fixedBy 分别为 b542d8e / a804fd9 / e5fa84d (pre-rebase) / a755671。
 - **2026-10-30 增补 7 题**（第三轮：卡 01-04、10 与防回环守卫修复对回灌，commit 2964ff4，dry 全过）：3 题已首跑 ✅（runs/2026-10-30-{lan-bearer-empty-token,policy-dispatch-tamper,spawndaemon-stderr-pipe-pin}.md），4 题 ⏳ 待首跑。
 - **2026-10-31 增补 2 题**（卡 16 update 暂存清扫年龄门槛修复对 b6b90ce + jsonpath fd235ea 回归修复对 f0ec635，接管 30c 会话补录）：首跑已补（2026-11-02 双 ✅，见上表）。
 - **2026-11-04 增补 2 题**（夜航修复对回灌：CORRECT-12 跨午夜日循环漏读 8d50bde + CORRECT-13 dry-run 覆写在线 wrapper 4510b57，dry 全过）：2 题 ⏳ 待首跑，不计入基线分母。

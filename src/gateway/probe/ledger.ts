@@ -54,13 +54,28 @@ function isLedgerEntry(e: unknown): e is ProbeLedgerEntry {
   )
 }
 
+/** 读缓存（review 2026-11-30 P2 优化）：一轮 runProbeSuite 会读 2-3 次账本（计划期 +
+ *  hProbeRun 前后预算读数），JSONL 全量 parse 随账本线性变慢——按 (mtimeMs,size) 失效，
+ *  未变化直接回内存副本（消费方只读不改；写侧 appendLog 刷盘后 stat 变化自然失效）。 */
+let ledgerMemo: { key: string; entries: ProbeLedgerEntry[] } | undefined
+
 export async function readProbeLedger(): Promise<ProbeLedgerEntry[]> {
   const full = path.join(logsDir(), PROBE_LEDGER_FILE)
   await closeAppendStream(full)
+  let st: fs.Stats
+  try {
+    st = fs.statSync(full)
+  } catch {
+    ledgerMemo = undefined
+    return []
+  }
+  const key = `${st.mtimeMs}:${st.size}`
+  if (ledgerMemo && ledgerMemo.key === key) return ledgerMemo.entries
   let text: string
   try {
     text = fs.readFileSync(full, 'utf8')
   } catch {
+    ledgerMemo = undefined
     return []
   }
   const out: ProbeLedgerEntry[] = []
@@ -74,6 +89,7 @@ export async function readProbeLedger(): Promise<ProbeLedgerEntry[]> {
       /* 坏行跳过：账本是观测面，单行损坏不致命 */
     }
   }
+  ledgerMemo = { key, entries: out }
   return out
 }
 

@@ -1140,9 +1140,11 @@ export async function forwardWithFailover(
   // 并发闸排队等待上限（每次请求读实时配置：热加载 queue_wait_ms 即时生效）
   const waitMs = queueWaitMs(rt.config.gateway)
   // 429 原地重试预算：整条候选链共享（不按候选重置——N 候选 × 每候选各重试会把最坏等待乘起来，
-  // 交互请求等不起）。rate_limit_retries 缺省 2，0 = 关闭（回到「429 即切链」旧行为）
+  // 交互请求等不起）。rate_limit_retries 缺省 2，0 = 关闭（回到「429 即切链」旧行为）；
+  // 上界钳 10（review 2026-11-30 P3：无上界时配大值 + 上游每次 Retry-After 5s ≈ 单请求
+  // 长时间占用并发槽，备用链整链共享预算会被一笔拖死）
   const rlCfg = rt.config.gateway?.rate_limit_retries
-  let retries429Left = typeof rlCfg === 'number' && Number.isFinite(rlCfg) ? Math.max(0, Math.floor(rlCfg)) : 2
+  let retries429Left = typeof rlCfg === 'number' && Number.isFinite(rlCfg) ? Math.min(10, Math.max(0, Math.floor(rlCfg))) : 2
   let lastErr: unknown
   // 记录因重放而跳过的候选（传输层失败/限流切换/候选不可用），便于日志对账——
   // 数组累积去重：A→B→C 连续重放时单变量会反复覆盖，最终 reason 只剩最后一跳（CORRECT-09 ③）

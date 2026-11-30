@@ -395,7 +395,7 @@ describe('2026-11-30 新模型收录（knownModelMeta 精确命中与表外变�
     expect(knownModelMeta('kimi-k3.1-pro-260101')?.capabilities).toContain('vision') // 日期后缀剥离 → kimi-k3.1-pro
     expect(knownModelMeta('glm-5.4-ga-x')?.capabilities).toEqual(['vision']) // 前缀家族命中（无长度元数据）
     expect(knownModelMeta('qwen4-max-latest')?.capabilities).toContain('vision')
-    expect(knownModelMeta('MiniMax-M3.1-Flash')).toMatchObject({ context_window: 1048576 }) // 官方混合大小写形态
+    expect(knownModelMeta('MiniMax-M3.1-Flash')).toMatchObject({ context_window: 1048576, capabilities: ['vision'] }) // 官方混合大小写形态（大写吃不到小写前缀，capabilities 显式收）
     expect(knownModelMeta('minimax-m3.1-flash')?.context_window).toBe(1048576) // 小写形态
     expect(knownModelMeta('qwen3-32b')?.capabilities ?? []).not.toContain('vision') // qwen3-32b 无点号，不落 qwen3.7/3.8 前缀
   })

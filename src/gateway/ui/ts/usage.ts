@@ -96,7 +96,7 @@ var usageM = createModal({
   titleId: 'usageTitle',
   align: 'top',
   modalClass: 'svcmodal',
-  bodyHtml: '<p class="testline" data-i18n="加载中…||Loading…"></p>',
+  bodyHtml: '<p class="testline">' + esc(t('加载中…', 'Loading…')) + '</p>',
   closeOnScrim: true,
   foot: [
     { slot: 'msg', id: 'usageMsg', kind: 'err' },

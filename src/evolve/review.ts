@@ -301,6 +301,15 @@ export async function approveEvolveProposal(id: string, now = Date.now()): Promi
   }
   await withFileLock(evolutionStatePath() + '.lock', undefined, async () => {
     await ensureDir(evolutionProposalsDir())
+    // 锁内重查存在性（review 2026-11-30 P3·疑似 TOCTOU）：锁外读提案与拿锁之间，diff tick
+    // 可能已重建/删除同 id 文件——不重查会把已沉淀差异的提案写回队列（幽灵提案）。
+    // 内容仍用锁外读的 p（id 确定性 = 同 id 同内容，无需重读）
+    if (!fs.existsSync(path.join(evolutionProposalsDir(), `${p.id}.json`))) {
+      throw new Error(
+        t('提案 {id} 不存在或已处理', 'Proposal {id} does not exist or was already handled', { id }),
+        { cause: 'not_found' }
+      )
+    }
     if (p.field === 'preset') {
       // 预设修正类（parseProposal 已保证 action=preset）：过校验后写 presets.json（R4.2）
       await settlePresetLocked(p.new_value as Record<string, unknown>)

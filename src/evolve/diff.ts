@@ -300,7 +300,7 @@ export interface EvolveDiffResult {
 
 /**
  * 每日差异对账入口（scheduler 24h 维护 tick 挂载；CLI/测试亦可直调）。
- * `[evolve].enabled ≠ true` 时直接返回（R3.3 零读零写）。对账范围 = 用户配置面
+ * `[evolve].enabled === false`（显式关）时直接返回（零读零写仅限显式关；缺省 confirm 确认模式与 true 均开）。对账范围 = 用户配置面
  * （config.providers[*].models 的 (provider, model) 全集）；config 显式值永不提案（用户意志最高）。
  * 写盘段（提案 JSON + 冷却账本）在 withFileLock 内，与 CLI 审阅端串行。
  */
