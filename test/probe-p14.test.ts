@@ -4,7 +4,7 @@ import type { GatewayRuntime } from '../src/gateway/state.js'
 import { providerProbeInCooldown, runProbeSuite, registerProbeRunProgress, clearProbeRunProgress } from '../src/gateway/probe/engine.js'
 import type { ProbeTransport } from '../src/gateway/probe/engine.js'
 import { P14_MAJORITY, P14_ROUNDS, runP14 } from '../src/gateway/probe/runners/p14.js'
-import { nearestRankPercentile } from '../src/gateway/probe/runners/shared.js'
+import { nearestRankPercentile, sumUsageTokens } from '../src/gateway/probe/runners/shared.js'
 import { applyVerdictEvidence, getProbeVerdict } from '../src/gateway/probe/verdict.js'
 import { readProbeLedger } from '../src/gateway/probe/ledger.js'
 import { fakeHome } from './helpers.js'
@@ -276,5 +276,18 @@ describe('probe-p14 · 轮次进度与注册清理（p14-progress）', () => {
     expect(rt.probeRunProgress.has('old')).toBe(false) // 注册顺带清扫陈旧条目
     clearProbeRunProgress(rt, 'r1')
     expect(rt.probeRunProgress.has('r1')).toBe(false)
+  })
+})
+
+describe('eval-findings-fixes-b2 · sumUsageTokens 具名白名单口径', () => {
+  it('openai 线 usage（prompt+completion+total）不再把 total_tokens 重复计账', () => {
+    // 旧实现正数字段全加：24+79+103=206（~2× 实际）；白名单口径=24+79=103
+    expect(sumUsageTokens({ prompt_tokens: 24, completion_tokens: 79, total_tokens: 103 })).toBe(103)
+    // anthropic 线四桶照旧（缓存读/建计入）
+    expect(sumUsageTokens({ input_tokens: 100, output_tokens: 20, cache_read_input_tokens: 300, cache_creation_input_tokens: 10 })).toBe(430)
+    // 上游新增统计字段（reasoning_tokens 等）不再被误计
+    expect(sumUsageTokens({ completion_tokens: 50, reasoning_tokens: 72, total_tokens: 122 })).toBe(50)
+    expect(sumUsageTokens(undefined)).toBe(0)
+    expect(sumUsageTokens({})).toBe(0)
   })
 })

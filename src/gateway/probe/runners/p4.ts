@@ -44,7 +44,9 @@ function p4Wire(proto: Protocol, model: string): { path: string; body: Buffer } 
   const body =
     proto === 'responses'
       ? { model, max_output_tokens: PROBE_CANARY_MAX_TOKENS, stream: false, input: [{ role: 'user', content }] }
-      : { model, max_tokens: PROBE_CANARY_MAX_TOKENS, stream: false, messages: [{ role: 'user', content }] }
+      // anthropic 线补 thinking disabled（eval-findings-fixes-b2，同 P9 注）：思考块烧 canary
+      // 预算致正文为空；不支持该参数的模型由 transport 自愈回退兜底
+      : { model, max_tokens: PROBE_CANARY_MAX_TOKENS, stream: false, ...(proto === 'anthropic' ? { thinking: { type: 'disabled' } } : {}), messages: [{ role: 'user', content }] }
   return { path, body: Buffer.from(JSON.stringify(body)) }
 }
 

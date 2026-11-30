@@ -12,6 +12,7 @@
 import { isQuotaError } from '../../relay.js'
 import { t } from '../../../util/i18n.js'
 import { probeWire, extractReplyText, upstreamErrorLine } from '../wire.js'
+import { sumUsageTokens as sumUsageTokensShared } from './shared.js'
 import type { ProbeUnitContext, ProbeUnitOutcome, ProbeUpstreamRequest, ProbeUpstreamResponse } from '../engine.js'
 
 export const P1_CANARY = 'MODELDOCK-OK'
@@ -26,11 +27,10 @@ export function p1EchoMatch(reply: string | undefined): boolean {
   return new RegExp('(^|[^A-Za-z0-9-])' + P1_CANARY + '([^A-Za-z0-9-]|$)').test(stripped)
 }
 
-/** usage 数字字段合计 → 账本 tokens（与请求日志 dayTokens 口径一致：缓存读/建计入 input） */
+/** usage 合计 → 账本 tokens：具名白名单口径统一收口到 shared（eval-findings-fixes-b2），
+ *  此处原样转发保持既有导入面（p12 等消费方不经 shared）。 */
 export function sumUsageTokens(usage: Record<string, number> | undefined): number {
-  let sum = 0
-  for (const v of Object.values(usage ?? {})) if (typeof v === 'number' && v > 0) sum += v
-  return sum
+  return sumUsageTokensShared(usage)
 }
 
 /** 发一次 P1 回文请求（runner 经 engine transport 发请求，不自行 fetch）。runner 共享给 P2

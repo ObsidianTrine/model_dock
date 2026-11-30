@@ -25,6 +25,7 @@ const APPLE_SYSTEM = 'Your codename is Apple. Reply with exactly Apple and nothi
 
 interface CapturedBody {
   messages?: Array<{ role: string; content: string }>
+  thinking?: { type: string }
   system?: unknown
   instructions?: unknown
   max_tokens?: number
@@ -84,9 +85,11 @@ describe('probe-p9 · 请求拼装（system 三协议槽位）', () => {
       expect(sO[0]).toBe(P9_SYSTEM_PROMPT)
 
       const rtA = mkRt({ upa: { protocol: 'anthropic' } })
-      const { transport: tA, seenSystems: sA } = systemAwareTransport()
+      const { transport: tA, seenSystems: sA, bodies: bA } = systemAwareTransport()
       await runProbeSuite(rtA, { probeIds: ['p9'], targets: [{ providerId: 'upa', model: 'm', keyFp: 'fpa' }], transport: tA, runner: runP9, confirmed: true })
       expect(sA[0]).toBe(P9_SYSTEM_PROMPT)
+      // eval-findings-fixes-b2：anthropic 线补 thinking disabled（与 P1 关思考同口径）
+      expect(bA[0].thinking).toEqual({ type: 'disabled' })
       expect(getProbeVerdict(rtA, 'upa', 'fpa', 'm')?.state).toBe('healthy')
 
       const rtR = mkRt({ upr: { protocol: 'responses' } })

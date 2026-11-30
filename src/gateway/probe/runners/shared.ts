@@ -9,10 +9,30 @@ import type { ProbeUnitContext, ProbeUnitOutcome, ProbeUpstreamResponse } from '
  *  口径，与实际请求钳制分属两事——预估按档位、请求按钳制） */
 export const PROBE_CANARY_MAX_TOKENS = 200
 
-/** usage 正数字段合计 → 账本 tokens（与 p1.ts sumUsageTokens 同口径：缓存读/建计入 input） */
+/** usage 正数字段合计 → 账本 tokens。白名单具名字段口径（eval-findings-fixes-b2）：
+ *  input/prompt_tokens、output/completion_tokens、cache_read、cache_creation——与请求日志
+ *  dayTokens 同口径（缓存读/建计入）。旧实现「正数字段全加」会把 openai 线的 total_tokens
+ *  （= prompt+completion）与明细重复加总，账本与月度预算按 ~2× 实际消耗扣减；prompt_tokens
+ *  已含 cached_tokens（openai 语义），与 cache_read 不并存，无重复面。具名白名单比黑名单稳：
+ *  上游新增统计字段（如 reasoning_tokens）不会再被误计。 */
+const USAGE_TOKEN_FIELDS = [
+  'input_tokens',
+  'prompt_tokens',
+  'output_tokens',
+  'completion_tokens',
+  'cache_read_tokens',
+  'cache_read_input_tokens',
+  'cache_creation_tokens',
+  'cache_creation_input_tokens',
+] as const
+
 export function sumUsageTokens(usage: Record<string, number> | undefined): number {
   let sum = 0
-  for (const v of Object.values(usage ?? {})) if (typeof v === 'number' && v > 0) sum += v
+  if (!usage) return 0
+  for (const k of USAGE_TOKEN_FIELDS) {
+    const v = usage[k]
+    if (typeof v === 'number' && v > 0) sum += v
+  }
   return sum
 }
 

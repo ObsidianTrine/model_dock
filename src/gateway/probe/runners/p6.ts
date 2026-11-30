@@ -15,13 +15,14 @@ export const P6_PROMPT = 'Reply with exactly {"ok":true} and nothing else.'
 
 /** P6 请求体拼装：任务 3 的 probeWire 线格式不含 response_format 槽位（并行 worktree、字节
  *  一致复制防漂移），openai 形态在此补装该槽；路径仍走 probeWirePath 单一事实源。键序对齐
- *  probeWire（responses 一等协议，max_output_tokens）。 */
+ *  probeWire（responses 一等协议，max_output_tokens）。anthropic 线补 thinking disabled
+ *  （eval-findings-fixes-b2，同 P9/P4 注：思考块烧 canary 预算致 JSON 正文为空）。 */
 function p6Wire(proto: Protocol, model: string): { path: string; body: Buffer } {
   const path = probeWirePath(proto)
   const base =
     proto === 'responses'
       ? { model, max_output_tokens: PROBE_CANARY_MAX_TOKENS, stream: false, input: P6_PROMPT }
-      : { model, max_tokens: PROBE_CANARY_MAX_TOKENS, stream: false, messages: [{ role: 'user', content: P6_PROMPT }] }
+      : { model, max_tokens: PROBE_CANARY_MAX_TOKENS, stream: false, ...(proto === 'anthropic' ? { thinking: { type: 'disabled' } } : {}), messages: [{ role: 'user', content: P6_PROMPT }] }
   const body = proto === 'openai' ? { ...base, response_format: { type: 'json_object' } } : base
   return { path, body: Buffer.from(JSON.stringify(body)) }
 }
