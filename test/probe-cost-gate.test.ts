@@ -19,6 +19,7 @@ import { buildProbePlan, resolveProbeModel, runProbeSuite } from '../src/gateway
 import type { ProbeTransport } from '../src/gateway/probe/engine.js'
 import { applyVerdictEvidence, getProbeVerdict, keyFingerprint } from '../src/gateway/probe/verdict.js'
 import { getProbeRunner } from '../src/gateway/probe/runners/index.js'
+import { ctxIsConfirmed } from '../src/gateway/probe/ctxgate.js'
 import { readProbeLedger } from '../src/gateway/probe/ledger.js'
 import { logsDir } from '../src/util/paths.js'
 import { createGatewayServer } from '../src/gateway/server.js'
@@ -355,6 +356,36 @@ describe('probe-cost-gate · POST /_modeldock/probe/run 确认 token 闸', () =>
       expect(jl.breakdown.by_probe.p1).toBeGreaterThan(0)
       expect(jl.breakdown.by_probe_requests.p1).toBe(1)
       expect(jl.probe_labels.p1).toContain('||')
+    } finally {
+      t.close()
+      up.close()
+    }
+  })
+
+  it('ctx 确认模式：二段 confirmToken 即人工当场拍板 → 直接放行，全程不生成待确认单（evolve-confirm-inline）', async () => {
+    const up = await startCanaryUpstream()
+    const cfg = endpointCfg(up.port)
+    cfg.providers.pv.models!.m1.context_window = 100_000 // 声明档位：no-claim 前置闸需要
+    const t = await setupEndpoint(cfg)
+    try {
+      // 第一段：needConfirm（闸在引擎运行期，计划期不建票、零上游请求）
+      const r1 = await t.post('probe/run', { provider: 'pv', probes: ['ctx'] })
+      expect(r1.status).toBe(200)
+      const j1 = JSON.parse(r1.body) as { needConfirm: boolean; confirmToken: string; per_probe_cost: Record<string, number> }
+      expect(j1.needConfirm).toBe(true)
+      expect(j1.per_probe_cost.ctx).toBe(10_000) // 静态档位预估（真实垫包随声明档位，面板确认行动态回填）
+      expect(up.hits()).toBe(0)
+      expect(t.rt.ctxPendingConfirms?.size ?? 0).toBe(0)
+      // 第二段：confirmToken = 人工拍板 → 直接放行执行（healthy），全程零待确认单
+      const r2 = await t.post('probe/run', { provider: 'pv', probes: ['ctx'], confirmToken: j1.confirmToken })
+      expect(r2.status).toBe(200)
+      const j2 = JSON.parse(r2.body) as { ok: boolean; upstreamRequests: number; skipped: Array<{ reason: string }>; verdicts: Array<{ state: string }> }
+      expect(j2.ok).toBe(true)
+      expect(j2.upstreamRequests).toBe(1)
+      expect(j2.skipped).toHaveLength(0)
+      expect(j2.verdicts[0]?.state).toBe('healthy')
+      expect(t.rt.ctxPendingConfirms?.size ?? 0).toBe(0)
+      expect(ctxIsConfirmed(t.rt, 'pv', 'm1')).toBe(true) // 放行标记已打（30 分钟窗口）
     } finally {
       t.close()
       up.close()

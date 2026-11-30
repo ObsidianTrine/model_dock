@@ -185,9 +185,17 @@ export function ctxPendingConfirmTake(rt: GatewayRuntime, id: string, now = Date
   if (!e || !rt.ctxPendingConfirms) return undefined
   rt.ctxPendingConfirms.delete(id)
   if (now - e.at > CTX_PENDING_TTL_MS) return undefined // 陈旧确认单：拒绝执行（弹窗挂太久）
-  if (!rt.ctxConfirmedAt) rt.ctxConfirmedAt = new Map()
-  rt.ctxConfirmedAt.set(`${e.provider}\u0000${e.model}`, now)
+  ctxMarkConfirmed(rt, e.provider, e.model, now)
   return e
+}
+
+/** 显式放行标记：人工已当场拍板该 (provider, model) 的 ctx 垫包花费，30 分钟内放行
+ *  （engine 计划期/派发期双复核读它）。两个确认入口同源共用：面板待确认单批准
+ *  （ctxPendingConfirmTake）+ probe/run 二段（弹层/CLI 已带 confirmToken——
+ *  当场点过「确认花费」的人不该再被转去别处批第二次，待确认单只留给无人在场的自动触发）。 */
+export function ctxMarkConfirmed(rt: GatewayRuntime, providerId: string, model: string, now = Date.now()): void {
+  if (!rt.ctxConfirmedAt) rt.ctxConfirmedAt = new Map()
+  rt.ctxConfirmedAt.set(`${providerId}\u0000${model}`, now)
 }
 
 /** 该 (provider, model) 最近 30 分钟内是否已有确认放行（engine 派发期复核） */
