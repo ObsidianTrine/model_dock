@@ -9,6 +9,7 @@ import { refreshCalendar } from './holidays.js'
 import { startProbeSchedule } from './probe/schedule.js'
 import { sweepStaleVerdicts } from './probe/verdict.js'
 import { runEvolveDiff } from '../evolve/diff.js'
+import { ctxPendingConfirmSweep } from './probe/ctxgate.js'
 import { t, bi, type Bilingual } from '../util/i18n.js'
 import { pickerSyncStates } from './picker-state.js'
 import { probePing } from './probe/direct.js'
@@ -177,6 +178,14 @@ export function startSchedulers(rt: GatewayRuntime, server: http.Server, opts: G
     // 模型元数据差异检测每日对账（model-meta-evolution 任务 4）：[evolve].enabled 门控在入口，
     // 关闭时零读零写；失败静默不影响网关服务
     void runEvolveDiff(rt).catch(() => {})
+    // 过期待确认单每日清扫（review 2026-11-30 P1：ctxPendingConfirmSweep 此前唯一调用点是
+    // 无人调的手动端点 /evolve/sweep-pendings——过期票永久滞留且批准必 404）；读面另有顺带
+    // 清扫（routes/evolve.ts），此处兜底长期无人打开面板的场景
+    try {
+      ctxPendingConfirmSweep(rt)
+    } catch {
+      /* 清理失败不影响网关服务 */
+    }
   }, 24 * 3600_000)
   pruneLoop.unref?.()
   server.on('close', () => clearInterval(pruneLoop))

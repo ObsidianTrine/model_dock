@@ -11,7 +11,9 @@ import { atomicWrite, ensureDir, withFileLock } from '../../util/fsx.js'
 import { snapshot } from '../../backup/snapshot.js'
 
 /** 沉淀条目自身 ttl（design §2.2：缺省 90 天，过期不参与解析、塌回内置表） */
-export const EVOLVE_META_TTL_MS = 90 * 86_400_000
+import { SEDIMENT_TTL_MS } from '../../evolve/diff.js'
+// 与差异检测器同源单定义（review 2026-11-30 P3：同值双定义易漂移；导出名保留给既有消费方）
+export const EVOLVE_META_TTL_MS = SEDIMENT_TTL_MS
 
 /** 文件格式版本：不识别的版本号 = 空沉淀（R1.4，零故障降级） */
 export const EVOLVE_META_VERSION = 1
@@ -135,7 +137,7 @@ export function settledMetaView(
   const out: { context_window?: EvolveMetaValue; capabilities?: EvolveMetaValue } = {}
   for (const field of ['context_window', 'capabilities'] as const) {
     const v = e[field]
-    if (v && now - v.at <= EVOLVE_META_TTL_MS) out[field] = v
+    if (v && now - v.at < EVOLVE_META_TTL_MS) out[field] = v // 恰好 90 天算过期（与 diff.freshSediment 同侧，review P3 统一）
   }
   return Object.keys(out).length > 0 ? out : undefined
 }

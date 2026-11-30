@@ -269,15 +269,15 @@ modeldock reset --deep                   # clean data: all of the above + delete
 
 ## 8. Metadata self-evolution (experimental)
 
-An optional capability, off by default: model metadata (context window, capability tags) gets more accurate the more you use it — probe measurements no longer silently fall back to stale built-in values once their freshness window expires, and outdated built-in catalog entries are surfaced automatically. Every change goes through "proposal → your approval → then it sticks", and the program's own behavior is never self-modified (see the red lines below).
+An optional capability in confirm mode by default (an unset `enabled` means confirm mode): model metadata (context window, capability tags) gets more accurate the more you use it — read-only reconciliation/consolidation/proposal generation runs automatically, while token-spending context measurements become pending-confirmation tickets awaiting your approval (`true` for fully automatic, `false` to switch it off entirely); probe measurements no longer silently fall back to stale built-in values once their freshness window expires, and outdated built-in catalog entries are surfaced automatically. Every change goes through "proposal → your approval → then it sticks", and the program's own behavior is never self-modified (see the red lines below).
 
 ### Switch & budget
 
-Add this section to config.toml to turn it on (omitting the whole section = fully off, zero background activity):
+Tune the mode in config.toml (omitting the whole section = confirm mode by default, read-only activity runs automatically; only an explicit `false` switches it off entirely with zero background activity):
 
 ```toml
 [evolve]
-enabled = true                    # master switch (false by default): when off, the ctx probe sends zero requests (skips are logged) and the diff detector does not run
+enabled = true                    # master switch (three-state, confirm by default): true = fully automatic; false = fully off (the ctx probe sends zero requests with skips logged, and the diff detector does not run)
 budget_tokens = 200000            # dedicated monthly budget for evolution activity (tokens, calendar month), fully separate from the probe budget [probe].budget_tokens — neither eats the other
 ctx_probe_max_runs_per_model = 4  # max ctx-probe calls per model per month (counted per upstream call — every downgrade retry counts)
 ctx_probe_max_pad_tokens = 200000 # hard clamp on a single ctx-probe padding payload: requests above it are never sent (logged as skipped)
@@ -306,12 +306,12 @@ modeldock evolve list             # pending proposals (empty state / consolidate
 modeldock evolve show <id>        # one proposal's diff + source
 modeldock evolve approve <id>     # approve and consolidate
 modeldock evolve reject <id>      # reject (this kind won't bother you again)
-modeldock evolve prune            # clean up decided proposal files
+modeldock evolve prune            # clean up overdue pending proposal files (>90 days)
 ```
 
 - Approving a **metadata** proposal writes it into the consolidation store `~/.modeldock/model-meta.json` (with source and timestamp; probe measurements no longer fall back to stale built-in values after their freshness window). Approving a **preset-fix** proposal (e.g. a vendor moved its API endpoint) writes a validated override into your `presets.json`. The machine never writes these two files on its own — your approval is always the deciding step.
 - Approved entries can be rolled back anytime: delete the entry and the built-in table takes over again; a missing or corrupt store file is treated as empty — zero-failure degradation.
-- The console's main page has a "Metadata evolution" panel (list + diff + one-click approve/reject) sharing the same proposal queue, semantics and permissions as the CLI.
+- The console entry for "Metadata evolution" is currently hidden in this version (restore it in page.ts if a visual adjudication UI is needed); use the CLI instead: `modeldock evolve list/approve/reject` — same proposal queue, semantics and permissions.
 
 ### Red line: the fixed core never self-evolves
 

@@ -5,7 +5,7 @@ import type { GatewayRuntime } from '../src/gateway/state.js'
 import { runProbeSuite } from '../src/gateway/probe/engine.js'
 import type { ProbeTransport } from '../src/gateway/probe/engine.js'
 import { getProbeRunner } from '../src/gateway/probe/runners/index.js'
-import { ctxLadderTokens, ctxPadTarget, ctxPendingConfirmTake, evolveGateView } from '../src/gateway/probe/ctxgate.js'
+import { ctxLadderTokens, ctxMarkConfirmed, ctxPadTarget, ctxPendingConfirmTake, evolveGateView } from '../src/gateway/probe/ctxgate.js'
 import { modelMetaPath } from '../src/util/paths.js'
 import { isCtxLengthRejection } from '../src/gateway/probe/runners/ctx.js'
 import { getProbeVerdict } from '../src/gateway/probe/verdict.js'
@@ -198,6 +198,26 @@ describe('probe-ctx · 三闸（ctxgate 派发期裁决）', () => {
       expect(calls).toBe(1)
       // 陈旧单拒绝执行
       expect(ctxPendingConfirmTake(rt, pid, Date.now() + 31 * 60_000)).toBeUndefined()
+    } finally {
+      h.restore()
+    }
+  })
+
+  it('确认放行只豁免 pending-confirm 档（review 2026-11-30 P0）：off/硬钳下即使已 ctxMarkConfirmed 仍拦', async () => {
+    const h = fakeHome()
+    try {
+      // off + 已确认标记：总闸无条件保留（标记不豁免）
+      const rtOff = mkRt({ enabled: false })
+      ctxMarkConfirmed(rtOff, 'acme', 'm-ctx')
+      const rOff = await run(rtOff, seqTransport([200]))
+      expect(rOff.skipped[0].reason).toBe('evolve-disabled')
+      expect(rOff.upstreamRequests).toBe(0)
+      // confirm 模式 + 已确认标记 + 超硬钳：钳无条件保留（调小 ctx_probe_max_pad_tokens 后重放）
+      const rtClamp = mkRt({ ctx_probe_max_pad_tokens: 50_000 }) // 首档垫包 90k > 50k 钳
+      ctxMarkConfirmed(rtClamp, 'acme', 'm-ctx')
+      const rClamp = await run(rtClamp, seqTransport([200]))
+      expect(rClamp.skipped[0].reason).toBe('ctx-clamp')
+      expect(rClamp.upstreamRequests).toBe(0)
     } finally {
       h.restore()
     }
@@ -396,7 +416,7 @@ describe('probe-ctx · 账本留痕', () => {
         expect(e.tag).toBe('probe')
         expect(e.provider).toBe('pv')
         expect(e.model).toBe('m-ctx')
-        expect(e.estimated_tokens).toBe(10_000) // L 档上限照常入账面（与实际的差值供对账暴露）
+        expect(e.estimated_tokens).toBe(90_000) // 首档垫包目标（review P0：预估与实发同源，名义 10k 曾失真两个数量级）
       }
       expect(ctxEntries.reduce((a, e) => a + e.tokens, 0)).toBe(90_001) // 被拒档零 usage 记 0、accepted 档 90000+1
       // [probe].budget 只看非 ctx 条目：ctx 烧了 180k，p1 预算（100）仍未被挤占

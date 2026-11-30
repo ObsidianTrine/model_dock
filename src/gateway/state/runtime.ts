@@ -208,6 +208,15 @@ export async function reloadRuntime(rt: GatewayRuntime): Promise<void> {
   for (const id of rt.metricsLatency.keys()) {
     if (!rt.config.providers[id]) rt.metricsLatency.delete(id)
   }
+  // ctx 待确认单与确认放行标记（evolve-confirm-inline）同口径清理：键 = provider\u0000model
+  // （review 2026-11-30 P2：漏清则已删服务的待确认单仍可批准、放行标记残留——30 分钟内
+  // 重加同 id 服务即被旧票放行）
+  for (const key of rt.ctxPendingConfirms?.keys() ?? []) {
+    if (!rt.config.providers[key.split('\u0000')[0]]) rt.ctxPendingConfirms?.delete(key)
+  }
+  for (const key of rt.ctxConfirmedAt?.keys() ?? []) {
+    if (!rt.config.providers[key.split('\u0000')[0]]) rt.ctxConfirmedAt?.delete(key)
+  }
   // 模型粒度熔断运行态（model_fallback 域）同口径清理：provider 已删，或其 model_fallback 已
   // 不含该模型键（映射被移除 → 该键的熔断记账失去语义）时清掉；幸存键跨热加载保留
   for (const key of rt.modelHealth?.keys() ?? []) {

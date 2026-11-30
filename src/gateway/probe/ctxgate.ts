@@ -125,7 +125,9 @@ export function ctxMonthUsage(entries: readonly ProbeLedgerEntry[], monthKey = p
  *  而非让用户去调 [probe] 段——额度不同源，修复入口必须不同。
  *  确认模式（mode='confirm'，缺省）：闸全过时返回 'pending-confirm' 而非放行——ctx 是花钱动作，
  *  转待确认（engine 记 pending 事件 + 控制台弹窗，用户确认后以 confirmOverride 放行，见
- *  ctxPendingConfirm）；'off' 才返回 'evolve-disabled'。 */
+ *  ctxPendingConfirm）；'off' 才返回 'evolve-disabled'。
+ *  确认放行（ctxIsConfirmed，30 分钟内）只豁免 pending-confirm 这一档：off/钳/预算/次数判定
+ *  无条件保留——人工拍板的是「这次垫包花费」，不是「无视一切护栏」（review 2026-11-30 P0）。 */
 export type CtxGateReason = 'evolve-disabled' | 'no-claim' | 'ctx-clamp' | 'evolve-budget-exhausted' | 'run-limit' | 'pending-confirm'
 
 export function ctxDispatchGate(
@@ -136,15 +138,15 @@ export function ctxDispatchGate(
   monthKey = probeMonthKey()
 ): CtxGateReason | undefined {
   const g = evolveGateView(rt)
-  if (g.mode === 'off') return 'evolve-disabled' // 彻底关：零活动（R2.3）
+  if (g.mode === 'off') return 'evolve-disabled' // 彻底关：零活动（R2.3）——确认放行也不豁免
   const ladder = ctxLadderTokens(ctxClaimTokens(rt, providerId, model))
   if (ladder.length === 0) return 'no-claim' // 无声明档位：无从验证
-  if (ctxPadTarget(ladder[0]) > g.ctxMaxPadTokens) return 'ctx-clamp' // 首档垫包超硬钳：不发请求（R2.2）
+  if (ctxPadTarget(ladder[0]) > g.ctxMaxPadTokens) return 'ctx-clamp' // 首档垫包超硬钳：不发请求（R2.2）——同上不豁免
   const usage = ctxMonthUsage(entries, monthKey)
-  if (usage.spend >= g.budgetTokens) return 'evolve-budget-exhausted' // 独立月预算耗尽（ctx 专属 skip 词）
+  if (usage.spend >= g.budgetTokens) return 'evolve-budget-exhausted' // 独立月预算耗尽（ctx 专属 skip 词）——同上不豁免
   const runs = usage.runsByModel[`${providerId}\u0000${model}`] ?? 0
-  if (runs >= g.ctxMaxRunsPerModel) return 'run-limit' // 月度次数闸（条目粒度，保守从紧）
-  if (g.mode === 'confirm') return 'pending-confirm' // 确认模式：花钱动作转待确认（缺省行为）
+  if (runs >= g.ctxMaxRunsPerModel) return 'run-limit' // 月度次数闸（条目粒度，保守从紧）——同上不豁免
+  if (g.mode === 'confirm') return ctxIsConfirmed(rt, providerId, model) ? undefined : 'pending-confirm' // 确认模式：已拍板放行，否则转待确认（缺省行为）
   return undefined // auto：放行
 }
 

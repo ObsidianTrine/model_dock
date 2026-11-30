@@ -2,9 +2,8 @@ import { sha256 } from '../../util/fsx.js'
 import { safeEqual } from '../../util/safe-equal.js'
 import { t, bi } from '../../util/i18n.js'
 import { AdminCtx, jsonRequestBody, sendError } from '../admin-shared.js'
-import { mutateConfig } from '../../config/store.js'
+import { persistConfig } from '../admin-shared.js'
 import type { GatewayRuntime, ProviderAvailability } from '../state.js'
-import { reloadRuntime } from '../state.js'
 import { buildProbePlan, makeRelayProbeTransport, probeConfigView, runProbeSuite, clearProbeRunProgress, registerProbeRunProgress } from '../probe/engine.js'
 import { probeBudgetState, probeMonthBreakdown, probeSpendSeries, readProbeLedger } from '../probe/ledger.js'
 import { PROBE_REGISTRY, CTX_PROBE_ID, getProbeDef } from '../probe/registry.js'
@@ -184,23 +183,27 @@ export async function hProbeLedger(c: AdminCtx): Promise<void> {
 }
 
 /** POST /_modeldock/probe/budget：修改探针月度预算 [probe].budget_tokens（admin 门内写）。
- *  body {budget_tokens:number}，正数（tokens/自然月）；mutateConfig 落盘 + reloadRuntime 刷新
- *  rt.config——预算闸每轮 runProbeSuite 现读 probeBudgetTokens，下一轮调用即按新值判（含
- *  「降低预算至已花费以下」立即转 exhausted）。控制台入口：探针自耗弹层预算行「改」。
- *  已入账花费不回退：预算只刹未发生的调用，不追溯。 */
+ *  body {budget_tokens:number}，不小于 1 的整数（tokens/自然月）；persistConfig 落盘（同值跳过
+ *  热加载）+ 变化时 reloadRuntime 刷新 rt.config——预算闸每轮 runProbeSuite 现读
+ *  probeBudgetTokens，下一轮调用即按新值判（含「降低预算至已花费以下」立即转 exhausted）。
+ *  控制台入口：探针自耗弹层预算行「改」。已入账花费不回退：预算只刹未发生的调用，不追溯。 */
 export async function hProbeBudget(c: AdminCtx): Promise<void> {
   const { rt, req, res, audit } = c
-  const b = await jsonRequestBody(req)
-  // b 是不可信 JSON（any）：显式判数收口——字符串数字也收（input 取值常为字符串形态）
+  // JSON 字面量 null / 非 object 请求体收口为空对象（review 2026-11-30 P3：null 直取字段是
+  // TypeError → 顶层兜底 500，正确语义是 400）
+  const b = (await jsonRequestBody(req)) ?? {}
+  // b 是不可信 JSON（any）：显式判数收口——字符串数字也收（input 取值常为字符串形态）。
+  // floor 之后校验 ≥1（review P2：0<n<1 先过 n>0 再取整成 0 落盘 → 读侧落回缺省 2M，
+  // 「想调小预算」静默变成等效不设限，与输入意图相反）
   const n = typeof b.budget_tokens === 'number' ? b.budget_tokens : Number(b.budget_tokens)
-  if (!Number.isFinite(n) || n <= 0 || n > Number.MAX_SAFE_INTEGER) {
-    return sendError(res, 400, t('预算必须为正数（tokens/自然月）', 'Budget must be a positive number (tokens per calendar month)'))
-  }
   const tokens = Math.floor(n)
-  await mutateConfig((cfg) => {
+  if (!Number.isFinite(n) || tokens < 1 || n > Number.MAX_SAFE_INTEGER) {
+    return sendError(res, 400, t('预算必须为不小于 1 的整数（tokens/自然月）', 'Budget must be an integer of at least 1 (tokens per calendar month)'))
+  }
+  // 同值保存跳过热加载（review P3）：persistConfig 比对落盘指纹，未变化不销毁重建连接池
+  await persistConfig(rt, (cfg) => {
     cfg.probe = { ...(cfg.probe ?? {}), budget_tokens: tokens }
   })
-  await reloadRuntime(rt)
   const budget = await probeBudgetState(rt)
   audit(bi('探针月预算', 'Probe monthly budget'), String(tokens))
   res.writeHead(200, { 'content-type': 'application/json' })

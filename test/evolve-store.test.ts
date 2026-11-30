@@ -171,8 +171,8 @@ describe('evolve-store · 零故障降级与容错', () => {
     try {
       writeSettled({ acme: { m1: { context_window: { v: 100, source: 'probe:ctx', at: 1000 }, updated_at: 1000 } } })
       const now = 1000 + EVOLVE_META_TTL_MS
-      expect(settledMetaView('acme', 'm1', now)?.context_window?.v).toBe(100) // 恰好到点仍在
-      expect(settledMetaView('acme', 'm1', now + 1)).toBeUndefined() // 过 1ms 即塌
+      expect(settledMetaView('acme', 'm1', now)).toBeUndefined() // 恰好到点即过期（review P3：与 diff.freshSediment 同侧从紧）
+      expect(settledMetaView('acme', 'm1', now - 1)?.context_window?.v).toBe(100) // 差 1ms 仍在保鲜内
     } finally {
       h.restore()
     }

@@ -51,6 +51,9 @@ export async function hEvolveProposals(c: AdminCtx): Promise<void> {
   const { rt, res } = c
   const raw = rt.config.evolve?.enabled
   const mode = raw === false ? 'off' : raw === true ? 'auto' : 'confirm'
+  // 读面顺带清扫过期票（review 2026-11-30 P1）：过期单批准必 404，渲染出来是死按钮；
+  // scheduler 每日 tick 另有兜底（长期无人打开面板的场景）
+  ctxPendingConfirmSweep(rt)
   const pendings = mode === 'confirm' ? [...(rt.ctxPendingConfirms?.entries() ?? [])].map(([id, e]) => ({ id, ...e })) : []
   res.writeHead(200, { 'content-type': 'application/json' })
   res.end(JSON.stringify({ ok: true, mode, enabled: mode !== 'off', pendings, proposals: listEvolutionProposals() }))

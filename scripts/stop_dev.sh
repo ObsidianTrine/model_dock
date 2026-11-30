@@ -85,8 +85,15 @@ if ps -p "$OLD_PID" >/dev/null 2>&1; then
   exit 1
 fi
 
-# 收尾：网关自己的子进程
-for cpid in $CHILD_PIDS; do kill -9 "$cpid" 2>/dev/null || true; done
+# 收尾：网关自己的子进程（kill -9 前逐个复核命令行确实是本程序——防 pid 复用误杀无辜；
+# 大小写双拼覆盖 SEA 产物名 modeldock 与 tsx 仓检路径 model_dock）
+for cpid in $CHILD_PIDS; do
+  if ps -p "$cpid" -o command= 2>/dev/null | grep -qi -e modeldock -e model_dock; then
+    kill -9 "$cpid" 2>/dev/null || true
+  else
+    echo "  跳过 pid $cpid：已退出或非 modeldock 进程，不强杀"
+  fi
+done
 # tsx watch 父进程是网关的父、不随子退出（还会随下次改码拉起新实例）；多实例是常态，
 # pkill 必须锚定端口——只清本实例，不碰生产 8687 与其他沙箱
 if command -v pkill >/dev/null 2>&1; then

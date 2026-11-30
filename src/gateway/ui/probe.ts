@@ -688,8 +688,9 @@ export const UI_JS_PROBE = `  // ===== 服务探针：verdict 徽标 + 统一诊
     cancel.onclick = function () { renderProbeLedgerBody(probeLedgerData, false) }
     save.onclick = function () {
       var n = Number(inp.value)
-      if (!Number.isFinite(n) || n <= 0) {
-        ledgerFoot(t('预算必须为正数（tokens/自然月）', 'Budget must be a positive number (tokens per calendar month)'))
+      // floor 后校验（与服务端 hProbeBudget 同口径）：0<n<1 会取整成 0，静默落回缺省预算
+      if (!Number.isFinite(n) || Math.floor(n) < 1) {
+        ledgerFoot(t('预算必须为不小于 1 的整数（tokens/自然月）', 'Budget must be an integer of at least 1 (tokens per calendar month)'))
         return
       }
       save.disabled = true

@@ -1604,7 +1604,7 @@ describe('桌面控制台 DOM（happy-dom 挂载）', () => {
         posts.push(body)
         const tokens = Number(body.budget_tokens)
         if (!(Number.isFinite(tokens) && tokens > 0)) {
-          return Promise.resolve({ ok: false, status: 400, json: () => Promise.resolve({ error: { message: '预算必须为正数（tokens/自然月）' } }), text: () => Promise.resolve('') })
+          return Promise.resolve({ ok: false, status: 400, json: () => Promise.resolve({ error: { message: '预算必须为不小于 1 的整数（tokens/自然月）' } }), text: () => Promise.resolve('') })
         }
         // 服务端语义镜像：落盘 + 返回新预算闸读数；GET ledger（重开弹层）同样回新值
         const nb = { month: '2026-11', budget: tokens, spent: 18240, remaining: Math.max(0, tokens - 18240), exhausted: tokens <= 18240 }
@@ -1647,13 +1647,13 @@ describe('桌面控制台 DOM（happy-dom 挂载）', () => {
       ;(document.getElementById('probeBudgetSave') as HTMLButtonElement).click()
       await flush()
       expect(posts.length).toBe(1)
-      expect(document.getElementById('probeLedgerMsg')?.textContent ?? '').toContain('预算必须为正数')
+      expect(document.getElementById('probeLedgerMsg')?.textContent ?? '').toContain('预算必须为不小于 1 的整数')
       // 服务端 400：留在编辑态可改正，msg 槽就近报错
       vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
         const p = String(url).split('?')[0]
         if (p === '/_modeldock/probe/budget' && init?.method === 'POST') {
           posts.push(JSON.parse(String(init.body)) as Record<string, unknown>)
-          return Promise.resolve({ ok: false, status: 400, json: () => Promise.resolve({ error: { message: '预算必须为正数（tokens/自然月）' } }), text: () => Promise.resolve('') })
+          return Promise.resolve({ ok: false, status: 400, json: () => Promise.resolve({ error: { message: '预算必须为不小于 1 的整数（tokens/自然月）' } }), text: () => Promise.resolve('') })
         }
         return (prev as (u: string, i?: RequestInit) => unknown)(String(url), init)
       })

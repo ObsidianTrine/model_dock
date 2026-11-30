@@ -17,7 +17,7 @@ import { buildProbePlan, makeRelayProbeTransport, probeConfigView, runProbeSuite
 import { getProbeRunner } from '../gateway/probe/runners/index.js'
 import { PROBE_REGISTRY, getProbeDef, probeTitle } from '../gateway/probe/registry.js'
 import { probeBudgetState, probeMonthBreakdown, readProbeLedger } from '../gateway/probe/ledger.js'
-import { CTX_PROBE_ID, ctxClaimTokens, ctxLadderTokens, ctxMonthUsage, ctxPadTarget, evolveGateView } from '../gateway/probe/ctxgate.js'
+import { CTX_PROBE_ID, ctxClaimTokens, ctxLadderTokens, ctxMarkConfirmed, ctxMonthUsage, ctxPadTarget, evolveGateView } from '../gateway/probe/ctxgate.js'
 import { probeVerdictView } from '../gateway/probe/verdict.js'
 import { buildRuntime } from '../gateway/state.js'
 import type { ProbeVerdictState } from '../gateway/state/types.js'
@@ -577,6 +577,7 @@ function probeSkipReasonLabel(reason: string): string {
     case 'ctx-clamp': return t('声明档位超出垫包硬钳（[evolve] ctx_probe_max_pad_tokens），已拒发', 'declared tier exceeds the pad clamp ([evolve] ctx_probe_max_pad_tokens); request not sent')
     case 'evolve-budget-exhausted': return t('ctx 独立月预算耗尽（调 [evolve] budget_tokens，与探针月预算 [probe] 独立）', 'ctx independent monthly budget exhausted (raise [evolve] budget_tokens; independent of the [probe] budget)')
     case 'run-limit': return t('该模型本月探针次数已达上限（[evolve] ctx_probe_max_runs_per_model）', 'model reached its monthly probe run limit ([evolve] ctx_probe_max_runs_per_model)')
+    case 'pending-confirm': return t('确认模式：已生成待确认单，到控制台「元数据进化」面板批准后重试（30 分钟内有效；CLI 直跑的挂起单随进程退出失效，须经理网关）', 'confirm mode: a pending request was created; approve it in the console Meta Evolution panel and retry (valid for 30 minutes; pending requests from a direct CLI run die with the process — go through the gateway)')
     default: return reason
   }
 }
@@ -764,6 +765,9 @@ export async function cmdProviderTest(
         console.log(c.gray(t('已取消：未发出任何请求', 'Cancelled: no requests sent')))
         process.exit(1)
       }
+      // 人工当场拍板 ctx 垫包花费（review 2026-11-30 P1）：同进程打放行标记——缺省 confirm 模式下
+      // 闸只豁免 pending-confirm 档，无标记 CLI 确认后仍被拦（待确认单随 CLI 进程退出即失，死路）
+      if (probeIds.includes(CTX_PROBE_ID) && plan.model) ctxMarkConfirmed(rt, pid, plan.model)
     }
   }
   const result = await runProbeSuite(rt, {

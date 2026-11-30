@@ -159,7 +159,8 @@ export interface ProbeConfig {
 }
 
 /** 元数据自进化配置（model-meta-evolution spec，见 src/gateway/probe/ctxgate.ts）。全字段有缺省，
- *  不配即按缺省工作；总闸默认关（opt-in）。 */
+ *  不配即按缺省工作；总闸三态（`!== false` 即开）：缺省 confirm 确认模式——读类活动自动跑、
+ *  花钱动作（ctx 垫包）转待确认单；true=全自动；false=彻底关。 */
 export interface EvolveConfig {
   /** 进化模式（三态，2026-11-28 船东决策缺省开+确认）：不写（缺省）= confirm 确认模式——
    *  读类活动（对账/沉淀/提案）自动跑，花钱动作（ctx 垫包）转「待确认」弹窗，用户确认才发；
@@ -194,7 +195,7 @@ export interface Config {
   sync_assets?: { dirs?: string[] }
   /** 探针套件（provider-probe-suite，见 src/gateway/probe/）；缺省整段不落盘，读取时按 ProbeConfig 字段缺省兜底 */
   probe?: ProbeConfig
-  /** 元数据自进化（model-meta-evolution）；缺省整段不落盘 = 总闸关，ctx 探针 skip 留痕零请求 */
+  /** 元数据自进化（model-meta-evolution）；缺省整段不落盘 = 总闸 confirm 确认模式（读类自动跑、ctx 垫包转待确认单），显式 false 才零请求 */
   evolve?: EvolveConfig
 }
 

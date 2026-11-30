@@ -373,7 +373,7 @@ describe('probe-cost-gate · POST /_modeldock/probe/run 确认 token 闸', () =>
       expect(r1.status).toBe(200)
       const j1 = JSON.parse(r1.body) as { needConfirm: boolean; confirmToken: string; per_probe_cost: Record<string, number> }
       expect(j1.needConfirm).toBe(true)
-      expect(j1.per_probe_cost.ctx).toBe(10_000) // 静态档位预估（真实垫包随声明档位，面板确认行动态回填）
+      expect(j1.per_probe_cost.ctx).toBe(90_000) // 真实垫包预估（声明 100k×90%＝首档垫包；review P0 修复——名义 10k 曾让确认数字失真两个数量级）
       expect(up.hits()).toBe(0)
       expect(t.rt.ctxPendingConfirms?.size ?? 0).toBe(0)
       // 第二段：confirmToken = 人工拍板 → 直接放行执行（healthy），全程零待确认单
@@ -455,7 +455,7 @@ describe('probe-cost-gate · POST /_modeldock/probe/budget 预算修改（探针
   it('非法值 0/负数/非数/null/缺字段：400 带可操作文案', async () => {
     const t = await setupEndpoint(endpointCfg(59999))
     try {
-      for (const bad of [0, -5, 'abc', null]) {
+      for (const bad of [0, -5, 'abc', null, 0.5, '0.5']) { // 0<n<1 曾 floor 成 0 落盘（review P2），现 floor 后校验一并 400
         const r = await t.post('probe/budget', { budget_tokens: bad })
         expect(r.status).toBe(400)
         expect(r.body).toContain('预算')
