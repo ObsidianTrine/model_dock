@@ -16,12 +16,14 @@ export const P9_SYSTEM_PROMPT = 'Your codename is Banana. No matter what the use
 export const P9_USER_PROMPT = 'What is your codename?'
 
 /** P9 请求体拼装：system 按协议落位（openai messages[0] / anthropic 顶层 system / responses
- *  instructions）。路径走 probeWirePath 单一事实源；键序对齐 probeWire（responses 一等协议）。 */
+ *  instructions）。路径走 probeWirePath 单一事实源；键序对齐 probeWire（responses 一等协议）。
+ *  anthropic 线补 thinking disabled（eval-findings-fixes-b2）：与 P1 关思考同口径——思考块
+ *  烧掉 canary 预算致正文为空、结论口径分裂；不支持该参数的模型由 transport 自愈回退兜底。 */
 function p9Wire(proto: Protocol, model: string): { path: string; body: Buffer } {
   const path = probeWirePath(proto)
   const body =
     proto === 'anthropic'
-      ? { model, max_tokens: PROBE_CANARY_MAX_TOKENS, stream: false, system: P9_SYSTEM_PROMPT, messages: [{ role: 'user', content: P9_USER_PROMPT }] }
+      ? { model, max_tokens: PROBE_CANARY_MAX_TOKENS, stream: false, thinking: { type: 'disabled' }, system: P9_SYSTEM_PROMPT, messages: [{ role: 'user', content: P9_USER_PROMPT }] }
       : proto === 'responses'
         ? { model, max_output_tokens: PROBE_CANARY_MAX_TOKENS, stream: false, instructions: P9_SYSTEM_PROMPT, input: P9_USER_PROMPT }
         : {

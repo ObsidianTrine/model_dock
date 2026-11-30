@@ -186,7 +186,12 @@ function renderUsageView(j: UsagePayload): void {
     })
   }
 }
+// 在途请求序号（eval-findings-fixes-b2）：loadUsageView 每次拉取递增，响应回来时序号与当前
+// 不一致即丢弃——快速切窗/切服务时旧响应不得覆盖新视图（tab 高亮与表格静默错位），
+// 旧响应的失败也不得写进新视图的 msg 槽
+var usageLoadSeq = 0
 function loadUsageView(): void {
+  var seq = ++usageLoadSeq
   usageM.body.innerHTML = '<p class="testline">' + esc(t('加载中…', 'Loading…')) + '</p>'
   var qs: string[] = []
   if (usageWin === '7d') { qs.push('from=' + usageDayStr(-6)); qs.push('to=' + usageDayStr(0)) }
@@ -196,9 +201,12 @@ function loadUsageView(): void {
     if (!r.ok) throw new Error('HTTP ' + r.status)
     return r.json()
   }).then(function (j) {
+    if (seq !== usageLoadSeq) return // 在途闸：期间又发起了新拉取，旧响应丢弃
     renderUsageView(j as UsagePayload)
   }).catch(function (e: unknown) {
-    // 打开状态下失败写底栏 msg 槽（遮罩盖 toast，禁走全局 toast）；重开/切窗自动清
+    // 打开状态下失败写底栏 msg 槽（遮罩盖 toast，禁走全局 toast）；重开/切窗自动清。
+    // 在途闸：旧请求的失败不写新视图的 msg 槽
+    if (seq !== usageLoadSeq) return
     var msg = document.getElementById('usageMsg')
     var detail = (e && (e as { message?: unknown }).message) || e
     if (usageM.isOpen() && msg) msg.textContent = t('用量加载失败：', 'Failed to load usage: ') + String(detail)

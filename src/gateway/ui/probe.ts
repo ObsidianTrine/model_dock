@@ -101,7 +101,10 @@ export const UI_JS_PROBE = `  // ===== 服务探针：verdict 徽标 + 统一诊
     titleId: 'probeSvcTimelineTitle',
     align: 'top',
     modalClass: 'svcmodal',
-    bodyHtml: '<p class="testline" data-i18n="加载中…||Loading…"></p>',
+    // 加载占位走 t() 直译（eval-findings-fixes-b2）：data-i18n 依赖启动/切语言的全树扫描，
+    // 弹层 body 动态注入的节点吃不到——占位曾恒空白；t() 值在创建时随当前语言固化，重开即随
+    // （换语言必经页面重渲染，弹层壳重建）
+    bodyHtml: '<p class="testline">' + esc(t('加载中…', 'Loading…')) + '</p>',
     closeOnScrim: true,
     foot: [
       { slot: 'msg', id: 'probeSvcTimelineMsg', kind: 'err' },
@@ -305,7 +308,7 @@ export const UI_JS_PROBE = `  // ===== 服务探针：verdict 徽标 + 统一诊
       '<div id="diagBudgetLine">' + diagBudgetHtml() + '</div>' +
       '</div>' +
       '<div class="divider"></div>' +
-      '<div id="diagTrendBox"><p class="testline" data-i18n="加载中…||Loading…"></p></div>'
+      '<div id="diagTrendBox"><p class="testline">' + esc(t('加载中…', 'Loading…')) + '</p></div>'
   }
   function diagSetRes(id, line) {
     var el = document.getElementById(id)
@@ -613,7 +616,7 @@ export const UI_JS_PROBE = `  // ===== 服务探针：verdict 徽标 + 统一诊
     title: '探针自耗||Probe self-usage',
     align: 'top',
     modalClass: 'svcmodal',
-    bodyHtml: '<p class="testline" data-i18n="加载中…||Loading…"></p>',
+    bodyHtml: '<p class="testline">' + esc(t('加载中…', 'Loading…')) + '</p>',
     closeOnScrim: true,
     foot: [
       { slot: 'msg', id: 'probeLedgerMsg', kind: 'err' },
