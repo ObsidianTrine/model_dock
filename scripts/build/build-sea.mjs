@@ -17,8 +17,8 @@ import crypto from 'node:crypto'
 import zlib from 'node:zlib'
 
 import { healVersionResidue } from './build-sea-version-guard.mjs'
+import { REPO_ROOT as ROOT } from './repo-root.mjs'
 
-const ROOT = path.resolve(import.meta.dirname, '..')
 const DIST = path.join(ROOT, 'dist')
 const RELEASE = path.join(ROOT, 'release')
 
