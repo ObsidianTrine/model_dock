@@ -61,8 +61,10 @@ function md(id: string, display?: string | Bilingual): PresetModel {
 const ARK_PLAN_MODELS: PresetModel[] = [
   md('auto', { zh: 'auto（智能调度，无固定限额）', en: 'auto (smart routing, no fixed limits)' }),
   m('doubao-seed-evolving', 1048576, 262144, TOOLS_REASON, { zh: 'doubao-seed-evolving（Coding/Agent，周级升级）', en: 'doubao-seed-evolving (coding/agent, weekly updates)' }),
-  m('doubao-seed-2-1-pro-260915', 1048576, 262144, TOOLS_REASON, 'doubao-seed-2-1-pro'),
-  m('doubao-seed-2-1-lite-260915', 1048576, 262144, TOOLS_REASON, 'doubao-seed-2-1-lite'),
+  // doubao-seed-2-1-pro/lite 官方为多模态理解模型（含 GUI 任务，2026-11-27 方舟模型列表页核对）——
+  // 2026-11-30 修复漏标：此前只标 turbo/evolving，pro/lite 系无视觉声明
+  m('doubao-seed-2-1-pro-260915', 1048576, 262144, TOOLS_REASON_VISION, 'doubao-seed-2-1-pro'),
+  m('doubao-seed-2-1-lite-260915', 1048576, 262144, TOOLS_REASON_VISION, 'doubao-seed-2-1-lite'),
   m('doubao-seed-2-0-mini-260428', 262144, 131072, TOOLS_REASON, { zh: 'doubao-seed-2-0-mini（极速）', en: 'doubao-seed-2-0-mini (turbo)' }),
   m('doubao-seed-2-1-turbo-260628', 262144, 65536, TOOLS_REASON_VISION, { zh: 'doubao-seed-2-1-turbo（即将下线）', en: 'doubao-seed-2-1-turbo (retiring)' }),
   md('doubao-seed-2-0-lite-260215', { zh: 'doubao-seed-2.0-lite（即将下线，官方未公布长度）', en: 'doubao-seed-2.0-lite (retiring; no official limits)' }),
@@ -82,6 +84,8 @@ const ARK_PLAN_MODELS: PresetModel[] = [
  * 各厂商现行清单核对于 2026-10（官方文档/定价页）：DeepSeek=deepseek-flash + deepseek-v4-pro（chat/reasoner 已下线）、
  * OpenAI=GPT-5.1 系、Anthropic=Claude 5.5 系（1M/128K）、Kimi=kimi-k3 + K2.7-Code/Highspeed + K2.6（k2.5 及更早已退役）、
  * 智谱=GLM-5.3 系、百炼=qwen3.8 系、小米 MiMo=v2.6 系（2026-10-11 复核补齐输出上限与视觉标记）。
+ * 2026-11-30 复核追加（官方文档一手核对，见各条目行注）：智谱 GLM-5.4（API 未开放，暂仅 Coding Plan）、
+ * Kimi K3.1 Pro/Highspeed（强制思考，reasoning_effort 控深度）、百炼 qwen4-max；方舟 pro/lite 260915 补视觉标记。
  * 火山方舟 plan 套餐的模型清单走 OpenAPI（ListArkAgentPlanModel/ListArkCodingPlanModel，仅支持 AK/SK 签名），
  * Ark API Key 拉不了 /v1/models（404），故内置套餐已知模型表供拉取失败时兜底（2026-10 官方清单，见 ARK_PLAN_MODELS）。
  */
@@ -164,6 +168,10 @@ const BUILTIN_PRESETS: ProviderPreset[] = [
     docs_url: 'https://docs.bigmodel.cn',
     endpoints: { anthropic: 'https://open.bigmodel.cn/api/anthropic' },
     models: [
+      // 2026-11-30 复核（docs.bigmodel.cn glm-5.4 页）：1M 上下文 / 128K 输出、输入视频+图像+文本+文件。
+      // 注意：模型 API 尚未开放（官方"安全评估后开放"，定价页暂无条目），当前仅 GLM Coding Plan 内可用；
+      // 收录供 Coding Plan 接入场景（客户端 base_url 指向智谱 Coding Plan 端点）的模型目录兜底
+      m('glm-5.4', 1048576, 131072, TOOLS_REASON_VISION, { zh: 'GLM-5.4（新旗舰，尝鲜版）', en: 'GLM-5.4 (new flagship, preview)' }),
       m('glm-5.3', 1048576, 131072, TOOLS_REASON, { zh: 'GLM-5.3（旗舰）', en: 'GLM-5.3 (flagship)' }),
       m('glm-5.3-flash', 1048576, 131072, TOOLS_VISION, 'GLM-5.3-Flash'),
       m('glm-5.3-flashx', 1048576, 131072, TOOLS_VISION, 'GLM-5.3-FlashX'),
@@ -185,6 +193,8 @@ const BUILTIN_PRESETS: ProviderPreset[] = [
     docs_url: 'https://docs.z.ai',
     models: [
       // 2026-10-11 核对：z.ai 在售三款与 bigmodel 同代（flashx 未上 Coding Plan 但普通 API 在售）
+      // 2026-11-30 追加 GLM-5.4（docs.z.ai 同款 1M/128K/多模态；国际站 API 同样待安全评估后开放）
+      m('glm-5.4', 1048576, 131072, TOOLS_REASON_VISION, { zh: 'GLM-5.4（新旗舰，尝鲜版）', en: 'GLM-5.4 (new flagship, preview)' }),
       m('glm-5.3', 1048576, 131072, TOOLS_REASON, { zh: 'GLM-5.3（旗舰）', en: 'GLM-5.3 (flagship)' }),
       m('glm-5.3-flash', 1048576, 131072, TOOLS_VISION, 'GLM-5.3-Flash'),
       m('glm-5.3-flashx', 1048576, 131072, TOOLS_VISION, 'GLM-5.3-FlashX'),
@@ -204,6 +214,11 @@ const BUILTIN_PRESETS: ProviderPreset[] = [
       // 2026-10-11 核对（官方文档；platform.moonshot.cn 已 301 至 platform.kimi.com，API 域名不变）：
       // k2.5 及更早已退役，现行 = kimi-k3 旗舰 + K2.7-Code/Highspeed + K2.6；
       // K2.7/K2.6 系 256K 上下文，max_tokens 默认 32K，全系原生视觉（文本/图片/视频）、思考模式默认开启
+      // 2026-11-30 追加 K3.1 双档（platform.kimi.com 模型列表/定价页核对）：1,048,576 上下文，
+      // max_completion_tokens 默认 131072、可设上限 1048576（与 k3 同口径取上限）；强制思考不可关，
+      // 推理深度走顶层 reasoning_effort（low/high/max，默认 max）；图片须 base64、视频走 ms:// 文件引用
+      m('kimi-k3.1-pro', 1048576, 1048576, TOOLS_REASON_VISION, { zh: 'Kimi K3.1 Pro（新旗舰）', en: 'Kimi K3.1 Pro (new flagship)' }),
+      m('kimi-k3.1-pro-highspeed', 1048576, 1048576, TOOLS_REASON_VISION, 'Kimi K3.1 Pro Highspeed'),
       m('kimi-k3', 1048576, 1048576, TOOLS_REASON_VISION, { zh: 'Kimi K3（旗舰）', en: 'Kimi K3 (flagship)' }),
       m('kimi-k2.7-code', 262144, 32768, TOOLS_REASON_VISION, 'Kimi K2.7 Code'),
       m('kimi-k2.7-code-highspeed', 262144, 32768, TOOLS_REASON_VISION, 'Kimi K2.7 Code Highspeed'),
@@ -221,6 +236,8 @@ const BUILTIN_PRESETS: ProviderPreset[] = [
     auth_style: 'bearer',
     docs_url: 'https://platform.kimi.com/docs',
     models: [
+      m('kimi-k3.1-pro', 1048576, 1048576, TOOLS_REASON_VISION, { zh: 'Kimi K3.1 Pro（新旗舰）', en: 'Kimi K3.1 Pro (new flagship)' }),
+      m('kimi-k3.1-pro-highspeed', 1048576, 1048576, TOOLS_REASON_VISION, 'Kimi K3.1 Pro Highspeed'),
       m('kimi-k3', 1048576, 1048576, TOOLS_REASON_VISION, { zh: 'Kimi K3（旗舰）', en: 'Kimi K3 (flagship)' }),
       m('kimi-k2.7-code', 262144, 32768, TOOLS_REASON_VISION, 'Kimi K2.7 Code'),
       m('kimi-k2.6', 262144, 32768, TOOLS_REASON_VISION, 'Kimi K2.6'),
@@ -238,6 +255,8 @@ const BUILTIN_PRESETS: ProviderPreset[] = [
     needs_proxy: true,
     docs_url: 'https://platform.kimi.ai/docs',
     models: [
+      m('kimi-k3.1-pro', 1048576, 1048576, TOOLS_REASON_VISION, { zh: 'Kimi K3.1 Pro（新旗舰）', en: 'Kimi K3.1 Pro (new flagship)' }),
+      m('kimi-k3.1-pro-highspeed', 1048576, 1048576, TOOLS_REASON_VISION, 'Kimi K3.1 Pro Highspeed'),
       m('kimi-k3', 1048576, 1048576, TOOLS_REASON_VISION, { zh: 'Kimi K3（旗舰）', en: 'Kimi K3 (flagship)' }),
       m('kimi-k2.7-code', 262144, 32768, TOOLS_REASON_VISION, 'Kimi K2.7 Code'),
       m('kimi-k2.6', 262144, 32768, TOOLS_REASON_VISION, 'Kimi K2.6'),
@@ -359,7 +378,10 @@ const BUILTIN_PRESETS: ProviderPreset[] = [
     auth_style: 'bearer',
     docs_url: 'https://help.aliyun.com/zh/dashscope/',
     models: [
-      // 2026-10-11 核对（官方模型规格页）：现行旗舰一代为 qwen3.8/3.7（无 qwen4-*），全系 1M 上下文 / 128K 输出、原生多模态
+      // 2026-10-11 核对（官方模型规格页）：现行旗舰一代为 qwen3.8/3.7，全系 1M 上下文 / 128K 输出、原生多模态
+      // 2026-11-30 追加 qwen4-max（help.aliyun.com/qwen4-max 详情页核对）：1M 上下文，输出非思考 131072 /
+      // 思考 262144——按 add-preset「宁小勿大」口径取 131072，思考档由用户按需调参；文本+图像+视频输入
+      m('qwen4-max', 1000000, 131072, TOOLS_REASON_VISION, { zh: 'Qwen4-Max（新旗舰）', en: 'Qwen4-Max (new flagship)' }),
       m('qwen3.8-max', 1000000, 131072, TOOLS_REASON_VISION, { zh: 'Qwen3.8-Max（旗舰）', en: 'Qwen3.8-Max (flagship)' }),
       m('qwen3.7-plus', 1000000, 131072, TOOLS_REASON_VISION, 'Qwen3.7-Plus'),
       m('qwen3.8-flash', 1000000, 131072, TOOLS_REASON_VISION, 'Qwen3.8-Flash'),
