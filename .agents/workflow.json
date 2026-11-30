@@ -2,7 +2,7 @@
   "version": 1,
   "projectName": "ModelDock",
   "baseBranch": "develop",
-  "testCmd": "node scripts/test-gate.mjs",
+  "testCmd": "node scripts/gate/test-gate.mjs",
   "setupCmd": "npm ci --prefer-offline",
   "buildCmd": "npm run build",
   "packageManager": "npm",
@@ -31,11 +31,11 @@
   ],
   "releasePaths": [
     ".github/workflows/",
-    "scripts/build-sea.mjs",
-    "scripts/build-all.mjs"
+    "scripts/build/build-sea.mjs",
+    "scripts/build/build-all.mjs"
   ],
   "reviewNotes": "端口 8687/8890（8687=生产端口、8890=用户 dev 沙箱端口）、硬编码 ~/.modeldock 路径、绕过 atomicWrite() 直接写文件、使用 import.meta.url、新增 native addon、破坏 src/cli.ts 三路分发",
-  "uiCheckCmd": "node scripts/ui-smoke.mjs",
+  "uiCheckCmd": "node scripts/devtools/ui-smoke.mjs",
   "worker": {
     "backend": "claude-headless",
     "model": "glm-5-3-flash-260828"
