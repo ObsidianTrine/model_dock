@@ -161,6 +161,10 @@ export interface ForwardOptions {
   body: Buffer
   idleTimeoutMs: number
   retries: number
+  /** 响应头到达时限覆盖（缺省走 [gateway] headers_timeout_ms ?? 60s）：探针 ctx 大垫包
+   *  （声明档位 × 90%，可达数十万 tokens）上游 prefill 数分钟才回头，60s 恒拦——探针侧
+   *  固定放宽到与 idle 同窗（10min），转发主链路不受影响、仍走用户可调的 gateway 配置。 */
+  headersTimeoutMs?: number
   /** 客户端断开信号：中止在途上游请求与 failover 候选迭代，不再为已离开的客户端白烧上游 token */
   signal?: AbortSignal
   /** 调用方对 body 本身已做过的顶层 model 浅扫描（forwardWithFailover 一次计算、候选切换与
@@ -646,8 +650,9 @@ export async function forwardToUpstream(
           body: rewritten.body.length > 0 ? rewritten.body : undefined,
           dispatcher,
           signal: opts.signal,
-          // 响应头到达时限：非流式长推理的上游可能数分钟才回头，可用 gateway.headers_timeout_ms 放宽
-          headersTimeout: rt.config.gateway?.headers_timeout_ms ?? 60_000,
+          // 响应头到达时限：非流式长推理的上游可能数分钟才回头，可用 gateway.headers_timeout_ms
+          // 放宽；调用方可显式传 headersTimeoutMs 覆盖（ctx 探针大垫包固定 10min，见 makeRelayProbeTransport）
+          headersTimeout: opts.headersTimeoutMs ?? rt.config.gateway?.headers_timeout_ms ?? 60_000,
           bodyTimeout: opts.idleTimeoutMs,
         })
         return {

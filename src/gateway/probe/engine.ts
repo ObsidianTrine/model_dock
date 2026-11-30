@@ -52,6 +52,8 @@ export interface ProbeUpstreamRequest {
   path?: string
   body?: Buffer
   signal?: AbortSignal
+  /** 响应头时限覆盖（ctx 大垫包传 10min——上游 prefill 数分钟，60s 缺省恒拦；evolve-ctx-timeout） */
+  headersTimeoutMs?: number
 }
 
 export interface ProbeUpstreamResponse {
@@ -441,6 +443,9 @@ export function makeRelayProbeTransport(
       body,
       idleTimeoutMs: idle,
       retries,
+      // 响应头窗口逐请求覆盖（evolve-ctx-timeout）：ctx 大垫包传 10min（上游 prefill 数分钟，
+      // 60s 缺省恒拦——11-28 同探针成功、11-30 头超时失败的边界就在这）；其余探针不传走缺省
+      ...(req.headersTimeoutMs != null ? { headersTimeoutMs: req.headersTimeoutMs } : {}),
       // 探针路径恒禁 mfGate（design 方案 3）：熔断中模型按原模型直发、零熔断计数——探测对象
       // 就是被点名的模型本身
       skipModelFallbackGate: true,

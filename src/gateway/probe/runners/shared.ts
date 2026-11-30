@@ -2,7 +2,7 @@
 // 失败归档与 usage 记账与 runners/p1.ts（任务 3）同口径：探针家族对同一上游失败必须得出同一
 // verdict 分类（口径漂移正是本 spec 要消灭的东西）；任务 3 合并后两处实现收敛为单一函数。
 
-import { isQuotaError } from '../../relay.js'
+import { isQuotaError, isHeadersTimeoutError } from '../../relay.js'
 import type { ProbeUnitContext, ProbeUnitOutcome, ProbeUpstreamResponse } from '../engine.js'
 
 /** canary 探针的单请求输出钳制（card 硬约束 max_tokens≤200；registry unitTokens 是成本预估
@@ -81,24 +81,32 @@ export function classifyUpstreamFailure(
 }
 
 /** 发一次探针请求（runner 经 engine transport 发请求，不自行 fetch）+ 网络层失败统一按
- *  unreachable 归档的兜底：连接拒绝/超时/DNS 无响应状态可归档，错误消息入证据。 */
+ *  unreachable 归档的兜底：连接拒绝/超时/DNS 无响应状态可归档，错误消息入证据。
+ *  netErrHeadersTimeout 标记响应头超时（undici UND_ERR_HEADERS_TIMEOUT，请求已送达上游、
+ *  等头超限）——ctx 降档重试靠它区分「撑不住大垫包」与连接层真故障（后者降档无意义）。 */
 export type ProbeSend =
   | { ok: true; resp: ProbeUpstreamResponse; ms: number }
-  | { ok: false; netErr: string; ms: number }
+  | { ok: false; netErr: string; netErrHeadersTimeout?: boolean; ms: number }
 
-export async function sendProbe(ctx: ProbeUnitContext, path: string, body: Buffer): Promise<ProbeSend> {
+export async function sendProbe(
+  ctx: ProbeUnitContext,
+  path: string,
+  body: Buffer,
+  opts: { headersTimeoutMs?: number } = {}
+): Promise<ProbeSend> {
   const t0 = Date.now()
   const req = {
     providerId: ctx.target.providerId,
     model: ctx.target.model,
     path,
     body,
+    ...(opts.headersTimeoutMs != null ? { headersTimeoutMs: opts.headersTimeoutMs } : {}),
     ...(ctx.signal ? { signal: ctx.signal } : {}),
   }
   try {
     const resp = await ctx.transport(req)
     return { ok: true, resp, ms: resp.ms ?? Date.now() - t0 }
   } catch (e) {
-    return { ok: false, netErr: e instanceof Error ? e.message : String(e), ms: Date.now() - t0 }
+    return { ok: false, netErr: e instanceof Error ? e.message : String(e), netErrHeadersTimeout: isHeadersTimeoutError(e), ms: Date.now() - t0 }
   }
 }

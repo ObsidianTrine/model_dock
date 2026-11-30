@@ -414,6 +414,9 @@ export const UI_JS_PROBE = `  // ===== 服务探针：verdict 徽标 + 统一诊
       if (conf) conf.hidden = true
       diagFoot('')
       diagSetRes(resId, null)
+      // ctx 等待反馈（evolve-ctx-timeout）：大垫包上游 prefill 数分钟，只有「检测中…」会让
+      // 用户以为没点上；结果行先给口径，返回后 diagRunApply 覆写
+      if (probeId === 'ctx') diagSetRes(resId, { text: '⏳ ' + t('垫包已发出，等上游推理（大档位可能数分钟），请勿关闭弹层', 'Pad sent; waiting for upstream inference (large tiers can take minutes) — keep this dialog open') })
       diagBtnBusy(btnId, true, t('检测中…', 'Checking…'))
       // 轮次进度（p14-progress）：P14 实际是 3 采样 × 5 轮 = 15 次请求（jittery 共识），只显
       // 「第 n/5 轮」会在采样切换时从 1 重数、总量不可预期。samples>1 时拼采样段（引擎上报）；

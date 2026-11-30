@@ -1,7 +1,8 @@
 // ctx.ts — ctx 上下文长度探针（model-meta-evolution 任务 2，档位验证式，design §2.4）。
 // 不做二分实测：按声明档位证真/证伪——发 ≈档位×90% 垫包（复用 P13_PADDING 同款积木行，垫料进
-// system/instructions 槽），accepted → 实证「≥ 档位」；rejected（413 或错误体指向上下文长度）→
-// 降档重试（1/2、1/4、1/8、1/16，8k 下限封底，最多 K=4 档降档）得实测上界。全部档位被拒 →
+// system/instructions 槽），accepted → 实证「≥ 档位」；rejected（413 或错误体指向上下文长度）或
+// 响应头超时（请求已送达、上游 prefill 撑不下/太慢，evolve-ctx-timeout）→ 降档重试（1/2、1/4、
+// 1/8、1/16，8k 下限封底，最多 K=4 档降档）得实测上界。全部档位被拒 →
 // degraded + advisory（连最低档都超限：声明值严重虚高或服务异常，人工复核）。
 // 成本三闸在引擎派发期裁决（ctxgate.ts，skip 留痕零请求）；runner 只负责阶梯展开与判定。
 // 结论经引擎 applyVerdictEvidence 落 verdict（source=probe:ctx，canary 单次判定）；实测素材挂
@@ -20,6 +21,10 @@ export const CTX_USER_PROMPT = 'Reply with exactly OK and nothing else.'
 
 /** ctx 自有输出钳制（与 P13 同思路：只需「被接受」这个事实，不需要任何有效补全长度） */
 export const CTX_MAX_TOKENS = P13_MAX_TOKENS
+
+/** ctx 响应头窗口（evolve-ctx-timeout）：大垫包上游 prefill 数分钟，与引擎 idle 上限同窗——
+ *  覆盖转发链路 60s 缺省（[gateway] headers_timeout_ms 只调主链路，探针侧固定放宽）。 */
+export const CTX_HEADERS_TIMEOUT_MS = 10 * 60_000
 
 /** 上游「上下文超限」拒识别：413 一票认定；400 且错误体指向上下文/长度限制才认。裸词不认——
  *  裸 `token`（"Invalid token" 鉴权文案）与裸 `context`（"Invalid context parameter" 之类参数
@@ -86,8 +91,22 @@ export async function runCtx(ctx: ProbeUnitContext): Promise<ProbeUnitOutcome> {
     const tier = ladder[i]
     const padTokens = ctxPadTarget(tier)
     const wire = ctxWire(proto, ctx.target.model, ctxPadText(P13_PADDING_LINE, padTokens))
-    const s = await sendProbe(ctx, wire.path, wire.body)
-    if (!s.ok) return { state: 'unreachable', err: s.netErr, ms: ms + s.ms, calls }
+    // 响应头窗口放宽到与 idle 同窗（10min）：大垫包上游 prefill 数分钟才回头，60s 缺省恒拦
+    // （11-30 火山 coding 头超时失败、11-28 同探针成功的边界就在这；evolve-ctx-timeout）
+    const s = await sendProbe(ctx, wire.path, wire.body, { headersTimeoutMs: CTX_HEADERS_TIMEOUT_MS })
+    if (!s.ok) {
+      // 头超时 ≠ 连接故障：请求已送达上游（可能已计费），是「此档位撑不住/太慢」的信号——
+      // 降档重试（预算上限已向用户披露全档口径）；全档超时走 degraded 尾（上游可达但任何档位
+      // 都撑不住）；连接层真故障（DNS/拒绝/复位）降档无意义，照旧 unreachable
+      if (s.netErrHeadersTimeout) {
+        calls.push({ ms: s.ms })
+        ms += s.ms
+        rejectedPadTokens.push(padTokens)
+        if (i < ladder.length - 1) continue
+        break
+      }
+      return { state: 'unreachable', err: s.netErr, ms: ms + s.ms, calls }
+    }
     const r = s.resp
     ms += s.ms
     lastStatus = r.status
@@ -111,15 +130,15 @@ export async function runCtx(ctx: ProbeUnitContext): Promise<ProbeUnitOutcome> {
     }
     rejectedPadTokens.push(padTokens)
   }
-  // 全档被拒（连 8k 下限都超限）：声明值严重虚高或服务异常——能力结论而非故障（请求都跑通了），
+  // 全档被拒/头超时（连 8k 下限都不过）：声明值严重虚高或服务异常——能力结论而非故障（请求都跑通了），
   // 归 degraded + advisory 供人复核（与 P13「不支持是结论不判死」同口径）
   return {
     state: 'degraded',
     status: lastStatus,
     ms,
     err: t(
-      '探针 ctx 全档垫包被拒（最低档 8000 tokens 亦超限）：声明上下文档位不可信或服务异常，人工核对模型规格与上游配额',
-      'Probe ctx rejected padding at every tier (even the 8000-token floor): the declared context tier is untrustworthy or the service is abnormal; verify the model spec and upstream quota manually'
+      '探针 ctx 全档垫包未通过（最低档 8000 tokens 亦被拒或头超时）：声明上下文档位不可信或服务异常，人工核对模型规格与上游配额',
+      'Probe ctx failed at every tier (even the 8000-token floor was rejected or header-timed out): the declared context tier is untrustworthy or the service is abnormal; verify the model spec and upstream quota manually'
     ),
     calls,
     advisory: { claim, bound_tokens: null, tier_tokens: null, claim_verified: false, rejected_pad_tokens: [...rejectedPadTokens] } satisfies CtxAdvisory,

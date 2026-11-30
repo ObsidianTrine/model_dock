@@ -220,6 +220,55 @@ describe('probe-ctx · 三闸（ctxgate 派发期裁决）', () => {
     }
   })
 
+  it('头超时降档（evolve-ctx-timeout）：首档头超时 → 降档 accepted 出实测上界（claim_verified=false），超时垫包计入 rejected；全档头超时 → degraded 非 unreachable；连接层真故障维持 unreachable 不降档', async () => {
+    const h = fakeHome()
+    const headersTimeoutErr = (): Error => {
+      const e = new Error('Headers timeout error')
+      ;(e as NodeJS.ErrnoException).code = 'UND_ERR_HEADERS_TIMEOUT'
+      return e
+    }
+    try {
+      // 三段共用同一 fakeHome 账本：放开月次数闸，避免前段调用把后段的派发拦在 run-limit
+      const evolve = { enabled: true as const, ctx_probe_max_runs_per_model: 100 }
+      // 首档头超时 → 降档命中：healthy + 实测上界（50k 档）
+      const rt = mkRt(evolve)
+      let n = 0
+      const r = await run(rt, async () => {
+        n++
+        if (n === 1) throw headersTimeoutErr()
+        return { status: 200, ms: 5, bodyText: JSON.stringify({ choices: [] }), usage: { prompt_tokens: 45_000, completion_tokens: 1 } }
+      })
+      expect(r.upstreamRequests).toBe(2) // 超时档 + 命中档
+      const v = getProbeVerdict(rt, 'pv', 'fpctx', 'm-ctx')
+      expect(v?.state).toBe('healthy')
+      const a = v?.advisory as Record<string, unknown> | undefined
+      expect(a?.claim_verified).toBe(false)
+      expect(a?.tier_tokens).toBe(50_000)
+      expect(a?.bound_tokens).toBe(45_000) // 50k 档 × 90%
+      expect(a?.rejected_pad_tokens).toEqual([90_000]) // 首档 90k 垫包头超时计入
+      // 全档头超时 → degraded（上游可达但撑不住任何档位），非 unreachable
+      const rt2 = mkRt(evolve)
+      const r2 = await run(rt2, async () => {
+        throw headersTimeoutErr()
+      })
+      expect(r2.upstreamRequests).toBeGreaterThan(1) // 确实逐档降档重试过
+      const v2 = getProbeVerdict(rt2, 'pv', 'fpctx', 'm-ctx')
+      expect(v2?.state).toBe('degraded')
+      const a2 = v2?.advisory as Record<string, unknown> | undefined
+      expect(a2?.bound_tokens).toBeNull()
+      // 连接层真故障（非头超时）：不降档，首档即 unreachable；请求未达上游 → 零账目（对比：头超时档入账）
+      const rt3 = mkRt(evolve)
+      const r3 = await run(rt3, async () => {
+        throw new Error('connect ECONNREFUSED 127.0.0.1:9')
+      })
+      expect(r3.upstreamRequests).toBe(0)
+      // unreachable 不落持久 verdict（无证据不发明结论），套件结果行带状态供 UI 归档
+      expect(r3.verdicts?.[0]?.state ?? (r3 as { state?: string }).state).toBe('unreachable')
+    } finally {
+      h.restore()
+    }
+  })
+
   it('独立月预算耗尽（按账本 probe_id=ctx 过滤核算）→ skip evolve-budget-exhausted 零请求；他探针花费不占 ctx 额度', async () => {
     const h = fakeHome()
     try {
