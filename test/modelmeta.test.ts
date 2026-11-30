@@ -377,8 +377,33 @@ describe('DUP-10：EXTRA 与预设库 BY_ID 无交集，合并目录总数与改
     expect(Object.keys(EXTRA).filter((id) => id in byId)).toEqual([])
   })
   it('合并目录条目总数与 DUP-10 删除重复前一致（删除的 25 条 EXTRA 全在 BY_ID 中，{ ...EXTRA, ...BY_ID } 合并结果不变）', () => {
-    // 改前旧 EXTRA 比现在多 25 条，但那些 id 全被预设库 BY_ID 收录；删后合并表条目数不变，仍为 83
-    expect(Object.keys(knownMetaTable()).length).toBe(83)
+    // 改前旧 EXTRA 比现在多 25 条，但那些 id 全被预设库 BY_ID 收录；删后合并表条目数不变。
+    // 2026-11-30 起：EXTRA +2（minimax-m3.1-flash 大小写双形态）+ BY_ID +4（glm-5.4/kimi-k3.1 双档/qwen4-max）= 89
+    expect(Object.keys(knownMetaTable()).length).toBe(89)
+  })
+})
+
+describe('2026-11-30 新模型收录（knownModelMeta 精确命中与表外变体兜底）', () => {
+  it('新旗舰 id 命中内置表并带视觉（预设 BY_ID 优先：glm-5.4 / kimi-k3.1 双档 / qwen4-max）', () => {
+    expect(knownModelMeta('glm-5.4')).toMatchObject({ context_window: 1048576, max_output: 131072, capabilities: expect.arrayContaining(['vision']) })
+    expect(knownModelMeta('kimi-k3.1-pro')).toMatchObject({ context_window: 1048576, max_output: 1048576, capabilities: expect.arrayContaining(['vision']) })
+    expect(knownModelMeta('kimi-k3.1-pro-highspeed')?.context_window).toBe(1048576)
+    expect(knownModelMeta('qwen4-max')).toMatchObject({ context_window: 1000000, max_output: 131072, capabilities: expect.arrayContaining(['vision']) })
+  })
+
+  it('表外变体兜底：日期后缀走 baseModelIds 基名命中，前缀家族命中给能力标记；qwen3-32b 旧文本款不误标', () => {
+    expect(knownModelMeta('kimi-k3.1-pro-260101')?.capabilities).toContain('vision') // 日期后缀剥离 → kimi-k3.1-pro
+    expect(knownModelMeta('glm-5.4-ga-x')?.capabilities).toEqual(['vision']) // 前缀家族命中（无长度元数据）
+    expect(knownModelMeta('qwen4-max-latest')?.capabilities).toContain('vision')
+    expect(knownModelMeta('MiniMax-M3.1-Flash')).toMatchObject({ context_window: 1048576 }) // 官方混合大小写形态
+    expect(knownModelMeta('minimax-m3.1-flash')?.context_window).toBe(1048576) // 小写形态
+    expect(knownModelMeta('qwen3-32b')?.capabilities ?? []).not.toContain('vision') // qwen3-32b 无点号，不落 qwen3.7/3.8 前缀
+  })
+
+  it('方舟 pro/lite 视觉漏标修复透出（含无后缀旧 id 形态）', () => {
+    expect(knownModelMeta('doubao-seed-2-1-pro-260915')?.capabilities).toContain('vision')
+    expect(knownModelMeta('doubao-seed-2.1-pro')?.capabilities).toContain('vision')
+    expect(knownModelMeta('doubao-seed-2-1-lite-260915')?.capabilities).toContain('vision')
   })
 })
 

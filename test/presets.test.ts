@@ -188,7 +188,7 @@ describe('预设目录 2026-10-11 刷新（官方文档核对）', () => {
   })
 
   it('无目录预设补齐：dashscope=qwen3.8 系、siliconflow=托管热门款、mimo 双预设=v2.6 系、z.ai 补 flashx', () => {
-    expect(findPreset('dashscope-openai')!.models!.map((m) => m.id)).toEqual(['qwen3.8-max', 'qwen3.7-plus', 'qwen3.8-flash'])
+    expect(findPreset('dashscope-openai')!.models!.map((m) => m.id)).toEqual(['qwen4-max', 'qwen3.8-max', 'qwen3.7-plus', 'qwen3.8-flash'])
     const sf = findPreset('siliconflow')!.models ?? []
     expect(sf.find((m) => m.id === 'deepseek-ai/DeepSeek-V4-Pro')).toMatchObject({ context_window: 1048576, max_output: 393216 })
     expect(sf.find((m) => m.id === 'Pro/moonshotai/Kimi-K2.6')).toMatchObject({ context_window: 262144, max_output: 32768 })
@@ -212,5 +212,44 @@ describe('预设目录 2026-10-11 刷新（官方文档核对）', () => {
     // base_url 保持 OpenAI 兼容（paas/v4），anthropic 走独立兼容端点——双协议单条目（与 zai-anthropic 同形态）
     expect(p!.base_url).toBe('https://open.bigmodel.cn/api/paas/v4')
     expect(p!.endpoints?.anthropic).toBe('https://open.bigmodel.cn/api/anthropic')
+  })
+})
+
+describe('预设目录 2026-11-30 刷新（新模型官方文档核对）', () => {
+  it('GLM-5.4 双智谱预设收录：1M 上下文 / 128K 输出 / 视觉（图片+视频+文件；API 未开放仅 Coding Plan，源码注释在案）', () => {
+    for (const id of ['bigmodel-openai', 'zai-anthropic']) {
+      const glm54 = findPreset(id)!.models?.find((m) => m.id === 'glm-5.4')
+      expect(glm54).toMatchObject({ context_window: 1048576, max_output: 131072 })
+      expect(glm54?.capabilities).toEqual(expect.arrayContaining(['vision', 'reasoning', 'tools']))
+    }
+  })
+
+  it('Kimi 三预设收录 K3.1 Pro/Highspeed：1,048,576 上下文 / 上限输出 / 视觉（与 kimi-k3 同口径）', () => {
+    for (const id of ['kimi-openai-cn', 'kimi-anthropic-cn', 'kimi-anthropic-global']) {
+      const models = findPreset(id)!.models ?? []
+      expect(models.find((m) => m.id === 'kimi-k3.1-pro')).toMatchObject({ context_window: 1048576, max_output: 1048576, capabilities: expect.arrayContaining(['vision']) })
+      expect(models.find((m) => m.id === 'kimi-k3.1-pro-highspeed')).toMatchObject({ context_window: 1048576, max_output: 1048576, capabilities: expect.arrayContaining(['vision']) })
+    }
+  })
+
+  it('dashscope 收录 qwen4-max：1M 上下文 / 131072 输出（宁小勿大，思考档 262144 由用户调参）/ 视觉', () => {
+    expect(findPreset('dashscope-openai')!.models!.find((m) => m.id === 'qwen4-max')).toMatchObject({
+      context_window: 1000000,
+      max_output: 131072,
+      capabilities: expect.arrayContaining(['vision']),
+    })
+  })
+
+  it('方舟 pro/lite 260915 补视觉标记（2026-11-30 漏标修复：官方多模态理解含 GUI，此前只有 turbo/evolving 有视觉）', () => {
+    for (const id of ['ark-coding-plan', 'ark-agent-plan']) {
+      const models = findPreset(id)!.models ?? []
+      for (const mid of ['doubao-seed-2-1-pro-260915', 'doubao-seed-2-1-lite-260915']) {
+        expect(models.find((m) => m.id === mid)).toMatchObject({
+          context_window: 1048576,
+          max_output: 262144,
+          capabilities: expect.arrayContaining(['vision']),
+        })
+      }
+    }
   })
 })
