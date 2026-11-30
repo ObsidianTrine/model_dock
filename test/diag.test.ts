@@ -1060,14 +1060,18 @@ describe('doctor win.firewall 检查项（winFirewallFinding 纯函数）', () =
     expect(okF?.level).toBe('ok')
     expect(winFirewallFinding('unknown', 'netsh ...')).toBeNull()
   })
-  it('collectDoctorFindings：非 win 平台不出 win.firewall 项（平台分支收口）', async () => {
+  it('collectDoctorFindings：非安装版不出 win.firewall 项（平台×SEA 双门收口）', async () => {
     const h = fakeHome()
     try {
       await mutateConfig((c) => {
         c.lan = { enabled: true }
       })
       const findings = await collectDoctorFindings({})
-      expect(findings.some((f) => f.id === 'win.firewall')).toBe(process.platform === 'win32')
+      // firewallApplies() = win32 且 SEA 安装版（execPath 以 modeldock 开头）；vitest 子进程是
+      // node 直跑（非 SEA）→ 两平台都必不出项：win32 上 firewallStatus 给 'unknown'，
+      // winFirewallFinding 返 null（diag.ts「非 SEA dev 进程不出检查项」设计口径）。
+      // win32+SEA 的正路径由上方 winFirewallFinding('missing'/'ok') 纯函数用例覆盖。
+      expect(findings.some((f) => f.id === 'win.firewall')).toBe(false)
     } finally {
       h.restore()
     }
