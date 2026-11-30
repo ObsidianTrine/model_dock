@@ -175,7 +175,9 @@ export const UI_BODY_HTML = `<div class="wrap">
   <div id="clients"></div>
 </div>
 
-<div class="card" id="evolveCard">
+<!-- 元数据进化面板暂隐（2026-11-30 船东决策：暂未体现价值）：引擎与 CLI 侧功能不动，恢复入口 = 删 hidden；
+     loadEvolve 有 hidden 守卫，暂隐态零请求。接线（#evolveBox/#evolveCount/#evolveMsg）保留供回开即用 -->
+<div class="card" id="evolveCard" hidden>
   <h2><span data-i18n="元数据进化||Metadata evolution">元数据进化</span> <span class="pill dim" id="evolveCount" hidden></span></h2>
   <p class="desc" data-i18n="探针实测与模型目录对出的元数据差异会列在这里：批准后固化进本地沉淀层，拒绝的差异不再提示；一切以人工裁决为准，绝不静默改配置。||Diffs between probe measurements and the model catalog show up here: approve to settle them into the local metadata store, reject to silence them for good. Nothing changes without your call.">探针实测与模型目录对出的元数据差异会列在这里：批准后固化进本地沉淀层，拒绝的差异不再提示；一切以人工裁决为准，绝不静默改配置。</p>
   <div id="evolveBox"><p class="empty">…</p></div>

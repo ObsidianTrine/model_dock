@@ -7,6 +7,10 @@
 export const UI_JS_EVOLVE = `  var evolveData = null // 最近一次 /evolve/proposals 响应（{ok, enabled, proposals}）
 
   function loadEvolve() {
+    // 暂隐守卫（2026-11-30 船东决策）：面板卡 hidden 时零请求零渲染——恢复入口=page.ts 删 hidden，
+    // 接线元素全保留，删后此处自然恢复拉取（visibilitychange/首屏两条路径都过本守卫）
+    var card = document.getElementById('evolveCard')
+    if (card && card.hidden) return Promise.resolve()
     return api('/evolve/proposals').then(function (r) {
       evolveData = r
       renderEvolve()
