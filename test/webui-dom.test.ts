@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi, beforeAll, afterAll } from 'vitest'
 import { UI_HTML } from '../src/gateway/ui.js'
+import { UI_CSS } from '../src/gateway/ui/styles.js'
 import { UI_JS_PROBE } from '../src/gateway/ui/probe.js'
 
 // Web 控制台 DOM 行为测试（docs/archive/web-testing-plan.md L2）：把桌面页内嵌脚本挂进 happy-dom
@@ -1843,6 +1844,10 @@ describe('多机同步工具行 pillSwitch 与面板（sync-panel-relocate）', 
       ;(document.getElementById('syncPill') as HTMLElement).click()
       expect((document.getElementById('syncPanel') as HTMLElement).hidden).toBe(false)
       expect(document.getElementById('syncPanelBody')!.textContent).toContain('同步目标类型')
+      // 按钮行右对齐基类（fix-sync-actions-right）：.actions.right 规则必须带 display:flex——
+      // justify-content 对非 flex 容器无效，缺它只剩分隔线、按钮靠左（2026-11-29 回归防线）。
+      // 断言走 UI_CSS 源常量（styles.ts 是唯一真源，不受 happy-dom 样式注入形态影响）
+      expect(UI_CSS).toMatch(/#syncPanel \.actions\.right\{display:flex;justify-content:flex-end/)
       ;(document.getElementById('syncCaret') as HTMLElement).click()
       expect((document.getElementById('syncPanel') as HTMLElement).hidden).toBe(true)
       ;(document.getElementById('syncCaret') as HTMLElement).click()
