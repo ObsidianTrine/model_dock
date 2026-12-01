@@ -71,7 +71,7 @@ priority = 10
 endpoints.openai = "https://api.acme.com/openai"
 max_concurrency = 2
 model_fallback = { "glm-5.3-flash" = "glm-5.2" }
-probe_model = "glm-4.5-air"
+probe_model = "glm-5.3-flash"
 ```
 
 ## 3. Model metadata (models)

@@ -250,7 +250,8 @@ export const UI_JS_WIRING = `  document.querySelectorAll('.close-btn').forEach(f
   var COMMON = ['custom', 'deepseek-anthropic', 'openai', 'anthropic']
   // 「更多服务」Top 10 白名单（2026-10 热度排序）：按服务商合并，选完表单协议地址按预设自动填好。
   // 协议变体与长尾厂商不再在 UI 列出（预设库保留，CLI / presets.json 仍可用）。
-  // bigmodel 只列 openai 预设——其 anthropic 兼容端点已下线（2026-10 实测），anthropic 变体预设已移除
+  // bigmodel 只列 openai 预设——anthropic 变体预设已并入双协议单条目（2026-11-08 官方核实
+  // anthropic 端点在线，随 bigmodel-openai 预设下发，推翻 2026-10「已下线」旧结论）
   var MORE_TOP = ['bigmodel-openai', 'kimi-anthropic-cn', 'ark-coding-plan', 'ark-agent-plan', 'zai-anthropic', 'kimi-anthropic-global', 'mimo-token-plan-cn', 'dashscope-openai', 'openrouter', 'gemini-openai']
   var view = null
   var overviewLastText = '' // 上次 overview 原始响应串：pollOverview 文本级 diff 用

@@ -69,9 +69,11 @@ export const EXTRA: Record<string, KnownMeta> = {
   // DeepSeek V4.1（1M / 384K）。官方 id 用点号 v4.1，这里补连字符 v4-1 等非预设变体；-260910 已由预设收录
   'deepseek-v4-1-flash': { context_window: 1048576, max_output: 393216 },
   'deepseek-v4-1-pro': { context_window: 1048576, max_output: 393216 },
-  // 智谱 GLM-5.3（glm-5.3 / glm-5.3-flash / glm-5.3-flashx / glm-5-3-flash-260828 已由预设收录，见 BY_ID）
-  'glm-5.3-flash-260828': { context_window: 1048576, max_output: 131072 },
-  // 智谱 GLM-4.5-Air（轻量版）已由预设收录（2026-11-10 入 bigmodel 预设，勘察档服役），见 BY_ID
+  // 智谱 GLM-5.3 系（glm-5.3 / glm-5.3-flash / glm-5.3-flashx / glm-5-3-flash-260828 已由预设收录，见 BY_ID）。
+  // 点号带日期后缀形态（glm-5.3-flash-260828 等）不在此收：首候选命中 EXTRA 会短路掉次候选
+  // 'glm-5.3-flash' 的能力标记——删除后经 baseModelIds 逐级命中 BY_ID，长度同值还白得 vision/reasoning。
+  // 智谱 GLM-4.5-Air 已移出 bigmodel 预设（2026-12-01：Coding Plan 不再提供，勘察档迁 glm-5-3-flash-260828）；
+  // 普通 API 仍在售，长度元数据由 models.dev 目录兜底（128K / 96K），不在此收。
   // 通义 Qwen3-32B（阿里云/AWS 权威：原生 32K 上下文 / 8K 输出；-20250429 为日期后缀）
   'qwen3-32b': { context_window: 32768, max_output: 8192 },
   'qwen3-32b-20250429': { context_window: 32768, max_output: 8192 },
@@ -142,7 +144,10 @@ const VISION_PREFIXES = [
   'doubao-seed-evolving',
   'deepseek-v4-flash-vision',
   'deepseek-v4.1-flash', 'deepseek-v4-1-flash', // V4.1-Flash 多模态（=预设 deepseek-flash 同款；官方点号 id 与连字符变体；pro 系不带）
-  'glm-5.4', // GLM-5.4 输入视频+图像+文本+文件（2026-11-30 docs.bigmodel.cn 核对；5.3 及更早系视觉以预设 capabilities 为准）
+  'glm-5.4', // GLM-5.4 输入视频+图像+文本+文件（2026-11-30 docs.bigmodel.cn 核对）
+  'glm-5.3-flash', 'glm-5.3-flashx', // GLM-5.3 Flash 系原生多模态（2026-12-01 官方核对；前缀兜住
+  // flashx-legal 等表外档位变体；'glm-5.3-flash' 前缀连带覆盖 'glm-5.3-flashx*'，两者皆视觉）。
+  // glm-5.3 本体纯文本不落前缀；5.3 及更早其余系视觉以预设 capabilities 为准
   'qwen3.7', 'qwen3.8', 'qwen4', // 百炼 qwen3.7/3.8/4 系原生多模态（2026-10-11/11-30 官方详情页核对；qwen3-32b 等旧款除外）；qwen4 单样本放开，qwen4-coder 等纯文本 SKU 出现时收窄
 ]
 /** id 自带视觉语义（vision/vl）：表未收录的新变体也能识别。

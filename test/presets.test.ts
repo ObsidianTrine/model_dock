@@ -253,3 +253,29 @@ describe('预设目录 2026-11-30 刷新（新模型官方文档核对）', () =
     }
   })
 })
+
+describe('预设目录 2026-12-01 复核修正（官方文档核对）', () => {
+  it('双智谱预设移除 glm-4.5-air（Coding Plan 已下线该模型，勘察档已迁 glm-5-3-flash-260828）', () => {
+    for (const id of ['bigmodel-openai', 'zai-anthropic']) {
+      expect(findPreset(id)!.models?.find((m) => m.id === 'glm-4.5-air')).toBeUndefined()
+    }
+  })
+
+  it('glm-5.3-flash/flashx 补推理标记：官方强制思考（thinking.type 仅支持 enabled），不可按普通模型对待', () => {
+    for (const id of ['bigmodel-openai', 'zai-anthropic']) {
+      const models = findPreset(id)!.models ?? []
+      for (const mid of ['glm-5.3-flash', 'glm-5.3-flashx']) {
+        expect(models.find((m) => m.id === mid)?.capabilities).toEqual(expect.arrayContaining(['vision', 'reasoning', 'tools']))
+      }
+    }
+    // glm-5.3 本体纯文本（官方「仅支持文本模态」）：带推理不带视觉
+    const glm53 = findPreset('bigmodel-openai')!.models!.find((m) => m.id === 'glm-5.3')
+    expect(glm53?.capabilities).toEqual(expect.arrayContaining(['reasoning', 'tools']))
+    expect(glm53?.capabilities).not.toContain('vision')
+  })
+
+  it('双智谱预设补 Responses 兼容端点（2026-12-01 官方文档核对：bigmodel /api/v1、z.ai /api/v1）', () => {
+    expect(findPreset('bigmodel-openai')!.endpoints?.responses).toBe('https://open.bigmodel.cn/api/v1')
+    expect(findPreset('zai-anthropic')!.endpoints?.responses).toBe('https://api.z.ai/api/v1')
+  })
+})

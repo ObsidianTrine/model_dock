@@ -25,12 +25,12 @@
 
 | 键 | 类型 | 本仓取值 | 语义 |
 |---|---|---|---|
-| `worker.{backend,model}` | string | claude-headless / glm-5.3-flash | 执行船引擎与模型 |
-| `review.{backend,model}` | string | claude-headless / glm-5.3-flashx | 审查船（缺省自动异构互审防同底座共因盲区） |
-| `scan.{smartFilter,smartModel}` | bool,string | true / glm-4.5-air | 巡检提案语义过滤（LLM 去噪） |
-| `research.{model,snapshotMax,maxDims,arbitration}` | — | glm-5.3-flash / 24 / 4（缺省）/ 未配=开 | 调研船模型、引用快照上限、多维调研维度上限、联网仲裁轮开关 |
-| `propose.{feedback,model}` | bool,string | true / glm-5.3-flash | planner 提案反馈回路 |
-| `watchdog.{mode,model}` | string | actuate / glm-4.5-air | 看门狗模式（actuate=可代收尾）与模型 |
+| `worker.{backend,model}` | string | claude-headless / glm-5-3-flash-260828 | 执行船引擎与模型 |
+| `review.{backend,model}` | string | claude-headless / glm-5-3-flash-260828 | 审查船（未配时缺省自动异构互审防同底座共因盲区；本仓显式钉同一模型） |
+| `scan.{smartFilter,smartModel}` | bool,string | true / glm-5-3-flash-260828 | 巡检提案语义过滤（LLM 去噪） |
+| `research.{model,snapshotMax,maxDims,arbitration}` | — | glm-5-3-flash-260828 / 24 / 4（缺省）/ 未配=开 | 调研船模型、引用快照上限、多维调研维度上限、联网仲裁轮开关 |
+| `propose.{feedback,model}` | bool,string | true / glm-5-3-flash-260828 | planner 提案反馈回路 |
+| `watchdog.{mode,model}` | string | actuate / glm-5-3-flash-260828 | 看门狗模式（actuate=可代收尾）与模型 |
 | `escalation.{enabled,fallbackBackend}` | bool,string | true / claude-headless | 故障处置升级链（主引擎不可用降级） |
 | `dynamicDispatch.{enabled,envelope}` | bool,string[] | true / [zcode-headless, claude-headless] | 动态选船（海况+卡难度在预授权包络内自动选执行船；envelope=允许的引擎白名单） |
 | `tiers.<id>.tokenEnv` / `tiers.<id>.workerModel` | string | MDK_TIER_AHEADx_TOKEN | 任务等级档位：独立 token 环境变量与可选模型覆盖 |
