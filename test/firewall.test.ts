@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
+import fs from 'node:fs'
 import path from 'node:path'
 import {
   FIREWALL_RULE_NAME,
@@ -46,6 +47,18 @@ describe('Windows 防火墙放行（firewall.ts 纯函数）', () => {
     expect(firewallApplies()).toBe(
       process.platform === 'win32' && path.basename(process.execPath).toLowerCase().startsWith('modeldock')
     )
+  })
+
+  // 2026-11-30 v1.9.0 发布腿首曝防线：Inno 6 Unicode 下 LoadStringFromFile 第二参数是
+  // AnsiString，installer.iss [Code] 用 String 接收即编译期 Type mismatch（mac 无 Inno、
+  // 只有 win 发布腿能编译，此前零编译覆盖）。锁死 [Code] 段禁用该函数——存在性判断走
+  // find 管道匹配 netsh 输出（退出码即结论），不再落临时文件读回。
+  it('installer.iss [Code] 不用 LoadStringFromFile，存在性判断走 find 管道', () => {
+    const iss = fs.readFileSync(path.resolve(process.cwd(), 'scripts', 'installer', 'installer.iss'), 'utf8')
+    // 剥行注释再断言——修复缘由注释里会提到被禁的函数名，别让注释中枪
+    const code = (iss.split('[Code]')[1] ?? '').replace(/\/\/.*$/gm, '')
+    expect(code).not.toContain('LoadStringFromFile')
+    expect(code).toMatch(/find "' \+ FirewallRuleName \+ '" >nul/) // FirewallRuleExists 管道匹配形态
   })
 
   // 真实闭环（win-only）：GitHub windows runner 以管理员运行——netsh add→show→delete 临时命名规则，

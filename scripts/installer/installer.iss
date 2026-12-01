@@ -98,22 +98,20 @@ begin
   BroadcastEnvChange();
 end;
 
-// 防火墙规则存在性（查询不需管理员）：netsh show 重定向临时文件，exit code=0 且输出含规则名
-// 双确认——netsh 各版本 exit code 语义不稳，单看退出码或单看输出都会误判。
+// 防火墙规则存在性（查询不需管理员）：netsh show 的 stdout 经 find 匹配规则名，管道退出码
+// 即 find 的匹配结论（0=命中 / 1=无命中）——判断依据始终是 netsh 的输出内容（find 的语义
+// 确定），netsh 自身 exit code 语义不稳、一并忽略。此前实现把输出落临时文件再用
+// LoadStringFromFile 读回：Inno 6 Unicode 下该函数第二参数是 AnsiString，String 传入即
+// 编译期 Type mismatch（v1.9.0 发布腿首曝），改管道匹配后不再触文件与类型转换。
 function FirewallRuleExists(): Boolean;
 var
-  TmpFile, Output: String;
   ResCode: Integer;
 begin
   Result := False;
-  TmpFile := ExpandConstant('{tmp}\mdfw-show.txt');
-  if not Exec(ExpandConstant('{sys}\netsh.exe'),
-    'advfirewall firewall show rule name="' + FirewallRuleName + '" > "' + TmpFile + '" 2>nul',
+  if not Exec(ExpandConstant('{sys}\cmd.exe'),
+    '/D /C netsh advfirewall firewall show rule name="' + FirewallRuleName + '" 2>nul | find "' + FirewallRuleName + '" >nul',
     '', SW_HIDE, ewWaitUntilTerminated, ResCode) then Exit;
-  if ResCode <> 0 then Exit;
-  if not LoadStringFromFile(TmpFile, Output) then Exit;
-  Result := Pos(FirewallRuleName, Output) > 0;
-  DeleteFile(TmpFile);
+  Result := (ResCode = 0);
 end;
 
 // 广谱检查：该 exe 是否已有任一启用的入站 Allow 规则（覆盖用户手动放行过的机器，如
