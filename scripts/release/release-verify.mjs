@@ -30,7 +30,7 @@ import { fileURLToPath } from 'node:url'
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const args = process.argv.slice(2)
 const spotIdx = args.indexOf('--spot')
-const ver = String(args.find((a, i) => a !== '--spot' && i !== spotIdx + 1) || '').replace(/^v/, '')
+const ver = String(args.find((a, i) => a !== '--spot' && (spotIdx === -1 || i !== spotIdx + 1)) || '').replace(/^v/, '')
 const spot = spotIdx !== -1 ? String(args[spotIdx + 1] || '') : null
 if (!/^\d+\.\d+\.\d+$/.test(ver) || (spotIdx !== -1 && !spot)) {
   console.error('用法：node scripts/release/release-verify.mjs <版本> [--spot darwin-arm64|darwin-x64|linux-arm64|linux-x64]')
@@ -150,12 +150,13 @@ if (gh.error || gh.status !== 0) {
     }
 
     // 正文对拍（前缀匹配：generate_release_notes 追加的 What's Changed 在版本段之后）
-    const notes = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'extract-release-notes.mjs'), tag], { encoding: 'utf8' })
+    const notes = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'release', 'extract-release-notes.mjs'), tag], { encoding: 'utf8' })
     const section = notes.status === 0 ? norm(notes.stdout) : ''
     const body = norm(rel.body || '')
     const placeholder = new RegExp(`^ModelDock v?${ver.replace(/\./g, '\\.')}\\b`).test(body) && /完整变更见 \[CHANGELOG\.md\]/.test(body)
     if (!section) {
-      add('fail', 'CHANGELOG 版本段提取失败', 'extract-release-notes 无输出——先确认 CHANGELOG 已有该版本段（release-check 已查此项）')
+      add('fail', 'CHANGELOG 版本段提取失败',
+        `extract-release-notes 退出码 ${notes.status}，stderr：${norm(notes.stderr || '(空)')}——先确认 CHANGELOG 已有该版本段（release-check 已查此项）`)
     } else if (placeholder) {
       add('fail', 'Release 正文是占位文本', '「ModelDock vX.Y.Z + 链接」——版本段未进正文；按 release.md「出错回滚」删 tag 重打')
     } else if (body.startsWith(section)) {
