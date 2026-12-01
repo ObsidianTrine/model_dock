@@ -44,7 +44,6 @@ function m(
 
 const TOOLS_REASON = ['tools', 'reasoning']
 const TOOLS_REASON_VISION = ['tools', 'reasoning', 'vision']
-const TOOLS_VISION = ['tools', 'vision']
 /** 只有展示名、无可靠上下文/输出元数据的模型（如 plan 套餐清单，档位不同权益不同，留空由用户补）。
  *  display 传 Bilingual 时经 getter 懒求值（展示在 UI/CLI 时按当前语言渲染，模块加载期不固化语言） */
 function md(id: string, display?: string | Bilingual): PresetModel {
@@ -86,6 +85,8 @@ const ARK_PLAN_MODELS: PresetModel[] = [
  * 智谱=GLM-5.3 系、百炼=qwen3.8 系、小米 MiMo=v2.6 系（2026-10-11 复核补齐输出上限与视觉标记）。
  * 2026-11-30 复核追加（官方文档一手核对，见各条目行注）：智谱 GLM-5.4（API 未开放，暂仅 Coding Plan）、
  * Kimi K3.1 Pro/Highspeed（强制思考，reasoning_effort 控深度）、百炼 qwen4-max；方舟 pro/lite 260915 补视觉标记。
+ * 2026-12-01 复核修正：智谱 flash/flashx 补推理标记（官方强制思考）、双智谱预设补 Responses 兼容端点、
+ * bigmodel 移除 glm-4.5-air（Coding Plan 已下线该模型，勘察档早已迁 glm-5-3-flash-260828）。
  * 火山方舟 plan 套餐的模型清单走 OpenAPI（ListArkAgentPlanModel/ListArkCodingPlanModel，仅支持 AK/SK 签名），
  * Ark API Key 拉不了 /v1/models（404），故内置套餐已知模型表供拉取失败时兜底（2026-10 官方清单，见 ARK_PLAN_MODELS）。
  */
@@ -158,6 +159,8 @@ const BUILTIN_PRESETS: ProviderPreset[] = [
     // anthropic 兼容端点 https://open.bigmodel.cn/api/anthropic 在线可用，推翻下方 2026-10
     // 「已下线」的旧结论——补成双协议单条目（与 zai-anthropic 同形态），Claude Code 可直接钉。
     // 历史 id bigmodel-anthropic 不再恢复（单条目双端点即可，无需重复条目）。
+    // 2026-12-01 复核（docs.bigmodel.cn Responses API 章节）：responses 兼容端点
+    // https://open.bigmodel.cn/api/v1（POST /responses，Bearer），随端点表一并下发。
     id: 'bigmodel-openai',
     slug: 'bigmodel',
     get label() { return t('智谱 GLM · bigmodel', 'Zhipu GLM · bigmodel') },
@@ -166,19 +169,19 @@ const BUILTIN_PRESETS: ProviderPreset[] = [
     protocol: 'openai',
     auth_style: 'bearer',
     docs_url: 'https://docs.bigmodel.cn',
-    endpoints: { anthropic: 'https://open.bigmodel.cn/api/anthropic' },
+    endpoints: { anthropic: 'https://open.bigmodel.cn/api/anthropic', responses: 'https://open.bigmodel.cn/api/v1' },
     models: [
       // 2026-11-30 复核（docs.bigmodel.cn glm-5.4 页）：1M 上下文 / 128K 输出、输入视频+图像+文本+文件。
       // 注意：模型 API 尚未开放（官方"安全评估后开放"，定价页暂无条目），当前仅 GLM Coding Plan 内可用；
       // 收录供 Coding Plan 接入场景（客户端 base_url 指向智谱 Coding Plan 端点）的模型目录兜底
       m('glm-5.4', 1048576, 131072, TOOLS_REASON_VISION, { zh: 'GLM-5.4（新旗舰，尝鲜版）', en: 'GLM-5.4 (new flagship, preview)' }),
       m('glm-5.3', 1048576, 131072, TOOLS_REASON, { zh: 'GLM-5.3（旗舰）', en: 'GLM-5.3 (flagship)' }),
-      m('glm-5.3-flash', 1048576, 131072, TOOLS_VISION, 'GLM-5.3-Flash'),
-      m('glm-5.3-flashx', 1048576, 131072, TOOLS_VISION, 'GLM-5.3-FlashX'),
-      // 2026-11-10 起服役于编排勘察档（scan 智能过滤 / watchdog 判定，workflow.json）——
-      // 上代轻量款，能力元数据取保守默认（无视觉声明）；128K 上下文 / 16K 输出（原 known.ts
-      // curated 值，DUP-10 收口：EXTRA 移除、数字以 preset 为准）。
-      m('glm-4.5-air', 131072, 16384, TOOLS_REASON, 'GLM-4.5-Air'),
+      // flash/flashx 官方默认深度思考且 thinking.type 仅支持 enabled（2026-12-01 docs.bigmodel.cn
+      // glm-5.3-flash 页核对）——推理标记不可缺，缺了接入方会当成可关思考的普通模型
+      m('glm-5.3-flash', 1048576, 131072, TOOLS_REASON_VISION, 'GLM-5.3-Flash'),
+      m('glm-5.3-flashx', 1048576, 131072, TOOLS_REASON_VISION, 'GLM-5.3-FlashX'),
+      // glm-4.5-air 已移除（2026-12-01 用户核实：GLM Coding Plan 不再提供该模型，勘察档早已迁
+      // glm-5-3-flash-260828）；普通 API 仍在售，目录兜底走 models.dev（128K / 96K）。
     ],
   },
   {
@@ -188,16 +191,19 @@ const BUILTIN_PRESETS: ProviderPreset[] = [
     get vendor() { return t('智谱', 'Zhipu') },
     base_url: 'https://api.z.ai/api/anthropic',
     protocol: 'anthropic',
-    endpoints: { openai: 'https://api.z.ai/api/paas/v4' },
+    // responses 兼容端点 https://api.z.ai/api/v1（2026-12-01 docs.z.ai glm-5.3 页 / devpack
+    // quick-start 核对，与 bigmodel /api/v1 同形态）
+    endpoints: { openai: 'https://api.z.ai/api/paas/v4', responses: 'https://api.z.ai/api/v1' },
     auth_style: 'bearer',
     docs_url: 'https://docs.z.ai',
     models: [
       // 2026-10-11 核对：z.ai 在售三款与 bigmodel 同代（flashx 未上 Coding Plan 但普通 API 在售）
       // 2026-11-30 追加 GLM-5.4（docs.z.ai 同款 1M/128K/多模态；国际站 API 同样待安全评估后开放）
+      // 2026-12-01 flash/flashx 补推理标记（官方 thinking.type 仅支持 enabled，与 bigmodel 同）
       m('glm-5.4', 1048576, 131072, TOOLS_REASON_VISION, { zh: 'GLM-5.4（新旗舰，尝鲜版）', en: 'GLM-5.4 (new flagship, preview)' }),
       m('glm-5.3', 1048576, 131072, TOOLS_REASON, { zh: 'GLM-5.3（旗舰）', en: 'GLM-5.3 (flagship)' }),
-      m('glm-5.3-flash', 1048576, 131072, TOOLS_VISION, 'GLM-5.3-Flash'),
-      m('glm-5.3-flashx', 1048576, 131072, TOOLS_VISION, 'GLM-5.3-FlashX'),
+      m('glm-5.3-flash', 1048576, 131072, TOOLS_REASON_VISION, 'GLM-5.3-Flash'),
+      m('glm-5.3-flashx', 1048576, 131072, TOOLS_REASON_VISION, 'GLM-5.3-FlashX'),
     ],
   },
   {

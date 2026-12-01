@@ -379,7 +379,44 @@ describe('DUP-10：EXTRA 与预设库 BY_ID 无交集，合并目录总数与改
   it('合并目录条目总数与 DUP-10 删除重复前一致（删除的 25 条 EXTRA 全在 BY_ID 中，{ ...EXTRA, ...BY_ID } 合并结果不变）', () => {
     // 改前旧 EXTRA 比现在多 25 条，但那些 id 全被预设库 BY_ID 收录；删后合并表条目数不变。
     // 2026-11-30 起：EXTRA +2（minimax-m3.1-flash 大小写双形态）+ BY_ID +4（glm-5.4/kimi-k3.1 双档/qwen4-max）= 89
-    expect(Object.keys(knownMetaTable()).length).toBe(89)
+    // 2026-12-01 起：EXTRA -1（glm-5.3-flash-260828 点号形态移除，走 baseModelIds 基名命中）
+    // + BY_ID -1（glm-4.5-air 移出 bigmodel 预设，Coding Plan 已下线）= 87
+    expect(Object.keys(knownMetaTable()).length).toBe(87)
+  })
+})
+
+describe('2026-12-01 智谱修正（能力标记与变体兜底）', () => {
+  it('glm-5.3-flash/flashx 带推理+视觉（官方强制思考）；glm-5.3 本体纯文本只带推理', () => {
+    expect(knownModelMeta('glm-5.3-flash')?.capabilities).toEqual(expect.arrayContaining(['vision', 'reasoning']))
+    expect(knownModelMeta('glm-5.3-flashx')?.capabilities).toEqual(expect.arrayContaining(['vision', 'reasoning']))
+    expect(knownModelMeta('glm-5.3')?.capabilities ?? []).not.toContain('vision')
+    expect(knownModelMeta('glm-5.3')?.capabilities).toContain('reasoning')
+  })
+
+  it('表外档位变体按前缀兜底视觉：flashx-legal 只给能力标记；点号日期形态经基名命中带全长与能力', () => {
+    // flashx-legal 等档位词不进剥离清单：前缀家族命中 → 只有 vision，无长度
+    expect(knownModelMeta('glm-5.3-flashx-legal')).toEqual({ capabilities: ['vision'] })
+    // 点号+日期后缀形态（EXTRA 短路已修）：基名 glm-5.3-flash 命中 → 长度 + vision/reasoning 齐全
+    expect(knownModelMeta('glm-5.3-flash-260828')).toMatchObject({
+      context_window: 1048576,
+      max_output: 131072,
+      capabilities: expect.arrayContaining(['vision', 'reasoning']),
+    })
+  })
+
+  it('glm-4.5-air 移出预设后走目录兜底（表无命中，长度由 models.dev 层补）', () => {
+    expect(knownModelMeta('glm-4.5-air')).toBeUndefined() // 内置表不再收录
+    const h = fakeHome()
+    try {
+      writeCache(h.home, {
+        fetchedAt: new Date().toISOString(),
+        providers: { zhipuai: { api: 'https://open.bigmodel.cn/api/paas/v4', models: { 'glm-4.5-air': { context_window: 131072, max_output: 98304 } } } },
+      })
+      expect(resolveModelMeta('glm-4.5-air', null, { baseUrl: 'https://open.bigmodel.cn/api/paas/v4' })).toMatchObject({ context_window: 131072, max_output: 98304 })
+    } finally {
+      h.restore()
+      clearCatalogMemo()
+    }
   })
 })
 

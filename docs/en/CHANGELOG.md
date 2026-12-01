@@ -5,6 +5,15 @@
 
 This file records ModelDock's version history. The format follows [Keep a Changelog](https://keepachangelog.com/en-US/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- **Zhipu GLM-5.3-Flash / FlashX now carry the "reasoning" tag**: both models force deep thinking on (it cannot be disabled), but the built-in catalog only tagged them "vision" — attached clients and the console now correctly recognize them as reasoning models (fixed in both Zhipu presets, bigmodel and z.ai).
+- **Both Zhipu presets ship with the Responses-compatible endpoint**: Zhipu officially serves the OpenAI Responses protocol (`https://open.bigmodel.cn/api/v1` on bigmodel, `https://api.z.ai/api/v1` on z.ai); Responses-protocol clients previously had to add the endpoint manually under "Edit Service" — it now comes with the preset when adding the service.
+- **glm-4.5-air removed from the bigmodel preset**: the GLM Coding Plan no longer offers this model; it remains available on the standard API, and its length metadata keeps falling back to the online model catalog, so existing configs still display correctly.
+- **Dated Zhipu model ids now resolve their capabilities**: ids like `glm-5.3-flash-260828` (dots + date suffix) previously lost the "vision" tag; they now resolve by base name with context, max output, vision and reasoning all filled in. Official tier variants such as `glm-5.3-flashx-legal` are recognized as vision models too.
+
 ## [1.9.0] - 2026-11-30
 
 Multi-machine sync goes visual and config-package imports are reshaped, rate-limit backoff no longer interrupts running tasks, Windows firewall auto-allow; the model-metadata self-evolution engine (experimental) ships; a round of probe budget and badge polish.
