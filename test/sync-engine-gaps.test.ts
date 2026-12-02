@@ -736,7 +736,29 @@ describe('链路健康（sync-link-health）', () => {
     expect(oldEntry.name).toBe('Mac-mini（旧形态）')
   })
 
-  it('syncStatus health 派生四态：unreachable≥3 / stalled（localdir+谱系>1+远端停滞）/ warn（单次失败）/ ok；paused 为 null', async () => {
+  it('本机回声不算远端动静（2026-12-03 船东实测「停滞 6271 分钟」根因）：byDevid=本机的 manifest.ts 不计入，单机纯自推 → lastRemoteSeenAt=null', async () => {
+    newHome()
+    await seedBase()
+    const dir = await newTargetDir()
+    await setupSyncTarget({ kind: 'localdir', dir }, 'pw-echo', { backend: 'file' })
+    const st0 = await readSyncState()
+    // 单机谱系：manifest 是本机 4.4 天前推的（byDevid=本机、devices 只有本机旧形态字符串条目）
+    const staleTs = new Date(Date.now() - 4.4 * 86_400_000).toISOString()
+    await createLocaldirTarget(dir).writeManifest(
+      { rev: 6, ts: staleTs, byDevid: st0!.devid, blobRef: `blobs/6-${st0!.devid}.msync`, devices: { [st0!.devid]: st0!.deviceName || st0!.devid } },
+      1
+    )
+    const { collectSyncdoc } = await import('../src/sync/collect.js')
+    const { hashDoc } = await import('../src/sync/runtime.js')
+    const { doc: curDoc } = await collectSyncdoc()
+    await updateSyncState({ lastAppliedRev: 6, lastSyncedHash: hashDoc(curDoc) }) // 真实基线：本地无未推改动
+    expect(await safeSyncTick()).toBe('idle')
+    const st = await readSyncState()
+    expect(st?.lastRemoteSeenAt).toBeNull() // 本机回声被排除：从未见过他者动静
+    expect((await syncStatus()).health).toBe('ok') // 不判停滞
+  })
+
+  it('syncStatus health 派生四态：unreachable≥3 / stalled（localdir+曾见他者动静后停滞）/ warn（单次失败）/ ok；paused 为 null', async () => {
     newHome()
     await seedBase()
     const dir = await newTargetDir()
@@ -745,8 +767,8 @@ describe('链路健康（sync-link-health）', () => {
     // unreachable：连续失败 ≥3
     await updateSyncState({ consecutiveFailures: 3, lastError: 'boom', lastRemoteSeenAt: seen(), lineageSize: 3 })
     expect((await syncStatus()).health).toBe('unreachable')
-    // stalled：localdir + 谱系>1 + 远端动静 12 分钟前
-    await updateSyncState({ consecutiveFailures: 0, lastError: null })
+    // stalled：localdir + 曾见真实他者动静后停滞超窗（lineageSize 不参与——残留死 devid 会撑假谱系）
+    await updateSyncState({ consecutiveFailures: 0, lastError: null, lineageSize: null })
     expect((await syncStatus()).health).toBe('stalled')
     // warn：单次失败未达阈值
     await updateSyncState({ lastRemoteSeenAt: new Date().toISOString(), lastError: 'transient' })
