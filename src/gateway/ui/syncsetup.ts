@@ -14,13 +14,16 @@ export const UI_JS_SYNCSETUP = `  // ===== 多机同步：工具行 pillSwitch +
   var syncPreSeq = 0 // 防抖竞态守卫：只认最后一次预检响应
   var syncPanelEl = document.getElementById('syncPanel')
 
-  // 状态机：view.sync → unconfig | on | paused | conflict | error
+  // 状态机：view.sync → unconfig | on | paused | conflict | unreachable | stalled（七态，sync-link-health）
+  // unreachable=连续失败≥3（服务端 health 派生，原型 Q3 只升文案不加新色）；stalled=localdir 谱系
+  // 停滞（网盘客户端疑似断链）；单次失败未达阈值 pill 保持绿「开」（原型 Q2 拍板），只进面板健康行
   function syncState() {
     var s = view && view.sync
     if (!s || s.mode === 'off') return 'unconfig'
     if (s.paused) return 'paused'
     if (s.lastConflictTs) return 'conflict'
-    if (s.lastError) return 'error'
+    if (s.health === 'unreachable') return 'unreachable'
+    if (s.health === 'stalled') return 'stalled'
     return 'on'
   }
   var SYNC_PILL_META = {
@@ -28,13 +31,15 @@ export const UI_JS_SYNCSETUP = `  // ===== 多机同步：工具行 pillSwitch +
     on: ['多机同步 · 开', 'ok'],
     paused: ['多机同步 · 暂停', ''],
     conflict: ['多机同步 · 冲突', 'warn'],
+    unreachable: ['多机同步 · 不可达', 'err'],
+    stalled: ['多机同步 · 停滞', 'warn'],
     error: ['多机同步 · 错误', 'err'],
   }
   // update.ts render() 链每轮调用：状态机驱动 pill 文案与色调（轮询带回权威状态）
   function syncPillRefresh() {
     if (!syncApi) return
     var st = syncState()
-    syncApi.set({ on: st === 'on' || st === 'conflict' || st === 'error' })
+    syncApi.set({ on: st !== 'unconfig' && st !== 'paused' })
   }
 
   function syncMsg(text, kind) {
@@ -60,7 +65,7 @@ export const UI_JS_SYNCSETUP = `  // ===== 多机同步：工具行 pillSwitch +
     tone: function () { return SYNC_PILL_META[syncState()][1] },
     onToggle: function (next, pill) {
       var st = syncState()
-      if (st === 'conflict' || st === 'error') {
+      if (st === 'conflict' || st === 'error' || st === 'unreachable' || st === 'stalled') {
         pill.set({ on: true })
         syncPanelShow('status')
         return
@@ -105,6 +110,24 @@ export const UI_JS_SYNCSETUP = `  // ===== 多机同步：工具行 pillSwitch +
       : (s && s.lastError
         ? '<div class="syncpre errp"><div class="t">✗ ' + esc(t('最近错误', 'Last error')) + '</div><div class="kv">' + esc(s.lastError) + '</div></div>'
         : '')
+    // 链路健康行（sync-link-health）：hdot 色点 + 人话 + 上次成功同步时刻。warn=单次失败
+    // 未达阈值（pill 保绿只在此提示）；stalled 指认网盘客户端（localdir 读写本地成功 ≠ 云端可达）
+    var health = s && s.health
+    var healthRow = ''
+    if (health === 'unreachable') {
+      healthRow = '<div>链路健康：<span class="health"><span class="hdot err"></span><b>' + esc(t('不可达', 'Unreachable')) + '</b><span class="hint"> · ' +
+        esc(t('已连续 {n} 次同步失败，将在下个周期自动重试', 'Sync has failed {n} times in a row; will retry automatically next cycle', { n: s && s.consecutiveFailures || 3 })) +
+        (s && s.lastError ? '：' + esc(s.lastError) : '') + '</span></span></div>'
+    } else if (health === 'stalled') {
+      healthRow = '<div>链路健康：<span class="health"><span class="hdot warn"></span><b>' + esc(t('停滞', 'Stalled')) + '</b><span class="hint"> · ' +
+        esc(t('本机读写正常，但 {m} 分钟未见到其他成员的动静——网盘客户端可能没有在同步', 'Local reads/writes work, but no activity from other members for {m} minutes — the drive client may not be syncing', { m: s && s.lastRemoteSeenAt ? Math.max(1, Math.round((Date.now() - Date.parse(s.lastRemoteSeenAt)) / 60000)) : '?' })) +
+        '</span></span></div>'
+    } else if (health === 'warn') {
+      healthRow = '<div>链路健康：<span class="health"><span class="hdot warn"></span><b>' + esc(t('上次尝试失败', 'Last attempt failed')) + '</b><span class="hint"> · ' + esc(s.lastError || '') + esc(t('（将自动重试）', ' (will retry automatically)')) + '</span></span></div>'
+    } else if (health === 'ok') {
+      healthRow = '<div>链路健康：<span class="health"><span class="hdot"></span><b>' + esc(t('正常', 'Healthy')) + '</b>' +
+        (s && s.lastTickOkAt ? '<span class="hint"> · ' + esc(t('上次成功同步 ', 'last synced ok ')) + fmtLocal(s.lastTickOkAt) + '</span>' : '') + '</span></div>'
+    }
     document.getElementById('syncPanelBody').innerHTML =
       '<div class="kvrows">' +
         (s && s.targetLabel ? '<div>' + esc(t('目标：', 'Target: ')) + '<b>' + esc(s.targetLabel) + '</b></div>' : '') +
@@ -114,24 +137,58 @@ export const UI_JS_SYNCSETUP = `  // ===== 多机同步：工具行 pillSwitch +
             (s.lastPushTs ? ' · ' + esc(t('推送 ', 'push ')) + fmtLocal(s.lastPushTs) : '') +
             (s.lastPullTs ? ' · ' + esc(t('拉取 ', 'pull ')) + fmtLocal(s.lastPullTs) : '') + '</div>'
           : '') +
+        healthRow +
         '<div>' + esc(t('谱系成员：', 'Lineage members: ')) + '<span id="syncMembersVal">' + esc(t('读取中…', 'loading…')) + '</span></div>' +
       '</div>' + conflict +
       '<div class="actions right">' +
+        '<button type="button" class="btn small" id="syncNowBtn">' + esc(t('立即同步', 'Sync now')) + '</button>' +
         '<button type="button" class="btn small" id="syncReconfigBtn">' + esc(t('重新配置…', 'Reconfigure…')) + '</button>' +
         '<button type="button" class="btn small danger" id="syncDetachBtn">' + esc(t('解除同步…', 'Detach…')) + '</button>' +
-      '</div>'
+      '</div>' +
+      '<p class="testline" id="syncNowMsg"></p>'
     document.getElementById('syncReconfigBtn').onclick = function () { syncRenderWizard() }
     document.getElementById('syncDetachBtn').onclick = function () { syncRenderDetach() }
+    // 立即同步（sync-link-health）：手动触发一次 tick 并就地回显结果——区分「网盘断了」与
+    // 「没东西可同步」的最直接出口。在飞禁点（Q6：不做更复杂限流）；结果写行内 testline 不走
+    // 全局 toast（面板展开态 kit §9 同款归宿）；成功后背景 load() 刷新健康行
+    document.getElementById('syncNowBtn').onclick = function () {
+      var btn = this
+      var msg = document.getElementById('syncNowMsg')
+      if (btn.disabled) return
+      btn.disabled = true
+      if (msg) { msg.className = 'testline'; msg.textContent = t('正在同步…', 'Syncing…') }
+      api('/sync/now', { method: 'POST', timeoutMs: 30000 })
+        .then(function (r) {
+          if (msg) {
+            var labels = {
+              pushed: t('✓ 本机改动已推送', '✓ Local changes pushed'),
+              pulled: t('✓ 已应用其他机器的最新配置', '✓ Applied the latest config from other machines'),
+              idle: t('✓ 链路正常，暂无需要同步的改动', '✓ Link healthy, nothing to sync'),
+              conflict: t('✓ 检测到两端改动，已按冲突流程处理（本机改动有快照）', '✓ Changes on both ends; conflict flow handled (local changes snapshotted)'),
+              skipped: t('当前不在同步运行态', 'Sync is not running'),
+            }
+            var okKind = r.outcome === 'skipped' ? '' : 'ok'
+            msg.className = 'testline ' + okKind
+            msg.textContent = labels[r.outcome] || ('✓ ' + r.outcome)
+          }
+          load().catch(function () {})
+        })
+        .catch(function (e) {
+          if (msg) { msg.className = 'testline err'; msg.textContent = t('✗ 同步失败：', '✗ Sync failed: ') + e.message }
+        })
+        .finally(function () { btn.disabled = false })
+    }
     api('/sync/members').then(function (r) {
       var el = document.getElementById('syncMembersVal')
       if (!el) return
       var devs = (r && r.devices) || {}
       var own = (r && r.devid) || ''
-      // 重名设备合并（同机重装会产生多个设备号指向同一主机名）：按名去重，本机标记优先保留
+      // 重名设备合并（同机重装会产生多个设备号指向同一主机名）：按名去重，本机标记优先保留。
+      // 条目形态兼容（sync-link-health）：新形态 {name,...} 对象 / 旧形态纯名字字符串
       var byName = {}
-      var ownName = own && devs[own]
+      var ownName = own && (typeof devs[own] === 'object' && devs[own] ? devs[own].name : devs[own])
       for (var k in devs) {
-        var name = devs[k] || k.slice(0, 12)
+        var name = (typeof devs[k] === 'object' && devs[k] ? devs[k].name : devs[k]) || k.slice(0, 12)
         if (byName[name] === undefined) byName[name] = { own: k === own }
         else if (k === own) byName[name].own = true
       }

@@ -579,6 +579,12 @@ code{font-family:var(--mono);font-size:var(--fs-sm);background:var(--bg);border:
 #syncPanel .syncpre.errp .t{color:var(--err)}
 #syncPanel .kvrows{font-size:var(--fs-sm);line-height:1.9;color:var(--muted)}
 #syncPanel .kvrows b{color:var(--text);font-weight:500}
+/* 链路健康行（sync-link-health）：色点 + 人话；色点语义随文字（绿正常/琥珀停滞或重试/红不可达） */
+#syncPanel .health{display:inline-flex;align-items:center;gap:6px;vertical-align:baseline}
+#syncPanel .health .hdot{width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none}
+#syncPanel .health .hdot.warn{background:var(--warn)}
+#syncPanel .health .hdot.err{background:var(--err)}
+#syncPanel .health .hint{color:var(--muted)}
 /* 面板提示行口径对齐 lanPanel/pkgOverlay 先例（缺省继承正文偏大，完成页「口令妥善保管」等行显小） */
 #syncPanel .shint{font-size:var(--fs-sm);color:var(--muted);margin:6px 0}
 /* 面板内按钮行装饰（分隔线+留白）归作用域；对齐语义已由全局 .actions/.actions.right 组件承担 */

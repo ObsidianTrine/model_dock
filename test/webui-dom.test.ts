@@ -1986,6 +1986,106 @@ describe('多机同步工具行 pillSwitch 与面板（sync-panel-relocate）', 
   })
 })
 
+describe('多机同步链路健康（sync-link-health）', () => {
+  function stubSyncHealth(nowResp: { ok: boolean; status?: number; body?: unknown } = { ok: true, body: { ok: true, outcome: 'idle' } }): () => void {
+    const prev = globalThis.fetch
+    vi.stubGlobal('fetch', (url: string) => {
+      const p = String(url).split('?')[0]
+      if (p === '/_modeldock/sync/members') {
+        // 成员新形态（对象条目 {name,...}）：去重渲染读 name 字段
+        const body = { ok: true, devid: 'mdksync_own', devices: { mdksync_own: { name: 'MacBook-Pro-3', lastSeenAt: '2026-12-02T01:00:00.000Z', rev: 7 }, mdksync_win: { name: 'WIN-G5XK2', lastSeenAt: '2026-12-02T00:30:00.000Z', rev: 6 } } }
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(body), text: () => Promise.resolve(JSON.stringify(body)) })
+      }
+      if (p === '/_modeldock/sync/now') {
+        if (!nowResp.ok) return Promise.resolve({ ok: false, status: nowResp.status ?? 502, json: () => Promise.resolve({ error: { message: '同步失败：目标暂时不可达' } }), text: () => Promise.resolve('') })
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(nowResp.body), text: () => Promise.resolve(JSON.stringify(nowResp.body)) })
+      }
+      return prev(url)
+    })
+    return () => vi.stubGlobal('fetch', prev)
+  }
+
+  function openPanel(): void {
+    ;(document.getElementById('syncCaret') as HTMLElement).click()
+  }
+
+  it('停滞态：pill warn「停滞」+ 健康行指认网盘客户端；warn 态 pill 保绿只进健康行（Q2 拍板）；成员对象条目去重', async () => {
+    const restore = stubSyncHealth()
+    const baseSync = OVERVIEW_FIXTURE.sync
+    try {
+      const syncBase = { mode: 'target', paused: false, lastAppliedRev: 7, targetLabel: '~/drive/modeldock-test', devid: 'mdksync_own', lastPushTs: '2026-12-02T01:41:00.000Z', lastPullTs: '2026-12-02T01:23:00.000Z', lastConflictTs: null, lastError: null }
+      // stalled：琥珀 pill「停滞」；健康行琥珀点 + 指认网盘客户端 + 分钟数
+      OVERVIEW_FIXTURE.sync = { ...syncBase, health: 'stalled', consecutiveFailures: 0, lastRemoteSeenAt: new Date(Date.now() - 12 * 60_000).toISOString(), lastTickOkAt: '2026-12-02T01:41:00.000Z', lineageSize: 3 }
+      mountPage()
+      await flush()
+      expect((document.getElementById('syncPillText') as HTMLElement).textContent).toContain('多机同步 · 停滞')
+      expect((document.getElementById('syncPill') as HTMLElement).className).toContain('warn')
+      openPanel()
+      await flush()
+      const body = document.getElementById('syncPanelBody') as HTMLElement
+      expect(body.textContent).toContain('链路健康')
+      expect(body.textContent).toContain('停滞')
+      expect(body.textContent).toContain('网盘客户端可能没有在同步')
+      expect(body.textContent).toContain('12 分钟')
+      expect(body.textContent).toContain('MacBook-Pro-3（本机）') // 对象条目读 name + 本机标记
+      expect(body.textContent).toContain('WIN-G5XK2')
+      // warn（单次失败）：pill 保绿「开」（Q2），健康行黄点「上次尝试失败」
+      OVERVIEW_FIXTURE.sync = { ...syncBase, health: 'warn', consecutiveFailures: 1, lastError: 'ETIMEDOUT', lastRemoteSeenAt: new Date().toISOString(), lastTickOkAt: '2026-12-02T01:40:00.000Z', lineageSize: 3, lastConflictTs: null }
+      mountPage()
+      await flush()
+      expect((document.getElementById('syncPillText') as HTMLElement).textContent).toContain('多机同步 · 开')
+      expect((document.getElementById('syncPill') as HTMLElement).className).toContain('ok')
+      openPanel()
+      await flush()
+      expect((document.getElementById('syncPanelBody') as HTMLElement).textContent).toContain('上次尝试失败')
+    } finally {
+      OVERVIEW_FIXTURE.sync = baseSync
+      restore()
+    }
+  })
+
+  it('不可达态：pill err「不可达」+ 健康行红点带连续次数；立即同步成功/失败两回显（在飞禁点）', async () => {
+    const restore = stubSyncHealth()
+    const baseSync = OVERVIEW_FIXTURE.sync
+    try {
+      const syncBase = { mode: 'target', paused: false, lastAppliedRev: 7, targetLabel: 'https://nas.local/dav', devid: 'mdksync_own', lastPushTs: null, lastPullTs: null, lastConflictTs: null, lastError: 'getaddrinfo nas.local ENOTFOUND' }
+      OVERVIEW_FIXTURE.sync = { ...syncBase, health: 'unreachable', consecutiveFailures: 3, lastRemoteSeenAt: null, lastTickOkAt: null, lineageSize: 2 }
+      mountPage()
+      await flush()
+      expect((document.getElementById('syncPillText') as HTMLElement).textContent).toContain('多机同步 · 不可达')
+      expect((document.getElementById('syncPill') as HTMLElement).className).toContain('err')
+      openPanel()
+      await flush()
+      const body = document.getElementById('syncPanelBody') as HTMLElement
+      expect(body.textContent).toContain('不可达')
+      expect(body.textContent).toContain('3 次')
+      // 立即同步成功回显（idle → 链路正常）写行内 testline 不走 toast；成功后按钮恢复可点
+      const btn = document.getElementById('syncNowBtn') as HTMLButtonElement
+      expect(btn).not.toBeNull()
+      btn.click()
+      await flush()
+      const msg = document.getElementById('syncNowMsg') as HTMLElement
+      expect(msg.className).toContain('ok')
+      expect(msg.textContent).toContain('链路正常')
+      expect(btn.disabled).toBe(false)
+      // 失败回显：✗ 行内 err（面板展开态禁全局 toast，kit §9）
+      const restore2 = stubSyncHealth({ ok: false, status: 502, body: { error: { message: '同步失败：目标暂时不可达' } } })
+      try {
+        btn.click()
+        await flush()
+        expect((document.getElementById('syncNowMsg') as HTMLElement).className).toContain('err')
+        expect((document.getElementById('syncNowMsg') as HTMLElement).textContent).toContain('同步失败')
+        expect(document.querySelectorAll('#toastWrap .toast').length).toBe(0)
+      } finally {
+        restore2()
+      }
+    } finally {
+      OVERVIEW_FIXTURE.sync = baseSync
+      restore()
+    }
+  })
+})
+
 describe('多机同步 WebDAV 向导（sync-webdav-polish）', () => {
   it('seg 切出 WebDAV 表单；四项齐全自动预检；setup 携带 kind/url/username/password；面板按钮右对齐', async () => {
     const prev = globalThis.fetch

@@ -679,3 +679,94 @@ describe('watcher 失效降级落 debuglog（daemon 形态可观测）', () => {
     }
   }, 30_000)
 })
+
+describe('链路健康（sync-link-health）', () => {
+  it('连续失败计数累加/成功清零：损坏 manifest 连抛 → failures 递增；修复后清零 + lastTickOkAt 刷新', async () => {
+    newHome()
+    await seedBase()
+    const dir = await newTargetDir()
+    await setupSyncTarget({ kind: 'localdir', dir }, 'pw-health', { backend: 'file' })
+    // 破坏 manifest：parseManifest 抛错 → tick 失败（safeSyncTick catch 记账）
+    await fs.writeFile(path.join(dir, 'modeldock-sync', 'manifest.json'), 'not-json', 'utf8')
+    expect(await safeSyncTick()).toBe('skipped')
+    expect(await safeSyncTick()).toBe('skipped')
+    let st = await readSyncState()
+    expect(st?.consecutiveFailures).toBe(2)
+    expect(st?.lastError).toContain('manifest')
+    // 修复（他者推的合法 manifest）→ 清零 + lastTickOkAt；远端动静观测点随之登记
+    const otherSeen = new Date(Date.now() - 60_000).toISOString()
+    await fs.writeFile(
+      path.join(dir, 'modeldock-sync', 'manifest.json'),
+      JSON.stringify({ rev: 1, ts: otherSeen, byDevid: 'mdksync_other', blobRef: 'blobs/1-mdksync_other.msync', devices: { mdksync_other: { name: 'iMac', lastSeenAt: otherSeen, rev: 1 } } }),
+      'utf8'
+    )
+    const r = await safeSyncTick()
+    expect(r).toBe('idle') // rev1 ≤ lastAppliedRev：无 pull 无本地改动 → 链路成功空转
+    st = await readSyncState()
+    expect(st?.consecutiveFailures).toBe(0)
+    expect(st?.lastTickOkAt).toBeTruthy()
+    expect(st?.lineageSize).toBe(1) // manifest 只有他者一台（本机未在此 manifest 登记）
+    expect(st?.lastRemoteSeenAt).toBe(otherSeen) // max(manifest.ts, 他者 lastSeenAt)
+  })
+
+  it('push 升级 devices：本机条目带 name/lastSeenAt/rev；旧字符串条目顺带转对象', async () => {
+    newHome()
+    await seedBase()
+    const dir = await newTargetDir()
+    await setupSyncTarget({ kind: 'localdir', dir }, 'pw-devices', { backend: 'file' })
+    // 伪造旧形态谱系（他者=纯名字字符串）+ 本机新改动 → 推送
+    const st0 = await readSyncState()
+    await createLocaldirTarget(dir).writeManifest(
+      { rev: 5, ts: '2026-12-01T00:00:00.000Z', byDevid: 'mdksync_old', blobRef: 'blobs/5-mdksync_old.msync', devices: { mdksync_old: 'Mac-mini（旧形态）' } },
+      1
+    )
+    await updateSyncState({ lastAppliedRev: 5, lastSyncedHash: 'stale' })
+    await localEdit('devices-upgrade')
+    expect(await safeSyncTick()).toBe('pushed') // rev5 ≤ lastAppliedRev：不 pull；本地有改动 → push CAS base=5 → rev6
+    const m = await createLocaldirTarget(dir).readManifest()
+    expect(m?.rev).toBe(6)
+    const mine = m?.devices[st0!.devid] as { name: string; lastSeenAt: string; rev: number }
+    expect(typeof mine).toBe('object')
+    expect(mine.name).toBeTruthy()
+    expect(mine.rev).toBe(6)
+    expect(mine.lastSeenAt).toBeTruthy()
+    const old = m?.devices.mdksync_old as { name: string }
+    expect(typeof old).toBe('object') // 旧字符串顺带转 {name}
+    expect(old.name).toBe('Mac-mini（旧形态）')
+  })
+
+  it('syncStatus health 派生四态：unreachable≥3 / stalled（localdir+谱系>1+远端停滞）/ warn（单次失败）/ ok；paused 为 null', async () => {
+    newHome()
+    await seedBase()
+    const dir = await newTargetDir()
+    await setupSyncTarget({ kind: 'localdir', dir }, 'pw-derive', { backend: 'file' })
+    const seen = () => new Date(Date.now() - 12 * 60_000).toISOString()
+    // unreachable：连续失败 ≥3
+    await updateSyncState({ consecutiveFailures: 3, lastError: 'boom', lastRemoteSeenAt: seen(), lineageSize: 3 })
+    expect((await syncStatus()).health).toBe('unreachable')
+    // stalled：localdir + 谱系>1 + 远端动静 12 分钟前
+    await updateSyncState({ consecutiveFailures: 0, lastError: null })
+    expect((await syncStatus()).health).toBe('stalled')
+    // warn：单次失败未达阈值
+    await updateSyncState({ lastRemoteSeenAt: new Date().toISOString(), lastError: 'transient' })
+    expect((await syncStatus()).health).toBe('warn')
+    // ok：干净态
+    await updateSyncState({ lastError: null })
+    expect((await syncStatus()).health).toBe('ok')
+    expect((await syncStatus()).consecutiveFailures).toBe(0)
+    // paused：null（健康行不渲染）
+    await updateSyncState({ paused: true, consecutiveFailures: 5 })
+    expect((await syncStatus()).health).toBeNull()
+    await updateSyncState({ paused: false })
+  })
+
+  it('skipped 不动计数：未配置/暂停的 skipped 不累计失败也不清零', async () => {
+    newHome()
+    await seedBase()
+    const dir = await newTargetDir()
+    await setupSyncTarget({ kind: 'localdir', dir }, 'pw-skip', { backend: 'file' })
+    await updateSyncState({ consecutiveFailures: 2, paused: true })
+    expect(await safeSyncTick()).toBe('skipped')
+    expect((await readSyncState())?.consecutiveFailures).toBe(2) // paused 走 skipped 前置返回，不动
+  })
+})

@@ -73,6 +73,18 @@ export async function syncTickOnce(opts?: SyncHooks): Promise<TickOutcome> {
   const manifest = await target.readManifest()
   const { doc: localDoc } = await collectSyncdoc(opts?.log)
   const localHash = hashDoc(localDoc)
+  // 链路健康观测点（sync-link-health）：远端动静 = manifest 最近推送时刻与其他成员 lastSeenAt
+  // 的最新者（本机自己的 lastSeen 不算——它是本机写入的回声）；顺带登记谱系成员数供停滞判定
+  // （>1 才参与：单机谱系无远端参照）。旧形态成员条目是纯名字字符串，无 lastSeen 只好回退 manifest.ts
+  const devEntries = Object.entries(manifest?.devices ?? {})
+  const otherSeen = devEntries
+    .filter(([k]) => k !== state.devid)
+    .map(([, v]) => (typeof v === 'object' && v ? Date.parse(String((v as { lastSeenAt?: string }).lastSeenAt ?? '')) || 0 : 0))
+  const remoteSeenMs = Math.max(Date.parse(manifest?.ts ?? '') || 0, ...otherSeen, 0)
+  await updateSyncState({
+    lastRemoteSeenAt: remoteSeenMs > 0 ? new Date(remoteSeenMs).toISOString() : null,
+    lineageSize: devEntries.length || null,
+  })
 
   if (manifest && manifest.rev > state.lastAppliedRev) {
     // 远端有新版本。本地同时有未推改动 → D6 冲突：本地待推内容快照后由远端覆盖。
@@ -128,8 +140,12 @@ export async function syncTickOnce(opts?: SyncHooks): Promise<TickOutcome> {
     const rev = baseRev + 1
     const sealed = sealWithKeys(localDoc, keys)
     await target.writeBlob(rev, state.devid, JSON.stringify(sealed, null, 2) + '\n')
-    // 谱系成员登记：本机名随推送写入 manifest.devices（状态面板成员行展示；旧成员不丢）
-    const devices = { ...(manifest?.devices ?? {}), [state.devid]: state.deviceName || state.devid }
+    // 谱系成员登记：本机名随推送写入 manifest.devices（状态面板成员行展示；旧成员不丢）。
+    // sync-link-health 升级：条目形态 {name, lastSeenAt, rev}（lastSeenAt=该成员最近一次推送时刻，
+    // 停滞判定的「远端动静」观测点）；旧字符串条目（纯名字）在此顺带转对象形态，读面兼容两种
+    const devices: Record<string, unknown> = {}
+    for (const [k, v] of Object.entries(manifest?.devices ?? {})) devices[k] = typeof v === 'string' ? { name: v } : v
+    devices[state.devid] = { name: state.deviceName || state.devid, lastSeenAt: now, rev }
     const r = await target.writeManifest({ rev, ts: localDoc.ts, byDevid: state.devid, blobRef: blobRefOf(rev, state.devid), devices }, baseRev)
     if (r === 'conflict') {
       // 他人抢先推了新版本：不改 lastSyncedHash，下个 tick 自然走上方冲突分支
@@ -210,7 +226,14 @@ async function cloudHeartbeat(state: SyncState, opts?: SyncHooks): Promise<void>
 export async function safeSyncTick(opts?: SyncHooks): Promise<TickOutcome> {
   const homeAtEntry = modeldockDir()
   try {
-    return await syncTickOnce(opts)
+    const r = await syncTickOnce(opts)
+    // 链路成功（含 idle/pushed/pulled/conflict——conflict 也读到了远端，链路是通的）：
+    // 连续失败清零 + 刷新 lastTickOkAt。skipped（未配置/暂停/home 切换）不动计数——
+    // 那不是链路失败，也不该给「暂停中仍累计」制造假不可达
+    if (r !== 'skipped') {
+      await updateSyncState({ consecutiveFailures: 0, lastTickOkAt: new Date().toISOString() })
+    }
+    return r
   } catch (e) {
     // home 在 tick 期间被切走：簿记 updateSyncState 会按「当时的」home 落盘，写进另一个 home 的
     // sync.json（串场）——直接放弃记账。真实 home 写穿另由 fsx 门禁兜底。
@@ -220,7 +243,12 @@ export async function safeSyncTick(opts?: SyncHooks): Promise<TickOutcome> {
     }
     const msg = (e as Error).message
     try {
-      await updateSyncState({ lastError: msg, lastErrorTs: new Date().toISOString() })
+      const cur = await readSyncState().catch(() => null)
+      await updateSyncState({
+        lastError: msg,
+        lastErrorTs: new Date().toISOString(),
+        consecutiveFailures: (cur?.consecutiveFailures ?? 0) + 1,
+      })
     } catch {
       /* sync.json 本身不可写时只能放弃记录 */
     }
@@ -453,6 +481,12 @@ export function __testTickActiveSyncLoop(): Promise<TickOutcome> | null {
   return active ? active.tick() : null
 }
 
+/** 手动「立即同步」（面板按钮）：对当前挂载循环触发一次 tick（raw——错误抛给调用方就近回显，
+ *  不写 lastError 也不动失败计数：手动验证不该污染自动健康度）。无挂载循环返回 null。 */
+export function triggerSyncNow(): Promise<TickOutcome> | null {
+  return active ? active.tick() : null
+}
+
 /** 测试专用：当前挂载签名（无挂载 / 已停为 null），并发 remount 用例断言不挂旧签名 */
 export function __testActiveSyncSig(): string | null {
   return activeSig
@@ -470,6 +504,28 @@ export interface SyncStatusView {
   lastPullTs: string | null
   lastError: string | null
   lastConflictTs: string | null
+  /** 链路健康（sync-link-health）：unreachable=连续失败≥3 / stalled=localdir 谱系停滞 /
+   *  warn=最近一次失败未达阈值（pill 保绿只进面板） / ok；off/paused 为 null */
+  health: 'ok' | 'warn' | 'stalled' | 'unreachable' | null
+  consecutiveFailures: number
+  lastTickOkAt: string | null
+  lastRemoteSeenAt: string | null
+  lineageSize: number | null
+}
+
+/** 停滞判定窗（原型 Q4 拍板固定 10 分钟：拉取周期 ~2 分钟的 5 倍，不做配置键） */
+const STALL_MS = 10 * 60_000
+
+/** 链路健康派生（读 sync.json 即算，不落盘）：顺序 unreachable → stalled → warn → ok。
+ *  stalled 只对非 WebDAV/非 cloud（localdir 网盘客户端）且谱系 >1 且见过远端动静后停滞——
+ *  localdir 读写本地成功 ≠ 云端可达，长时间无远端动静只能标「可疑」并指认网盘客户端。 */
+function deriveHealth(st: SyncState, kind: string | null): SyncStatusView['health'] {
+  if ((st.consecutiveFailures ?? 0) >= 3) return 'unreachable'
+  const remoteSeen = st.lastRemoteSeenAt ? Date.parse(st.lastRemoteSeenAt) || 0 : 0
+  if (kind !== 'webdav' && kind !== 'cloud' && (st.lineageSize ?? 0) > 1 && remoteSeen > 0 && Date.now() - remoteSeen > STALL_MS) {
+    return 'stalled'
+  }
+  return st.lastError ? 'warn' : 'ok'
 }
 
 /** 状态总览（overview 端点与 CLI status 共用，只读不副作用） */
@@ -482,7 +538,7 @@ export async function syncStatus(): Promise<SyncStatusView> {
     corrupt = (e as Error).message
   }
   if (!st || st.mode === 'off' || (st.mode === 'target' && !st.target) || (st.mode === 'cloud' && !st.cloud)) {
-    return { mode: 'off', paused: false, running: false, targetKind: null, targetLabel: null, devid: null, lastAppliedRev: null, lastPushTs: null, lastPullTs: null, lastError: corrupt ?? st?.lastError ?? null, lastConflictTs: null }
+    return { mode: 'off', paused: false, running: false, targetKind: null, targetLabel: null, devid: null, lastAppliedRev: null, lastPushTs: null, lastPullTs: null, lastError: corrupt ?? st?.lastError ?? null, lastConflictTs: null, health: null, consecutiveFailures: 0, lastTickOkAt: null, lastRemoteSeenAt: null, lineageSize: null }
   }
   // 守卫已保证：mode=target ⇒ target 必在（T25-⑥：此前连续 5 处 st.target! 收敛为一次局部提取）
   const target = st.mode === 'target' ? st.target : undefined
@@ -505,5 +561,10 @@ export async function syncStatus(): Promise<SyncStatusView> {
     lastPullTs: st.lastPullTs,
     lastError: corrupt ?? st.lastError,
     lastConflictTs: st.lastConflictTs,
+    health: st.paused ? null : deriveHealth(st, kind),
+    consecutiveFailures: st.consecutiveFailures ?? 0,
+    lastTickOkAt: st.lastTickOkAt,
+    lastRemoteSeenAt: st.lastRemoteSeenAt,
+    lineageSize: st.lineageSize,
   }
 }

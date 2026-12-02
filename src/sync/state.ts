@@ -55,6 +55,14 @@ export interface SyncState {
   lastConflictTs: string | null
   /** M3 云端 desired 状态机预留（防止云端旧指令覆盖本机更新的手动切换） */
   lastLocalSwitchTs: string | null
+  /** 链路健康（sync-link-health 2026-12-02）：最近一次成功 tick（含 idle=链路通无变化）时刻 */
+  lastTickOkAt: string | null
+  /** 连续失败计数（成功 tick 清零；≥3 → pill「不可达」，单次失败只进面板健康行不升级 pill） */
+  consecutiveFailures: number
+  /** 最近一次见到的远端动静（pull 应用 / 读到的 manifest 最新成员 lastSeenAt，非本机）：停滞判定观测点 */
+  lastRemoteSeenAt: string | null
+  /** 最近读到的谱系成员数（devices 登记；>1 才参与停滞判定——单机无远端参照） */
+  lineageSize: number | null
 }
 
 export function emptySyncState(): SyncState {
@@ -73,6 +81,10 @@ export function emptySyncState(): SyncState {
     lastErrorTs: null,
     lastConflictTs: null,
     lastLocalSwitchTs: null,
+    lastTickOkAt: null,
+    consecutiveFailures: 0,
+    lastRemoteSeenAt: null,
+    lineageSize: null,
   }
 }
 
