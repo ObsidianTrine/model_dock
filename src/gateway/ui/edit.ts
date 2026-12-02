@@ -92,9 +92,9 @@ export const UI_JS_EDIT = `  var editing = null
     if (n % 1024 === 0) return (n / 1024) + 'K'
     return String(n)
   }
-  // 常用值快捷 chips（列头下方一条 .mquick，添加/编辑两壳共用本块）：点击填入最后聚焦的同列
-  // 数值输入框，没有聚焦记录或引用已随重绘失效时回落添加行。chip 是动作按钮（点完即走），
-  // 不挂 .active、不带选中态；取值即按钮文本（parseTokens 认识的单位形式）
+  // 常用值快捷 chips（添加行正下方一条 .mquick，添加/编辑两壳共用本块）：单组降序、不分上下文/
+  // 最大输出，点击填入最后聚焦的数值框，没有聚焦记录或引用已随重绘失效时回落添加行上下文框。
+  // chip 是动作按钮（点完即走），不挂 .active、不带选中态；取值即按钮文本（parseTokens 认识的单位形式）
   function qchipsHtml(attr, vals) {
     var out = ''
     for (var i = 0; i < vals.length; i++) out += '<button type="button" class="chip" data-' + attr + '="' + vals[i] + '">' + vals[i] + '</button>'
@@ -181,17 +181,16 @@ export const UI_JS_EDIT = `  var editing = null
     // dirty=用户动过模型目录（增删/改数/拉取填入）；defaultDirty=点过 ★ 或默认行被删。
     // 编辑保存只认 defaultDirty（旧行为）；添加保存认 dirty（未动过就不带 models，保留服务端预设合并+在线拉取）。
     // modelAll/fetchModels = 渲染上限（RENDER_CAP）下的全量数据；*Expanded=「显示全部」是否已展开。
-    var st = { defaultModel: '', defaultDirty: false, dirty: false, modelAll: [], modelExpanded: false, fetchModels: [], fetchExpanded: false, lastCtx: null, lastOut: null }
+    var st = { defaultModel: '', defaultDirty: false, dirty: false, modelAll: [], modelExpanded: false, fetchModels: [], fetchExpanded: false, lastNum: null }
     var gid = function (s) { return prefix + s }
     var clearArmT = null
     var fpIO = null
     function rowsHost() { return document.getElementById(gid('ModelRows')) }
-    // 快捷条 chips 的填入目标：最后聚焦的同列数值框；引用已随 renderRows/load 重绘失效
-    // （isConnected=false）或从未聚焦过时，回落添加行输入框
-    function lastNumInput(isCtx) {
-      var saved = isCtx ? st.lastCtx : st.lastOut
-      if (saved && saved.isConnected) return saved
-      return document.getElementById(isCtx ? gid('NewCtx') : gid('NewOut'))
+    // 快捷条 chips 的填入目标：最后聚焦的数值框（上下文/最大输出不分列，值对两框都成立）；
+    // 引用已随 renderRows/load 重绘失效（isConnected=false）或从未聚焦过时，回落添加行上下文框
+    function lastNumTarget() {
+      if (st.lastNum && st.lastNum.isConnected) return st.lastNum
+      return document.getElementById(gid('NewCtx'))
     }
     function rowHtml(m) {
       var vision = (m.capabilities || []).indexOf('vision') >= 0
@@ -535,11 +534,6 @@ export const UI_JS_EDIT = `  var editing = null
         '</div>' +
         '<div class="mtable">' +
         '<div class="mhead"><span class="defcol" title="设为默认">' + icon('star', 11) + '</span><span data-i18n="模型 ID||Model ID">模型 ID</span><span data-i18n="上下文||Context">上下文</span><span data-i18n="最大输出||Max output">最大输出</span><span class="vcol" data-i18n="视觉||Vision">视觉</span><span></span></div>' +
-        // 常用值快捷条（列头下、行上方）：点击填入最后聚焦的同列输入框（focusin 跟踪见块底部事件区）
-        '<div class="mquick">' +
-        '<span data-i18n="上下文||Context">上下文</span><span class="chips">' + qchipsHtml('qctx', ['32K', '128K', '256K', '512K', '1M']) + '</span>' +
-        '<span data-i18n="最大输出||Max output">最大输出</span><span class="chips">' + qchipsHtml('qout', ['8K', '16K', '32K', '64K', '128K']) + '</span>' +
-        '</div>' +
         '<div id="' + gid('ModelRows') + '"></div>' +
         '<div id="' + gid('ModelMoreWrap') + '" hidden><button class="btn small" type="button" id="' + gid('ModelMore') + '" data-i18n="显示全部||Show all">显示全部</button> <span id="' + gid('ModelMoreN') + '"></span></div>' +
         '<div class="addrow">' +
@@ -550,6 +544,9 @@ export const UI_JS_EDIT = `  var editing = null
         '<input type="checkbox" class="vpick" id="' + gid('NewVision') + '" data-i18n-title="勾选后接入客户端会声明支持图片输入||Check to declare image input to attached clients" title="勾选后接入客户端会声明支持图片输入">' +
         '<button class="btn small" type="button" id="' + gid('AddModel') + '" data-i18n="添加||Add">添加</button>' +
         '</div>' +
+        // 常用值快捷条（添加行正下方）：单组降序、不分上下文/最大输出——值对两框都成立，
+        // 点击填入最后聚焦的数值框（focusin 跟踪见块底部事件区），贴近添加场景且不再顶开列表
+        '<div class="mquick"><span class="chips">' + qchipsHtml('qval', ['1M', '512K', '256K', '128K', '64K', '32K', '16K', '8K']) + '</span></div>' +
         '</div>' +
         '<div class="fetchpanel" id="' + gid('FetchPanel') + '" hidden>' +
         // 吸附态哨兵：滚出视口顶=吸头进入吸附位，IO 切 .stuck 供 CSS 向上补不透明条（盖住
@@ -577,13 +574,13 @@ export const UI_JS_EDIT = `  var editing = null
     root.addEventListener('click', function (e) {
       var tg = e.target
       if (!tg || !tg.closest) return
-      // 常用值快捷 chips（.mquick）：填入最后聚焦的同列数值框；chips 是按钮本体命中，无需 svg 穿透
-      var qbtn = tg.closest('[data-qctx],[data-qout]')
+      // 常用值快捷 chips（.mquick，添加行正下方）：填入最后聚焦的数值框，不分上下文/最大输出；
+      // chips 是按钮本体命中，无需 svg 穿透
+      var qbtn = tg.closest('[data-qval]')
       if (qbtn) {
-        var qCtx = qbtn.getAttribute('data-qctx') != null
-        var qinp = lastNumInput(qCtx)
+        var qinp = lastNumTarget()
         if (qinp) {
-          qinp.value = qCtx ? qbtn.getAttribute('data-qctx') : qbtn.getAttribute('data-qout')
+          qinp.value = qbtn.getAttribute('data-qval')
           if (qinp.getAttribute('data-f')) st.dirty = true
         }
         return
@@ -671,13 +668,12 @@ export const UI_JS_EDIT = `  var editing = null
       }
       if (tg.id === gid('FetchQ')) applyFetchFilter()
     })
-    // 快捷条目标跟踪 + 失焦归一：聚焦哪个数值框 chips 就填哪个（两列各记各的，重绘后引用失效
-    // 时点击侧回落添加行）；失焦把可解析值重写为紧凑形式（1048576→1M），非法输入原样留给保存校验
+    // 快捷条目标跟踪 + 失焦归一：聚焦哪个数值框（不分列）chips 就填哪个，重绘后引用失效
+    // 时点击侧回落添加行上下文框；失焦把可解析值重写为紧凑形式（1048576→1M），非法输入原样留给保存校验
     root.addEventListener('focusin', function (e) {
       var tg = e.target
       if (!tg || !tg.getAttribute) return
-      if (tg.getAttribute('data-f') === 'context_window' || tg.id === gid('NewCtx')) st.lastCtx = tg
-      if (tg.getAttribute('data-f') === 'max_output' || tg.id === gid('NewOut')) st.lastOut = tg
+      if (tg.getAttribute('data-f') === 'context_window' || tg.getAttribute('data-f') === 'max_output' || tg.id === gid('NewCtx') || tg.id === gid('NewOut')) st.lastNum = tg
     })
     root.addEventListener('focusout', function (e) {
       var tg = e.target

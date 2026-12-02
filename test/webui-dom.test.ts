@@ -2163,27 +2163,30 @@ describe('模型目录单位输入与常用值快捷条（unit-tokens-model-edit
     }
   })
 
-  it('常用值快捷条：无聚焦记录回落添加行；聚焦后点击填入该行同列输入框并置脏', async () => {
+  it('常用值快捷条：单组降序贴添加行下；无聚焦回落添加行上下文框，聚焦后点击填入该框（不分列）', async () => {
     const cleanup = await openAlphaEdit([{ id: 'm1', context_window: 131072, max_output: 32768, capabilities: ['vision'] }])
     try {
       const rowCtx = document.querySelector('#efModelRows .mrow input[data-f="context_window"]') as HTMLInputElement
       const rowOut = document.querySelector('#efModelRows .mrow input[data-f="max_output"]') as HTMLInputElement
       expect(rowCtx.value).toBe('128K') // 回显紧凑归一
       expect(rowOut.value).toBe('32K')
-      // 从未聚焦过任何数值框：chips 回落添加行（添加/编辑两壳共用目标解析）
-      ;(document.querySelector('#efModelHost [data-qout="8K"]') as HTMLElement).click()
-      expect((document.getElementById('efNewOut') as HTMLInputElement).value).toBe('8K')
-      ;(document.querySelector('#efModelHost [data-qctx="1M"]') as HTMLElement).click()
-      expect((document.getElementById('efNewCtx') as HTMLInputElement).value).toBe('1M')
+      // 单组降序 1M→8K，且贴在添加行之后（不再顶在列头下）
+      const qvals = Array.from(document.querySelectorAll('#efModelHost [data-qval]')).map((el) => el.getAttribute('data-qval'))
+      expect(qvals).toEqual(['1M', '512K', '256K', '128K', '64K', '32K', '16K', '8K'])
+      const strip = document.querySelector('#efModelHost .mquick') as HTMLElement
+      expect(strip.previousElementSibling?.classList.contains('addrow')).toBe(true)
+      // 从未聚焦过任何数值框：chips 回落添加行上下文框（添加/编辑两壳共用目标解析）
+      ;(document.querySelector('#efModelHost [data-qval="512K"]') as HTMLElement).click()
+      expect((document.getElementById('efNewCtx') as HTMLInputElement).value).toBe('512K')
       expect(rowCtx.value).toBe('128K') // 行内框不受回落影响
-      // 聚焦 m1 行上下文框 → 点上下文组 256K chip → 填该行并置 dirty（data-f）
+      // 聚焦 m1 行上下文框 → 点 256K chip → 填该框并置 dirty（data-f）
       rowCtx.dispatchEvent(new Event('focusin', { bubbles: true }))
-      ;(document.querySelector('#efModelHost [data-qctx="256K"]') as HTMLElement).click()
+      ;(document.querySelector('#efModelHost [data-qval="256K"]') as HTMLElement).click()
       expect(rowCtx.value).toBe('256K')
-      // 切聚焦最大输出列 → 输出组 chip 填该列（两列各记各的互不串）
+      // 切聚焦最大输出框 → 点 8K chip → 填最大输出框（不分列，值对两框都成立）
       rowOut.dispatchEvent(new Event('focusin', { bubbles: true }))
-      ;(document.querySelector('#efModelHost [data-qout="128K"]') as HTMLElement).click()
-      expect(rowOut.value).toBe('128K')
+      ;(document.querySelector('#efModelHost [data-qval="8K"]') as HTMLElement).click()
+      expect(rowOut.value).toBe('8K')
       // 保存载荷为纯数字（dirty 已由 chips 填充置位）
       const updateCalls: Array<Record<string, unknown>> = []
       const prev = globalThis.fetch
@@ -2200,7 +2203,7 @@ describe('模型目录单位输入与常用值快捷条（unit-tokens-model-edit
         await flush()
         expect(updateCalls.length).toBeGreaterThanOrEqual(1)
         const models = updateCalls[updateCalls.length - 1].models as Record<string, Record<string, unknown>>
-        expect(models.m1).toMatchObject({ context_window: 262144, max_output: 131072 })
+        expect(models.m1).toMatchObject({ context_window: 262144, max_output: 8192 })
       } finally {
         vi.stubGlobal('fetch', prev)
       }
