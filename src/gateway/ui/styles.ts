@@ -159,8 +159,9 @@ select.chip{padding-right:24px}
 .mhead span:nth-child(2),.mhead span:nth-child(3){width:96px;flex:0 0 96px}
 .mhead span:nth-child(4){flex:0 0 24px;width:24px}
 /* 常用值快捷条（添加行正下方，模型目录块专用）：chip 复用 kit 按钮缩为 xs 档；不分上下文/最大输出，
-   点击填入最后聚焦的数值框。贴着添加行走（border-top 分隔、同底色），mtable 圆角裁掉底边 */
-.mquick{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 10px;border-top:1px solid var(--border);background:var(--card);font-size:var(--fs-xs);color:var(--muted)}
+   点击填入最后聚焦的数值框。贴着添加行走（border-top 分隔、同底色），mtable 圆角裁掉底边；
+   右对齐让 chips 落在上下文/最大输出两列正下方，与待填输入框点击距离最短 */
+.mquick{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:6px;padding:6px 10px;border-top:1px solid var(--border);background:var(--card);font-size:var(--fs-xs);color:var(--muted)}
 .mquick .chips{margin-bottom:0;gap:4px}
 .mquick .chip{padding:1px 8px;font-size:var(--fs-xs)}
 .mempty{padding:10px;color:var(--muted);font-size:var(--fs-sm)}
