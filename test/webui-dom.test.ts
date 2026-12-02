@@ -2092,3 +2092,143 @@ describe('多机同步暂停/恢复即时反馈（sync-pill-feedback）', () => 
     }
   })
 })
+
+describe('模型目录单位输入与常用值快捷条（unit-tokens-model-edit）', () => {
+  /** 打开 alpha 编辑弹层（可选预置模型夹具），返回清理函数；服务卡异步渲染，须先 flush 再点编辑 */
+  async function openAlphaEdit(models: Array<Record<string, unknown>>) {
+    const prevModels = OVERVIEW_FIXTURE.services[0].models
+    OVERVIEW_FIXTURE.services[0].models = models
+    mountPage()
+    await flush()
+    ;(document.querySelector('[data-edit="alpha"]') as HTMLElement)!.click()
+    return () => { OVERVIEW_FIXTURE.services[0].models = prevModels }
+  }
+
+  it('添加行带单位：1M/128k/8万/0.5M 经保存请求转成纯数字 tokens（服务端契约零改动）', async () => {
+    const updateCalls: Array<Record<string, unknown>> = []
+    const prev = globalThis.fetch
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+      const p = String(url).split('?')[0]
+      if (p === '/_modeldock/service/update' && init?.method === 'POST') {
+        updateCalls.push(JSON.parse(String(init.body)) as Record<string, unknown>)
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }), text: () => Promise.resolve('{"ok":true}') })
+      }
+      return (prev as (u: string, i?: RequestInit) => unknown)(String(url), init)
+    })
+    const cleanup = await openAlphaEdit([])
+    try {
+      const newId = document.getElementById('efNewId') as HTMLInputElement
+      const newCtx = document.getElementById('efNewCtx') as HTMLInputElement
+      const newOut = document.getElementById('efNewOut') as HTMLInputElement
+      newId.value = 'm-unit'; newCtx.value = '1M'; newOut.value = '128k'
+      ;(document.getElementById('efAddModel') as HTMLElement).click()
+      newId.value = 'm-wan'; newCtx.value = '8万'; newOut.value = '0.5M'
+      ;(document.getElementById('efAddModel') as HTMLElement).click()
+      ;(document.getElementById('efSave') as HTMLElement).click()
+      await flush()
+      expect(updateCalls.length).toBe(1)
+      const models = updateCalls[0].models as Record<string, Record<string, unknown>>
+      expect(models['m-unit']).toMatchObject({ context_window: 1048576, max_output: 131072 })
+      expect(models['m-wan']).toMatchObject({ context_window: 80000, max_output: 524288 })
+    } finally {
+      cleanup()
+      vi.stubGlobal('fetch', prev)
+    }
+  })
+
+  it('非法值照旧标红报错且文案提示单位：0.1K（结果非整数）写弹层 msg 槽、不发光请求', async () => {
+    const prev = globalThis.fetch
+    let updateSeen = 0
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+      if (String(url).split('?')[0] === '/_modeldock/service/update') { updateSeen++; return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }), text: () => Promise.resolve('{"ok":true}') }) }
+      return (prev as (u: string, i?: RequestInit) => unknown)(String(url), init)
+    })
+    const cleanup = await openAlphaEdit([])
+    try {
+      ;(document.getElementById('efNewId') as HTMLInputElement).value = 'm-bad'
+      ;(document.getElementById('efNewCtx') as HTMLInputElement).value = '0.1K'
+      ;(document.getElementById('efAddModel') as HTMLElement).click()
+      ;(document.getElementById('efSave') as HTMLElement).click()
+      await flush()
+      const msg = document.getElementById('efMsg')
+      expect(msg?.className).toContain('err')
+      expect(msg?.textContent ?? '').toContain('必须是整数 tokens 或带单位')
+      const badInput = document.querySelector('#efModelRows .mrow input[data-f="context_window"]') as HTMLElement
+      expect(badInput.className).toContain('bad')
+      expect(updateSeen).toBe(0)
+      expect(document.querySelectorAll('#toastWrap .toast').length).toBe(0)
+    } finally {
+      cleanup()
+      vi.stubGlobal('fetch', prev)
+    }
+  })
+
+  it('常用值快捷条：无聚焦记录回落添加行；聚焦后点击填入该行同列输入框并置脏', async () => {
+    const cleanup = await openAlphaEdit([{ id: 'm1', context_window: 131072, max_output: 32768, capabilities: ['vision'] }])
+    try {
+      const rowCtx = document.querySelector('#efModelRows .mrow input[data-f="context_window"]') as HTMLInputElement
+      const rowOut = document.querySelector('#efModelRows .mrow input[data-f="max_output"]') as HTMLInputElement
+      expect(rowCtx.value).toBe('128K') // 回显紧凑归一
+      expect(rowOut.value).toBe('32K')
+      // 从未聚焦过任何数值框：chips 回落添加行（添加/编辑两壳共用目标解析）
+      ;(document.querySelector('#efModelHost [data-qout="8K"]') as HTMLElement).click()
+      expect((document.getElementById('efNewOut') as HTMLInputElement).value).toBe('8K')
+      ;(document.querySelector('#efModelHost [data-qctx="1M"]') as HTMLElement).click()
+      expect((document.getElementById('efNewCtx') as HTMLInputElement).value).toBe('1M')
+      expect(rowCtx.value).toBe('128K') // 行内框不受回落影响
+      // 聚焦 m1 行上下文框 → 点上下文组 256K chip → 填该行并置 dirty（data-f）
+      rowCtx.dispatchEvent(new Event('focusin', { bubbles: true }))
+      ;(document.querySelector('#efModelHost [data-qctx="256K"]') as HTMLElement).click()
+      expect(rowCtx.value).toBe('256K')
+      // 切聚焦最大输出列 → 输出组 chip 填该列（两列各记各的互不串）
+      rowOut.dispatchEvent(new Event('focusin', { bubbles: true }))
+      ;(document.querySelector('#efModelHost [data-qout="128K"]') as HTMLElement).click()
+      expect(rowOut.value).toBe('128K')
+      // 保存载荷为纯数字（dirty 已由 chips 填充置位）
+      const updateCalls: Array<Record<string, unknown>> = []
+      const prev = globalThis.fetch
+      vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+        const p = String(url).split('?')[0]
+        if (p === '/_modeldock/service/update' && init?.method === 'POST') {
+          updateCalls.push(JSON.parse(String(init.body)) as Record<string, unknown>)
+          return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }), text: () => Promise.resolve('{"ok":true}') })
+        }
+        return (prev as (u: string, i?: RequestInit) => unknown)(String(url), init)
+      })
+      try {
+        ;(document.getElementById('efSave') as HTMLElement).click()
+        await flush()
+        expect(updateCalls.length).toBeGreaterThanOrEqual(1)
+        const models = updateCalls[updateCalls.length - 1].models as Record<string, Record<string, unknown>>
+        expect(models.m1).toMatchObject({ context_window: 262144, max_output: 131072 })
+      } finally {
+        vi.stubGlobal('fetch', prev)
+      }
+    } finally {
+      cleanup()
+    }
+  })
+
+  it('失焦归一与重开回显：1048576 失焦显示 1M、不整除的 1000000 保持原数字', async () => {
+    const cleanup = await openAlphaEdit([{ id: 'm1', context_window: 1048576, max_output: 1000000, capabilities: [] }])
+    try {
+      const rowCtx = document.querySelector('#efModelRows .mrow input[data-f="context_window"]') as HTMLInputElement
+      const rowOut = document.querySelector('#efModelRows .mrow input[data-f="max_output"]') as HTMLInputElement
+      expect(rowCtx.value).toBe('1M')
+      expect(rowOut.value).toBe('1000000')
+      // 手输完整数字，失焦 → 紧凑归一；千分位输入（128,000）同样归一为可解析形式
+      rowCtx.value = '1048576'
+      rowCtx.dispatchEvent(new Event('focusout', { bubbles: true }))
+      expect(rowCtx.value).toBe('1M')
+      rowOut.value = '128,000'
+      rowOut.dispatchEvent(new Event('focusout', { bubbles: true }))
+      expect(rowOut.value).toBe('125K') // 128000 整除 1024 → 125K（数值不变、仅显示紧凑）
+      // 非法输入失焦不动原值（留给保存校验标红）
+      rowOut.value = 'abc'
+      rowOut.dispatchEvent(new Event('focusout', { bubbles: true }))
+      expect(rowOut.value).toBe('abc')
+    } finally {
+      cleanup()
+    }
+  })
+})

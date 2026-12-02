@@ -7,6 +7,10 @@ This file records ModelDock's version history. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Added
+
+- **Context / max output in the model table now accept units and one-click quick picks**: the number boxes in the console's add / edit service model table previously only took plain digits — typing `1M` or `128K` was flagged as an error; units now work directly (K/M/G are 1024-based, so `1M` = 1048576 and `128k` = 131072; `8 wan`, decimals like `0.5M`, and thousands separators are accepted too). A quick-pick strip below the column headers (context 32K/128K/256K/512K/1M, max output 8K/16K/32K/64K/128K) fills the input you last focused on click. Saved values stay plain token numbers (config files and client attach are unchanged); values divisible by 1K / 1M are displayed compactly in the box (1048576 renders as `1M`), others keep the raw number.
+
 ### Fixed
 
 - **Zhipu GLM-5.3-Flash / FlashX now carry the "reasoning" tag**: both models force deep thinking on (it cannot be disabled), but the built-in catalog only tagged them "vision" — attached clients and the console now correctly recognize them as reasoning models (fixed in both Zhipu presets, bigmodel and z.ai).
