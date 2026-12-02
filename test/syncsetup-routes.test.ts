@@ -9,6 +9,7 @@ import { AddressInfo } from 'node:net'
 import { describe, expect, it } from 'vitest'
 import { fakeHome } from './helpers.js'
 import { buildRuntime } from '../src/gateway/state.js'
+import { stopSyncEngine } from '../src/sync/engine.js'
 import { createGatewayServer } from '../src/gateway/server.js'
 import { readSyncState } from '../src/sync/state.js'
 import { modeldockDir } from '../src/util/paths.js'
@@ -66,6 +67,30 @@ async function setup() {
     },
   }
 }
+
+describe('POST /sync/now 立即同步（sync-link-health）', () => {
+  it('未配置 → 400；已配置但引擎未挂载 → 503 可操作文案', async () => {
+    const s = await setup()
+    try {
+      const r1 = await adminPost(s.port, '/_modeldock/sync/now', {})
+      expect(r1.status).toBe(400)
+      expect(r1.body).toContain('多机同步未启用')
+      // 种一个已配置态但保证引擎单例为空（防顺序耦合：其他用例可能残留 active loop）
+      await stopSyncEngine()
+      const { updateSyncState } = await import('../src/sync/state.js')
+      const { keysToCache } = await import('../src/sync/runtime.js')
+      const { deriveSyncKeys } = await import('../src/sync/crypto.js')
+      const { randomBytes } = await import('node:crypto')
+      const keys = deriveSyncKeys('pw', randomBytes(16), randomBytes(32))
+      await updateSyncState({ mode: 'target', target: { kind: 'localdir', dir: '/tmp/sync-now-nonexist' }, key: keysToCache(keys) })
+      const r2 = await adminPost(s.port, '/_modeldock/sync/now', {})
+      expect(r2.status).toBe(503)
+      expect(r2.body).toContain('同步引擎未在运行')
+    } finally {
+      s.close()
+    }
+  })
+})
 
 describe('多机同步设置端点（sync-setup-wizard）', () => {
   it('全链：预检 warn/notfound → setup 新建 rev1 → 预检 join → 加入 → 口令错 400 不污染 → 暂停/恢复幂等', async () => {

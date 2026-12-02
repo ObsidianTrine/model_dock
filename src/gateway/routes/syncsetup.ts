@@ -12,11 +12,13 @@ import { expandRealHome, modeldockDir } from '../../util/paths.js'
 import { t, bi } from '../../util/i18n.js'
 import { AdminCtx, jsonRequestBody, sendError } from '../admin-shared.js'
 import { createLocaldirTarget } from '../../sync/targets/localdir.js'
+import type { SyncManifest } from '../../sync/targets/types.js'
 import { createWebdavTarget } from '../../sync/targets/webdav.js'
 import { setupSyncTarget } from '../../sync/setup.js'
 import { readSyncState, updateSyncState } from '../../sync/state.js'
 import { invalidateOverviewCache } from '../overview-view.js'
-import { stopSyncEngine } from '../../sync/engine.js'
+import { stopSyncEngine, triggerSyncNow } from '../../sync/engine.js'
+import type { TickOutcome } from '../../sync/engine.js'
 
 export async function hSyncPrecheck(c: AdminCtx): Promise<void> {
   const { req, res } = c
@@ -144,6 +146,43 @@ export async function hSyncPause(c: AdminCtx): Promise<void> {
   res.end(JSON.stringify({ ok: true, paused: true }))
 }
 
+/** POST /_modeldock/sync/now：手动「立即同步」（sync-link-health 面板按钮）。
+ *  对当前挂载循环触发一次 tick（raw：错误直接抛出，就近回显给用户，不污染自动健康度——
+ *  手动验证不写 lastError、不动 consecutiveFailures）。返回 outcome 供前端映射人话。 */
+const SYNC_NOW_LABEL: Record<TickOutcome, { zh: string; en: string }> = {
+  pushed: { zh: '本机改动已推送', en: 'Local changes pushed' },
+  pulled: { zh: '已应用其他机器的最新配置', en: 'Applied the latest config from other machines' },
+  idle: { zh: '链路正常，暂无需要同步的改动', en: 'Link healthy, nothing to sync' },
+  conflict: { zh: '检测到两端改动，已按冲突流程处理（本机改动有快照）', en: 'Changes on both ends; conflict flow handled (local changes snapshotted)' },
+  skipped: { zh: '当前不在同步运行态（未配置或已暂停）', en: 'Sync is not running (not configured or paused)' },
+}
+
+export async function hSyncNow(c: AdminCtx): Promise<void> {
+  const { res, audit } = c
+  const st = await readSyncState()
+  if (!st || st.mode === 'off') {
+    return sendError(res, 400, t('多机同步未启用', 'Multi-machine sync is not enabled'))
+  }
+  if (st.paused) {
+    return sendError(res, 400, t('多机同步已暂停，恢复后再试', 'Multi-machine sync is paused; resume first'))
+  }
+  const tick = triggerSyncNow()
+  if (!tick) {
+    return sendError(res, 503, t('同步引擎未在运行（可能刚重启，稍候再试）', 'Sync engine is not running (possibly just restarted; retry shortly)'))
+  }
+  let outcome: TickOutcome
+  try {
+    outcome = await tick
+  } catch (e) {
+    audit(bi('立即同步', 'Sync now'), bi('失败', 'failed'), undefined, (e as Error).message)
+    return sendError(res, 502, t('同步失败：{msg}', 'Sync failed: {msg}', { msg: (e as Error).message }), t('检查同步目标（网盘客户端 / WebDAV 地址）是否可达后重试', 'Check that the sync target (drive client / WebDAV URL) is reachable, then retry'))
+  }
+  audit(bi('立即同步', 'Sync now'), SYNC_NOW_LABEL[outcome])
+  invalidateOverviewCache() // 手动 tick 可能推进 lastAppliedRev/lastPushTs：overview 旧串失效即时回真态
+  res.writeHead(200, { 'content-type': 'application/json' })
+  res.end(JSON.stringify({ ok: true, outcome, label: SYNC_NOW_LABEL[outcome] }))
+}
+
 export async function hSyncResume(c: AdminCtx): Promise<void> {
   const { res, audit } = c
   const st = await readSyncState()
@@ -199,7 +238,7 @@ export async function hSyncMembers(c: AdminCtx): Promise<void> {
   if (!st || st.mode !== 'target' || !st.target) {
     return sendError(res, 400, t('多机同步未启用', 'Multi-machine sync is not enabled'))
   }
-  let manifest: { devices?: Record<string, string> } | null = null
+  let manifest: SyncManifest | null = null
   try {
     manifest = st.target.kind === 'webdav'
       ? await createWebdavTarget(st.target).readManifest()
