@@ -84,7 +84,7 @@ describe('cmdSyncStatus 网关权威状态', () => {
   const STARTED_AT = '2026-11-27T00:00:00.000Z'
 
   function gatewayView(): SyncStatusView {
-    return { mode: 'target', paused: false, running: true, targetKind: 'localdir', targetLabel: '/tmp/syncdir', devid: 'mdksync_t', lastAppliedRev: 2, lastPushTs: null, lastPullTs: '2026-11-27T01:00:00.000Z', lastError: null, lastConflictTs: null }
+    return { mode: 'target', paused: false, running: true, targetKind: 'localdir', targetLabel: '/tmp/syncdir', devid: 'mdksync_t', lastAppliedRev: 2, lastPushTs: null, lastPullTs: '2026-11-27T01:00:00.000Z', lastError: null, lastConflictTs: null, health: 'ok', consecutiveFailures: 0, lastTickOkAt: '2026-11-27T01:00:00.000Z', lastRemoteSeenAt: null, lineageSize: 2 }
   }
 
   /** 假网关：health 回配对 started_at（gatewayLive 验明正身），overview 验 admin 头后回 sync 视图 */

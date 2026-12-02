@@ -12,7 +12,10 @@ export interface SyncManifest {
   /** 相对同步根目录的 blob 路径：blobs/<rev>-<devid>.msync */
   blobRef: string
   /** 谱系成员登记（设备号 → 主机名）：推送/加入时本机自动登记，旧 manifest 无此字段（展示回退设备号前缀） */
-  devices?: Record<string, string>
+  /** 谱系成员登记（sync-link-health 升级）：新形态 {name,lastSeenAt,rev}（推送时登记，
+   *  lastSeenAt=该成员最近一次推送时刻，停滞判定的远端动静观测点）；旧形态纯名字字符串，
+   *  读面双形态兼容（写侧推新时顺带把旧条目转新形态） */
+  devices?: Record<string, string | { name: string; lastSeenAt?: string; rev?: number }>
 }
 
 export interface SyncTarget {

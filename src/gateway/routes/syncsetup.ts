@@ -12,6 +12,7 @@ import { expandRealHome, modeldockDir } from '../../util/paths.js'
 import { t, bi } from '../../util/i18n.js'
 import { AdminCtx, jsonRequestBody, sendError } from '../admin-shared.js'
 import { createLocaldirTarget } from '../../sync/targets/localdir.js'
+import type { SyncManifest } from '../../sync/targets/types.js'
 import { createWebdavTarget } from '../../sync/targets/webdav.js'
 import { setupSyncTarget } from '../../sync/setup.js'
 import { readSyncState, updateSyncState } from '../../sync/state.js'
@@ -173,10 +174,10 @@ export async function hSyncNow(c: AdminCtx): Promise<void> {
   try {
     outcome = await tick
   } catch (e) {
-    audit(bi('立即同步', 'Sync now'), bi('失败', 'failed'), (e as Error).message)
+    audit(bi('立即同步', 'Sync now'), bi('失败', 'failed'), undefined, (e as Error).message)
     return sendError(res, 502, t('同步失败：{msg}', 'Sync failed: {msg}', { msg: (e as Error).message }), t('检查同步目标（网盘客户端 / WebDAV 地址）是否可达后重试', 'Check that the sync target (drive client / WebDAV URL) is reachable, then retry'))
   }
-  audit(bi('立即同步', 'Sync now'), SYNC_NOW_LABEL[outcome].zh)
+  audit(bi('立即同步', 'Sync now'), SYNC_NOW_LABEL[outcome])
   invalidateOverviewCache() // 手动 tick 可能推进 lastAppliedRev/lastPushTs：overview 旧串失效即时回真态
   res.writeHead(200, { 'content-type': 'application/json' })
   res.end(JSON.stringify({ ok: true, outcome, label: SYNC_NOW_LABEL[outcome] }))
@@ -237,7 +238,7 @@ export async function hSyncMembers(c: AdminCtx): Promise<void> {
   if (!st || st.mode !== 'target' || !st.target) {
     return sendError(res, 400, t('多机同步未启用', 'Multi-machine sync is not enabled'))
   }
-  let manifest: { devices?: Record<string, string> } | null = null
+  let manifest: SyncManifest | null = null
   try {
     manifest = st.target.kind === 'webdav'
       ? await createWebdavTarget(st.target).readManifest()

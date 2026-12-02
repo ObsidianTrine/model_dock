@@ -11,7 +11,7 @@ import { request } from 'undici'
 import { applySyncdoc, collectSyncdoc } from './collect.js'
 import { openWithKeys, sealWithKeys } from './crypto.js'
 import { hashDoc, keysFromState, targetFromState } from './runtime.js'
-import { blobRefOf } from './targets/types.js'
+import { blobRefOf, type SyncManifest } from './targets/types.js'
 import { loadConfig, configLockPath } from '../config/store.js'
 import { debugLog, debugOn } from '../gateway/state/debuglog.js'
 import { withFileLock } from '../util/fsx.js'
@@ -143,7 +143,7 @@ export async function syncTickOnce(opts?: SyncHooks): Promise<TickOutcome> {
     // 谱系成员登记：本机名随推送写入 manifest.devices（状态面板成员行展示；旧成员不丢）。
     // sync-link-health 升级：条目形态 {name, lastSeenAt, rev}（lastSeenAt=该成员最近一次推送时刻，
     // 停滞判定的「远端动静」观测点）；旧字符串条目（纯名字）在此顺带转对象形态，读面兼容两种
-    const devices: Record<string, unknown> = {}
+    const devices: NonNullable<SyncManifest['devices']> = {}
     for (const [k, v] of Object.entries(manifest?.devices ?? {})) devices[k] = typeof v === 'string' ? { name: v } : v
     devices[state.devid] = { name: state.deviceName || state.devid, lastSeenAt: now, rev }
     const r = await target.writeManifest({ rev, ts: localDoc.ts, byDevid: state.devid, blobRef: blobRefOf(rev, state.devid), devices }, baseRev)

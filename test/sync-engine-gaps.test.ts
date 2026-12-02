@@ -725,14 +725,15 @@ describe('链路健康（sync-link-health）', () => {
     expect(await safeSyncTick()).toBe('pushed') // rev5 ≤ lastAppliedRev：不 pull；本地有改动 → push CAS base=5 → rev6
     const m = await createLocaldirTarget(dir).readManifest()
     expect(m?.rev).toBe(6)
-    const mine = m?.devices[st0!.devid] as { name: string; lastSeenAt: string; rev: number }
+    const devs = (m?.devices ?? {}) as Record<string, unknown> // 双形态联合：unknown 中转（review 坑册同款）
+    const mine = devs[st0!.devid] as { name: string; lastSeenAt: string; rev: number }
     expect(typeof mine).toBe('object')
     expect(mine.name).toBeTruthy()
     expect(mine.rev).toBe(6)
     expect(mine.lastSeenAt).toBeTruthy()
-    const old = m?.devices.mdksync_old as { name: string }
-    expect(typeof old).toBe('object') // 旧字符串顺带转 {name}
-    expect(old.name).toBe('Mac-mini（旧形态）')
+    const oldEntry = devs.mdksync_old as { name: string }
+    expect(typeof oldEntry).toBe('object') // 旧字符串顺带转 {name}
+    expect(oldEntry.name).toBe('Mac-mini（旧形态）')
   })
 
   it('syncStatus health 派生四态：unreachable≥3 / stalled（localdir+谱系>1+远端停滞）/ warn（单次失败）/ ok；paused 为 null', async () => {
