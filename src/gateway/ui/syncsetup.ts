@@ -35,11 +35,21 @@ export const UI_JS_SYNCSETUP = `  // ===== 多机同步：工具行 pillSwitch +
     stalled: ['多机同步 · 停滞', 'warn'],
     error: ['多机同步 · 错误', 'err'],
   }
-  // update.ts render() 链每轮调用：状态机驱动 pill 文案与色调（轮询带回权威状态）
+  var lastPillState = ''
+  // update.ts render() 链每轮调用：状态机驱动 pill 文案与色调（轮询带回权威状态）。
+  // 状态翻转且面板开着（status 视图）时重渲面板——面板只在展开瞬间渲染一次，overview 轮询
+  // 带回新 health 后 pill 变了面板还停在旧态（2026-12-03 船东实测「pill 停滞、面板正常」）
   function syncPillRefresh() {
     if (!syncApi) return
     var st = syncState()
     syncApi.set({ on: st !== 'unconfig' && st !== 'paused' })
+    if (st !== lastPillState) {
+      var reopened = lastPillState !== '' && syncPanelEl && !syncPanelEl.hidden && document.getElementById('syncNowBtn')
+      lastPillState = st
+      if (reopened) syncRenderStatus()
+    } else {
+      lastPillState = st
+    }
   }
 
   function syncMsg(text, kind) {
@@ -119,8 +129,11 @@ export const UI_JS_SYNCSETUP = `  // ===== 多机同步：工具行 pillSwitch +
         esc(t('已连续 {n} 次同步失败，将在下个周期自动重试', 'Sync has failed {n} times in a row; will retry automatically next cycle', { n: s && s.consecutiveFailures || 3 })) +
         (s && s.lastError ? '：' + esc(s.lastError) : '') + '</span></span></div>'
     } else if (health === 'stalled') {
+      // 静默时长人性化：分钟 <60 / 小时 <24h / 天（6271 分钟这类大数不可读）
+      var mins = s && s.lastRemoteSeenAt ? Math.max(1, Math.round((Date.now() - Date.parse(s.lastRemoteSeenAt)) / 60000)) : 0
+      var quiet = mins < 60 ? mins + t(' 分钟', ' min') : mins < 1440 ? Math.round(mins / 60) + t(' 小时', ' h') : Math.round(mins / 1440) + t(' 天', ' d')
       healthRow = '<div>链路健康：<span class="health"><span class="hdot warn"></span><b>' + esc(t('停滞', 'Stalled')) + '</b><span class="hint"> · ' +
-        esc(t('本机读写正常，但 {m} 分钟未见到其他成员的动静——网盘客户端可能没有在同步', 'Local reads/writes work, but no activity from other members for {m} minutes — the drive client may not be syncing', { m: s && s.lastRemoteSeenAt ? Math.max(1, Math.round((Date.now() - Date.parse(s.lastRemoteSeenAt)) / 60000)) : '?' })) +
+        esc(t('本机读写正常，但 {m} 未见到其他成员的动静——网盘客户端可能没有在同步', 'Local reads/writes work, but no activity from other members for {m} — the drive client may not be syncing', { m: quiet })) +
         '</span></span></div>'
     } else if (health === 'warn') {
       healthRow = '<div>链路健康：<span class="health"><span class="hdot warn"></span><b>' + esc(t('上次尝试失败', 'Last attempt failed')) + '</b><span class="hint"> · ' + esc(s.lastError || '') + esc(t('（将自动重试）', ' (will retry automatically)')) + '</span></span></div>'

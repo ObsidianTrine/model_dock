@@ -73,14 +73,16 @@ export async function syncTickOnce(opts?: SyncHooks): Promise<TickOutcome> {
   const manifest = await target.readManifest()
   const { doc: localDoc } = await collectSyncdoc(opts?.log)
   const localHash = hashDoc(localDoc)
-  // 链路健康观测点（sync-link-health）：远端动静 = manifest 最近推送时刻与其他成员 lastSeenAt
-  // 的最新者（本机自己的 lastSeen 不算——它是本机写入的回声）；顺带登记谱系成员数供停滞判定
-  // （>1 才参与：单机谱系无远端参照）。旧形态成员条目是纯名字字符串，无 lastSeen 只好回退 manifest.ts
+  // 链路健康观测点（sync-link-health）：「远端动静」= 其他成员的真实动作。两个回声都必须排除——
+  // ① manifest.ts 若 byDevid 是本机，那是本机自己推送的时间戳（单机谱系里它是唯一的 ts，
+  //   2026-12-03 船东实测：曾被当成远端动静算出「停滞 6271 分钟」）；② 他者旧形态字符串条目
+  //   没有 lastSeenAt，不参与。两路都无 → lastRemoteSeenAt=null（从未见过他者动静，不判停滞）
   const devEntries = Object.entries(manifest?.devices ?? {})
   const otherSeen = devEntries
     .filter(([k]) => k !== state.devid)
     .map(([, v]) => (typeof v === 'object' && v ? Date.parse(String((v as { lastSeenAt?: string }).lastSeenAt ?? '')) || 0 : 0))
-  const remoteSeenMs = Math.max(Date.parse(manifest?.ts ?? '') || 0, ...otherSeen, 0)
+  const remoteManifestTs = manifest && manifest.byDevid !== state.devid ? Date.parse(manifest.ts) || 0 : 0
+  const remoteSeenMs = Math.max(remoteManifestTs, ...otherSeen, 0)
   await updateSyncState({
     lastRemoteSeenAt: remoteSeenMs > 0 ? new Date(remoteSeenMs).toISOString() : null,
     lineageSize: devEntries.length || null,
@@ -517,12 +519,14 @@ export interface SyncStatusView {
 const STALL_MS = 10 * 60_000
 
 /** 链路健康派生（读 sync.json 即算，不落盘）：顺序 unreachable → stalled → warn → ok。
- *  stalled 只对非 WebDAV/非 cloud（localdir 网盘客户端）且谱系 >1 且见过远端动静后停滞——
- *  localdir 读写本地成功 ≠ 云端可达，长时间无远端动静只能标「可疑」并指认网盘客户端。 */
+ *  stalled 只对非 WebDAV/非 cloud（localdir 网盘客户端）：**曾见过真实他者动静**（lastRemoteSeenAt
+ *  非空——本机回声已在上游排除）后停滞超窗。不看 lineageSize：manifest 残留的死设备条目
+ *  （反复解除/重配后 devid 变化）会撑出假谱系（2026-12-03 船东实测误报）；「从未见过他者动静」
+ *  的单机/新谱系无从归因，不判定。localdir 读写本地成功 ≠ 云端可达，停滞只能标「可疑」。 */
 function deriveHealth(st: SyncState, kind: string | null): SyncStatusView['health'] {
   if ((st.consecutiveFailures ?? 0) >= 3) return 'unreachable'
   const remoteSeen = st.lastRemoteSeenAt ? Date.parse(st.lastRemoteSeenAt) || 0 : 0
-  if (kind !== 'webdav' && kind !== 'cloud' && (st.lineageSize ?? 0) > 1 && remoteSeen > 0 && Date.now() - remoteSeen > STALL_MS) {
+  if (kind !== 'webdav' && kind !== 'cloud' && remoteSeen > 0 && Date.now() - remoteSeen > STALL_MS) {
     return 'stalled'
   }
   return st.lastError ? 'warn' : 'ok'
