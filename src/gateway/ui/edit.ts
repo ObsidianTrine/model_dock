@@ -61,13 +61,44 @@ export const UI_JS_EDIT = `  var editing = null
     Array.prototype.forEach.call(root.querySelectorAll('[data-i18n-tip]'), function (el) { el.setAttribute('data-tip', i18nPick(el.getAttribute('data-i18n-tip'))) })
     Array.prototype.forEach.call(root.querySelectorAll('[data-i18n-aria]'), function (el) { el.setAttribute('aria-label', i18nPick(el.getAttribute('data-i18n-aria'))) })
   }
-  // tokens 输入解析：容忍千分位逗号 / 空格 / 下划线（如 200,000 或 128 000），
-  // 仍为数字则返回 number，空返回 null，含非数字字符返回 NaN（保存时提示）
+  // tokens 输入解析：容忍千分位逗号 / 空格 / 下划线（如 200,000 或 128 000）；数字可带单位——
+  // K/M/G 按 1024 进制（大小写不限、尾缀可带 b，如 1M、128k、0.5M），「万」按 10 进制（如 8万），
+  // 与内置预设口径一致（128K=131072、1M=1048576、200K=204800）。纯数字原样；空返回 null；
+  // 非法或结果非整数（如 0.1K=102.4）返回 NaN（保存时标红提示）。
   // 注意：UI_HTML 是 JS 模板字符串，正则里的反斜杠必须双写（\\d、\\s），
   // 否则会被当转义序列吞掉（\d→d、\s→s），导致前端校验静默失效。
   function parseTokens(s) {
     s = String(s == null ? '' : s).trim().replace(/[,\\s_]/g, '')
-    return s === '' ? null : (/^\\d+$/.test(s) ? Number(s) : NaN)
+    if (s === '') return null
+    if (/^\\d+$/.test(s)) return Number(s)
+    var mm = /^(\\d+(?:\\.\\d+)?)([kmg])b?$/i.exec(s)
+    var n = mm
+      ? parseFloat(mm[1]) * { k: 1024, m: 1048576, g: 1073741824 }[mm[2].toLowerCase()]
+      : (mm = /^(\\d+(?:\\.\\d+)?)万$/.exec(s)) ? parseFloat(mm[1]) * 10000
+        : NaN
+    return n % 1 === 0 ? n : NaN
+  }
+  // 紧凑回显（round-trip 安全）：整除 1M / 1K 才转单位形式（1048576→1M、131072→128K、204800→200K），
+  // 不整除（如 qwen 的 1000000）保持原数字；parseTokens 能原样解析回来，存盘值始终是纯数字 tokens。
+  // 入参也接行内透传的字符串（数字串转紧凑、非数字串原样返回），重复归一幂等
+  function fmtCompact(n) {
+    if (typeof n === 'string' && n.trim() !== '') {
+      var v = parseTokens(n)
+      if (v === null || v !== v) return n
+      n = v
+    }
+    if (typeof n !== 'number' || !isFinite(n) || n <= 0) return n == null ? '' : String(n)
+    if (n % 1048576 === 0) return (n / 1048576) + 'M'
+    if (n % 1024 === 0) return (n / 1024) + 'K'
+    return String(n)
+  }
+  // 常用值快捷 chips（列头下方一条 .mquick，添加/编辑两壳共用本块）：点击填入最后聚焦的同列
+  // 数值输入框，没有聚焦记录或引用已随重绘失效时回落添加行。chip 是动作按钮（点完即走），
+  // 不挂 .active、不带选中态；取值即按钮文本（parseTokens 认识的单位形式）
+  function qchipsHtml(attr, vals) {
+    var out = ''
+    for (var i = 0; i < vals.length; i++) out += '<button type="button" class="chip" data-' + attr + '="' + vals[i] + '">' + vals[i] + '</button>'
+    return out
   }
 
   function createEndpointBlock(hostId, prefix) {
@@ -150,11 +181,18 @@ export const UI_JS_EDIT = `  var editing = null
     // dirty=用户动过模型目录（增删/改数/拉取填入）；defaultDirty=点过 ★ 或默认行被删。
     // 编辑保存只认 defaultDirty（旧行为）；添加保存认 dirty（未动过就不带 models，保留服务端预设合并+在线拉取）。
     // modelAll/fetchModels = 渲染上限（RENDER_CAP）下的全量数据；*Expanded=「显示全部」是否已展开。
-    var st = { defaultModel: '', defaultDirty: false, dirty: false, modelAll: [], modelExpanded: false, fetchModels: [], fetchExpanded: false }
+    var st = { defaultModel: '', defaultDirty: false, dirty: false, modelAll: [], modelExpanded: false, fetchModels: [], fetchExpanded: false, lastCtx: null, lastOut: null }
     var gid = function (s) { return prefix + s }
     var clearArmT = null
     var fpIO = null
     function rowsHost() { return document.getElementById(gid('ModelRows')) }
+    // 快捷条 chips 的填入目标：最后聚焦的同列数值框；引用已随 renderRows/load 重绘失效
+    // （isConnected=false）或从未聚焦过时，回落添加行输入框
+    function lastNumInput(isCtx) {
+      var saved = isCtx ? st.lastCtx : st.lastOut
+      if (saved && saved.isConnected) return saved
+      return document.getElementById(isCtx ? gid('NewCtx') : gid('NewOut'))
+    }
     function rowHtml(m) {
       var vision = (m.capabilities || []).indexOf('vision') >= 0
       // 显示名副行：仅当存在且与 ID 不同（忽略大小写/空格）才渲染，避免同一字符串出现两遍
@@ -162,8 +200,8 @@ export const UI_JS_EDIT = `  var editing = null
       return '<div class="mrow">' +
         '<button class="def' + (m.id === st.defaultModel ? ' on' : '') + '" type="button" title="' + t('设为默认', 'Set as default') + '" data-mid="' + esc(m.id) + '">' + icon('star', 13) + '</button>' +
         '<div class="midwrap"><span class="mid" title="' + esc(m.id) + '">' + esc(m.id) + '</span>' + (dn ? '<span class="msub" title="' + esc(dn) + '">' + esc(dn) + '</span>' : '') + '</div>' +
-        '<input type="text" inputmode="numeric" data-f="context_window" value="' + (m.context_window == null ? '' : esc(m.context_window)) + '" placeholder="' + t('未知', 'unknown') + '">' +
-        '<input type="text" inputmode="numeric" data-f="max_output" value="' + (m.max_output == null ? '' : esc(m.max_output)) + '" placeholder="' + t('未知', 'unknown') + '">' +
+        '<input type="text" inputmode="numeric" data-f="context_window" value="' + (m.context_window == null ? '' : esc(fmtCompact(m.context_window))) + '" placeholder="' + t('未知', 'unknown') + '">' +
+        '<input type="text" inputmode="numeric" data-f="max_output" value="' + (m.max_output == null ? '' : esc(fmtCompact(m.max_output))) + '" placeholder="' + t('未知', 'unknown') + '">' +
         '<input type="checkbox" class="vpick" data-f="vision"' + (vision ? ' checked' : '') + ' title="' + esc(visionTip(m)) + '">' +
         '<button class="del" type="button" title="' + t('删除该模型', 'Delete this model') + '">' + icon('close', 12) + '</button></div>'
     }
@@ -488,7 +526,7 @@ export const UI_JS_EDIT = `  var editing = null
     }
     function html() {
       return '<div class="fsec-row">' +
-        '<label class="fsec" data-i18n="模型（上下文 / 最大输出，单位 tokens，可留空）||Models (context / max output in tokens; optional)">模型（上下文 / 最大输出，单位 tokens，可留空）</label>' +
+        '<label class="fsec" data-i18n="模型（上下文 / 最大输出，支持 1M / 128K 等单位，可留空）||Models (context / max output; units like 1M / 128K allowed)">模型（上下文 / 最大输出，支持 1M / 128K 等单位，可留空）</label>' +
         // 两按钮包一组右对齐：fsec-row 是 space-between，裸放会被等距撑开、清空与拉取分居中右
         '<div class="fsec-btns">' +
         '<button class="btn small ghost-danger" type="button" id="' + gid('ClearAll') + '" data-i18n="清空模型||Clear models" data-i18n-title="清空下方全部模型（草稿操作，点「保存」后才落盘）||Clear every model below (draft; only applies on Save)" title="清空下方全部模型（草稿操作，点「保存」后才落盘）">清空模型</button>' +
@@ -497,6 +535,11 @@ export const UI_JS_EDIT = `  var editing = null
         '</div>' +
         '<div class="mtable">' +
         '<div class="mhead"><span class="defcol" title="设为默认">' + icon('star', 11) + '</span><span data-i18n="模型 ID||Model ID">模型 ID</span><span data-i18n="上下文||Context">上下文</span><span data-i18n="最大输出||Max output">最大输出</span><span class="vcol" data-i18n="视觉||Vision">视觉</span><span></span></div>' +
+        // 常用值快捷条（列头下、行上方）：点击填入最后聚焦的同列输入框（focusin 跟踪见块底部事件区）
+        '<div class="mquick">' +
+        '<span data-i18n="上下文||Context">上下文</span><span class="chips">' + qchipsHtml('qctx', ['32K', '128K', '256K', '512K', '1M']) + '</span>' +
+        '<span data-i18n="最大输出||Max output">最大输出</span><span class="chips">' + qchipsHtml('qout', ['8K', '16K', '32K', '64K', '128K']) + '</span>' +
+        '</div>' +
         '<div id="' + gid('ModelRows') + '"></div>' +
         '<div id="' + gid('ModelMoreWrap') + '" hidden><button class="btn small" type="button" id="' + gid('ModelMore') + '" data-i18n="显示全部||Show all">显示全部</button> <span id="' + gid('ModelMoreN') + '"></span></div>' +
         '<div class="addrow">' +
@@ -534,6 +577,17 @@ export const UI_JS_EDIT = `  var editing = null
     root.addEventListener('click', function (e) {
       var tg = e.target
       if (!tg || !tg.closest) return
+      // 常用值快捷 chips（.mquick）：填入最后聚焦的同列数值框；chips 是按钮本体命中，无需 svg 穿透
+      var qbtn = tg.closest('[data-qctx],[data-qout]')
+      if (qbtn) {
+        var qCtx = qbtn.getAttribute('data-qctx') != null
+        var qinp = lastNumInput(qCtx)
+        if (qinp) {
+          qinp.value = qCtx ? qbtn.getAttribute('data-qctx') : qbtn.getAttribute('data-qout')
+          if (qinp.getAttribute('data-f')) st.dirty = true
+        }
+        return
+      }
       var defBtn = tg.closest('.def')
       if (defBtn) {
         st.defaultModel = defBtn.getAttribute('data-mid')
@@ -616,6 +670,22 @@ export const UI_JS_EDIT = `  var editing = null
         }
       }
       if (tg.id === gid('FetchQ')) applyFetchFilter()
+    })
+    // 快捷条目标跟踪 + 失焦归一：聚焦哪个数值框 chips 就填哪个（两列各记各的，重绘后引用失效
+    // 时点击侧回落添加行）；失焦把可解析值重写为紧凑形式（1048576→1M），非法输入原样留给保存校验
+    root.addEventListener('focusin', function (e) {
+      var tg = e.target
+      if (!tg || !tg.getAttribute) return
+      if (tg.getAttribute('data-f') === 'context_window' || tg.id === gid('NewCtx')) st.lastCtx = tg
+      if (tg.getAttribute('data-f') === 'max_output' || tg.id === gid('NewOut')) st.lastOut = tg
+    })
+    root.addEventListener('focusout', function (e) {
+      var tg = e.target
+      if (!tg || !tg.getAttribute) return
+      var f = tg.getAttribute('data-f')
+      if (f !== 'context_window' && f !== 'max_output' && tg.id !== gid('NewCtx') && tg.id !== gid('NewOut')) return
+      var v = parseTokens(tg.value)
+      if (v !== null && v === v) tg.value = fmtCompact(v)
     })
     root.addEventListener('change', function (e) {
       var tg = e.target
@@ -910,7 +980,7 @@ export const UI_JS_EDIT = `  var editing = null
             })
           }
         })
-        return t('模型「', 'Model "') + mid + t('」的', "'s ") + badField + t('必须是整数（tokens，可用逗号分隔）', ' must be an integer (tokens; commas allowed)')
+        return t('模型「', 'Model "') + mid + t('」的', "'s ") + badField + t('必须是整数 tokens 或带单位（如 1M、128K、8万）', ' must be an integer (tokens; units like 1M / 128K allowed)')
       }
     }
     if (collected.dup) return t('模型列表有重复项，请检查', 'The model list has duplicates; please check')
