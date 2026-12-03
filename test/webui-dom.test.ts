@@ -2334,4 +2334,34 @@ describe('模型目录单位输入与常用值快捷条（unit-tokens-model-edit
       cleanup()
     }
   })
+
+  it('定时行删除按钮：点 × 图标本体（svg 死区）也能删行（closest 口径回归锚）', async () => {
+    mountPage()
+    await flush(60)
+    // 展开「定时」面板（空时段、夹具服务 alpha/beta 不命中预填正则 → 只有占位行）
+    ;(document.getElementById('schedCaret') as HTMLElement)!.click()
+    expect(document.getElementById('schedPanel')!.hidden).toBe(false)
+    // 走真实添加路径造一行：12:00–14:00 走 alpha
+    const nv = (id: string) => document.getElementById(id) as HTMLInputElement
+    nv('schedNewStart').value = '12:00'
+    nv('schedNewEnd').value = '14:00'
+    ;(nv('schedNewSvc') as HTMLSelectElement).value = 'alpha'
+    ;(document.getElementById('schedAdd') as HTMLElement)!.click()
+    expect(document.querySelectorAll('#schedRows .srow').length).toBe(1)
+    // 回归锚：点 × 图标本体（svg 元素）= 修复前的死点——判定必须 closest 上溯到 .sdel 按钮，
+    // 只认原始落点会让点图标静默无反应（生效区只剩 2px padding 边环）
+    const svg = document.querySelector('#schedRows .srow .sdel svg') as Element | null
+    expect(svg).not.toBeNull()
+    svg!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    expect(document.querySelector('#schedRows .srow')).toBeNull()
+    expect(document.querySelector('#schedRows .mempty')).not.toBeNull()
+    // 点按钮本体（padding 边环路径）依旧可删
+    nv('schedNewStart').value = '09:00'
+    nv('schedNewEnd').value = '10:00'
+    ;(nv('schedNewSvc') as HTMLSelectElement).value = 'beta'
+    ;(document.getElementById('schedAdd') as HTMLElement)!.click()
+    const btn = document.querySelector('#schedRows .srow .sdel') as HTMLElement
+    btn.click()
+    expect(document.querySelector('#schedRows .srow')).toBeNull()
+  })
 })

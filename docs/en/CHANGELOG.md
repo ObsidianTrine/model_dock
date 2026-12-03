@@ -13,6 +13,7 @@ This file records ModelDock's version history. The format follows [Keep a Change
 
 ### Fixed
 
+- **Schedule rule delete button deletes on click again**: in the console "Schedule" panel, clicking the × icon itself previously did nothing — the actual clickable area was only the ~2px padding ring around the icon, so the row deleted only if the click landed exactly on that ring (feeling like "can't delete; occasionally works after several tries"). Clicking anywhere on the icon now removes the row; other delete buttons (e.g. in the service editor) never had the problem and are unaffected.
 - **Zhipu GLM-5.3-Flash / FlashX now carry the "reasoning" tag**: both models force deep thinking on (it cannot be disabled), but the built-in catalog only tagged them "vision" — attached clients and the console now correctly recognize them as reasoning models (fixed in both Zhipu presets, bigmodel and z.ai).
 - **Both Zhipu presets ship with the Responses-compatible endpoint**: Zhipu officially serves the OpenAI Responses protocol (`https://open.bigmodel.cn/api/v1` on bigmodel, `https://api.z.ai/api/v1` on z.ai); Responses-protocol clients previously had to add the endpoint manually under "Edit Service" — it now comes with the preset when adding the service.
 - **glm-4.5-air removed from the bigmodel preset**: the GLM Coding Plan no longer offers this model; it remains available on the standard API, and its length metadata keeps falling back to the online model catalog, so existing configs still display correctly.

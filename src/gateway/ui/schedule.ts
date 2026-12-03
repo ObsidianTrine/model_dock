@@ -225,9 +225,12 @@ export const UI_JS_SCHEDULE = `  var schedOpen = false
       .then(function () { schedToggleBusy = false })
   }
   schedRowsEl.addEventListener('click', function (e) {
-    var t = e.target
-    if (!t || !t.classList || !t.classList.contains('sdel')) return
-    t.closest('.srow').remove()
+    // 判定用 closest 上溯到按钮本体：× 是内嵌 SVG（icon('close')），点在图标本体上时
+    // e.target 是 svg/path、不带 sdel 类——只认原始落点会让点图标变成死点（实测「删除不了」的根因；
+    // 生效区只剩 2px padding 边环，与 edit.ts .del 的 closest 口径拉齐）
+    var btn = e.target && e.target.closest ? e.target.closest('.sdel') : null
+    if (!btn) return
+    btn.closest('.srow').remove()
     // 删光只放占位行、不整体重渲染：重新 render 会把预填时段灌回来（导致无法清空保存），还会丢掉未保存的节假日输入
     if (!schedRowsEl.querySelector('.srow')) {
       schedRowsEl.innerHTML = '<div class="mempty">' + t('暂无时段。添加后，命中时段的请求优先走指定服务/模型。', 'No windows yet. Once added, requests inside a window prefer the specified service/model.') + '</div>'
