@@ -504,6 +504,10 @@ code{font-family:var(--mono);font-size:var(--fs-sm);background:var(--bg);border:
 .svc-toolbar input[type=text],.svc-toolbar select{font-size:var(--fs-sm);padding:7px 11px;border-radius:var(--r-md)}
 /* select 独立补右留白：基础层的自绘箭头经 background-image 绘制，padding 简写覆盖会把它顶到文字下面 */
 .svc-toolbar select{padding-right:26px}
+/* 搜索/过滤激活时的计数行：N/M 个服务 + 一键清除条件 */
+.svccount{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:var(--fs-xs);margin:0 0 10px}
+/* 名称命中高亮（搜索分词首现位置包裹 <mark>）：主题色着色、无底色，避免亮块破坏卡片底 */
+mark{background:none;color:var(--accent);font-weight:600}
 /* 路由区：一张卡两行——上行=路由状态与控制，下行=开关组（Switch，绿=开）；空配置时上行隐藏、
    开关组仍在（手机远程是新机扫码导入的入口），solo 去掉分隔线独立成卡 */
 #routebox{margin:12px 0 12px;border:1px solid var(--border);border-radius:var(--r-md);background:var(--card)}
