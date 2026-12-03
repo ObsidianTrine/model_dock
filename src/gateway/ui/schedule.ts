@@ -478,7 +478,7 @@ export const UI_JS_SCHEDULE = `  var schedOpen = false
       })
       .catch(function (e) { toast(t('切换路由服务商失败：', 'Failed to switch routed service: ') + e.message, false); return load() })
   }
-  $('#svcSort').addEventListener('change', function () { svcSort = this.value; saveSvcToolbar(); renderServices() })
-  $('#svcFilter').addEventListener('change', function () { svcFilter = this.value; saveSvcToolbar(); renderServices() })
+  $('#svcSort').addEventListener('change', function () { svcSort = this.value; saveSvcToolbar(); syncSvcSelTitle(); renderServices() })
+  $('#svcFilter').addEventListener('change', function () { svcFilter = this.value; saveSvcToolbar(); syncSvcSelTitle(); renderServices() })
 
 `
