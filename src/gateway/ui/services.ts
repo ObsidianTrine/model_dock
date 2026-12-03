@@ -3,19 +3,87 @@
  * UI_JS_SERVICES：服务卡：列表渲染/过滤排序与状态 pill 的开关 API
  * 片段为模板字面量源文本：ui.ts 按原次序拼装后与拆分前逐字节一致；勿改动片段内换行/转义/次序。
  */
-export const UI_JS_SERVICES = `  function visibleServices() {
+export const UI_JS_SERVICES = `  // 搜索分词：小写化后按空白拆词，多词=每词都须命中任一字段（名称/地址/服务 id/默认模型/协议/被哪些客户端使用/模型 ID）
+  function svcSearchTokens() {
+    var q = svcQ.trim().toLowerCase()
+    return q ? q.split(/\\s+/) : []
+  }
+  // 名称命中高亮：在原文上定位词首现位置，切片逐段 esc 后拼接 <mark>——每段都过 esc，注入安全由构造保证
+  function svcHighlightName(label, tokens) {
+    var raw = String(label == null ? '' : label)
+    var low = raw.toLowerCase()
+    if (!tokens || !tokens.length) return esc(raw)
+    var marks = []
+    tokens.forEach(function (tk) {
+      if (!tk) return
+      var i = low.indexOf(tk)
+      if (i >= 0) marks.push([i, i + tk.length])
+    })
+    if (!marks.length) return esc(raw)
+    marks.sort(function (a, b) { return a[0] - b[0] })
+    var out = '', pos = 0
+    marks.forEach(function (m) {
+      if (m[1] <= pos) return
+      var st = Math.max(m[0], pos)
+      out += esc(raw.slice(pos, st)) + '<mark>' + esc(raw.slice(st, m[1])) + '</mark>'
+      pos = m[1]
+    })
+    return out + esc(raw.slice(pos))
+  }
+  // 过滤下拉的动态项（协议/使用中客户端）：随服务列表变化重建选项表，签名不变零开销；
+  // 首轮必重建（init 签名特殊值）——持久化还原的过滤值要等选项表齐了才能回灌
+  var svcFilterStaticHtml = null, svcFilterDynSig = '\\u0000'
+  function refreshSvcFilterDyn() {
+    var sel = document.getElementById('svcFilter')
+    if (!sel || !view || !view.services) return
+    var protos = {}, clients = {}
+    view.services.forEach(function (s) {
+      if (s.protocol) protos[String(s.protocol)] = true
+      ;(s.usedBy || []).forEach(function (c) { clients[c] = true })
+    })
+    var pKeys = Object.keys(protos).sort(), cKeys = Object.keys(clients).sort()
+    var sig = pKeys.join(',') + '|' + cKeys.join(',')
+    if (sig === svcFilterDynSig) return
+    svcFilterDynSig = sig
+    if (!svcFilterStaticHtml) svcFilterStaticHtml = sel.innerHTML
+    var html = svcFilterStaticHtml
+    if (pKeys.length) html += '<optgroup label="' + esc(t('协议', 'Protocol')) + '">' + pKeys.map(function (p) {
+      return '<option value="proto:' + esc(p) + '">' + esc(t('协议 · ', 'Protocol · ') + p) + '</option>'
+    }).join('') + '</optgroup>'
+    if (cKeys.length) html += '<optgroup label="' + esc(t('使用中客户端', 'In-use clients')) + '">' + cKeys.map(function (c) {
+      return '<option value="client:' + esc(c) + '">' + esc(t('客户端 · ', 'Client · ') + c) + '</option>'
+    }).join('') + '</optgroup>'
+    sel.innerHTML = html
+    applySvcToolbarControls()
+  }
+  // 一键清空工具栏条件（计数行/空态按钮与搜索框 Esc 同路径）：变量、控件、持久化三处同步
+  function resetSvcToolbar() {
+    svcQ = ''; svcSort = 'default'; svcFilter = 'all'
+    var qi = document.getElementById('svcQ'); if (qi) qi.value = ''
+    var ss = document.getElementById('svcSort'); if (ss) ss.value = svcSort
+    var sf = document.getElementById('svcFilter'); if (sf) sf.value = svcFilter
+    saveSvcToolbar()
+    renderServices()
+  }
+  function visibleServices() {
     var list = view.services.filter(function (s) {
       if (svcFilter === 'key') return s.hasKey
       if (svcFilter === 'nokey') return !s.hasKey
       if (svcFilter === 'current') return s.inUse
+      if (svcFilter === 'offline') return s.enabled === false
+      if (svcFilter === 'down') return !!s.down
+      if (svcFilter === 'badhealth') return svcVerdictRank(s.id) >= 3 // degraded 及更差（quota/unreachable/auth-dead）
+      if (svcFilter === 'chain') return (s.fallback || []).length > 0
+      if (svcFilter.indexOf('proto:') === 0) return String(s.protocol || '') === svcFilter.slice(6)
+      if (svcFilter.indexOf('client:') === 0) return (s.usedBy || []).indexOf(svcFilter.slice(7)) >= 0
       return true
     })
-    var q = svcQ.trim().toLowerCase()
-    if (q) {
+    var tokens = svcSearchTokens()
+    if (tokens.length) {
       list = list.filter(function (s) {
-        if (String(s.label).toLowerCase().indexOf(q) >= 0) return true
-        if (String(s.base_url).toLowerCase().indexOf(q) >= 0) return true
-        return (s.models || []).some(function (m) { return String(m.id).toLowerCase().indexOf(q) >= 0 })
+        var hay = [s.label, s.base_url, s.id, s.defaultModel, s.protocol, (s.usedBy || []).join(' ')].join('\\n').toLowerCase()
+        var modIds = ' ' + (s.models || []).map(function (m) { return String(m.id).toLowerCase() }).join(' ') + ' '
+        return tokens.every(function (tk) { return hay.indexOf(tk) >= 0 || modIds.indexOf(tk) >= 0 })
       })
     }
     var byName = function (a, b) { return String(a.label).localeCompare(String(b.label), 'zh') }
@@ -27,6 +95,22 @@ export const UI_JS_SERVICES = `  function visibleServices() {
       list = list.slice().sort(function (a, b) { return (b.modelsCount || 0) - (a.modelsCount || 0) || byName(a, b) })
     } else if (svcSort === 'cnt-asc') {
       list = list.slice().sort(function (a, b) { return (a.modelsCount || 0) - (b.modelsCount || 0) || byName(a, b) })
+    } else if (svcSort === 'health-worst') {
+      // 健康结论坏在前（探针秩 auth-dead>unreachable>quota>degraded>healthy>unverified>stale；无结论=-1 沉底）
+      list = list.slice().sort(function (a, b) { return svcVerdictRank(b.id) - svcVerdictRank(a.id) || byName(a, b) })
+    } else if (svcSort === 'usage-desc') {
+      // 今日用量（input+output tokens，与卡上用量徽标同口径）多在前；无流量/无数据 -1 沉底
+      var up = (liveUsage && liveUsage.usageToday && liveUsage.usageToday.by_provider) || {}
+      var tok = function (id) { var r = up[id]; return r ? (r.tokens.input + r.tokens.output) : -1 }
+      list = list.slice().sort(function (a, b) { return tok(b.id) - tok(a.id) || byName(a, b) })
+    } else if (svcSort === 'latency-asc') {
+      // 最近一次请求耗时（pollLive 定向数据）快在前；无数据 Infinity 沉底
+      var ms = (liveUsage && liveUsage.ms) || {}
+      list = list.slice().sort(function (a, b) {
+        var va = ms[a.id] != null ? ms[a.id] : Infinity
+        var vb = ms[b.id] != null ? ms[b.id] : Infinity
+        return va - vb || byName(a, b)
+      })
     } else {
       list = list.slice().sort(function (a, b) {
         if (a.inUse !== b.inUse) return a.inUse ? -1 : 1
@@ -36,40 +120,47 @@ export const UI_JS_SERVICES = `  function visibleServices() {
     return list
   }
 
+  var svcLastHtml = null
   function renderServices() {
+    refreshSvcFilterDyn()
     var el = $('#services')
+    var tokens = svcSearchTokens()
+    var toolbarActive = tokens.length > 0 || svcFilter !== 'all'
+    var html
     if (!view.services.length) {
-      el.innerHTML = '<div class="empty">' + t('还没有服务。先在上方 ① 选一个服务商，粘贴 Key。', 'No services yet. Pick a provider in step ① above and paste your key.') +
+      html = '<div class="empty">' + t('还没有服务。先在上方 ① 选一个服务商，粘贴 Key。', 'No services yet. Pick a provider in step ① above and paste your key.') +
         '<br><button class="btn small" id="svcImportBtn" style="margin-top:10px">' + t('从其他电脑导入…', 'Import from another computer…') + '</button></div>'
-      var ib = document.getElementById('svcImportBtn')
-      if (ib) ib.onclick = openImportOverlay
-      return
-    }
-    var list = visibleServices()
-    if (!list.length) {
-      el.innerHTML = '<div class="empty">' + t('没有匹配的服务。试试清空搜索或换一个过滤条件。', 'No matching services. Try clearing the search or changing the filter.') + '</div>'
-      return
-    }
-    var arOn = !!(view.gateway && view.gateway.autoRoute && view.gateway.autoRoute.on)
-    // 折叠切片：默认只渲染前 N 个；使用中的服务即便排序靠后也强制保留（收起视图必须能切换当前服务）
-    var slice = list, moreHtml = ''
-    if (list.length > SVC_COLLAPSE_N) {
-      if (svcExpanded) {
-        moreHtml = '<div class="listmore"><button class="btn small" id="svcMore">' + t('收起', 'Collapse') + '</button></div>'
+    } else {
+      var list = visibleServices()
+      if (!list.length) {
+        html = '<div class="empty">' + t('没有匹配的服务。', 'No matching services.') +
+          '<br><button class="btn small" id="svcClearBtn" style="margin-top:10px">' + t('清空搜索与过滤条件', 'Clear search and filters') + '</button></div>'
       } else {
-        slice = list.slice(0, SVC_COLLAPSE_N)
-        var curSvc = null
-        list.forEach(function (s) { if (s.inUse) curSvc = s })
-        if (curSvc && slice.indexOf(curSvc) < 0) slice = slice.concat([curSvc])
-        moreHtml = '<div class="listmore"><button class="btn small" id="svcMore">' + t('显示全部 ', 'Show all ') + list.length + t(' 个服务', ' services') + '</button></div>'
-      }
-    }
-    el.innerHTML = slice.map(function (s) {
+        var arOn = !!(view.gateway && view.gateway.autoRoute && view.gateway.autoRoute.on)
+        // 计数行：搜索/过滤激活时展示 N/M 与一键清除
+        var countHtml = toolbarActive
+          ? '<div class="svccount"><span>' + list.length + ' / ' + view.services.length + t(' 个服务', ' services') + '</span><button class="btn small" id="svcClearBtn">' + t('清除条件', 'Clear filters') + '</button></div>'
+          : ''
+        // 折叠切片：默认只渲染前 N 个；使用中的服务即便排序靠后也强制保留（收起视图必须能切换当前服务）；
+        // 搜索/过滤激活时绕过折叠——命中结果必须全量可见，藏在「显示全部」后面等于没搜到
+        var slice = list, moreHtml = ''
+        if (!toolbarActive && list.length > SVC_COLLAPSE_N) {
+          if (svcExpanded) {
+            moreHtml = '<div class="listmore"><button class="btn small" id="svcMore">' + t('收起', 'Collapse') + '</button></div>'
+          } else {
+            slice = list.slice(0, SVC_COLLAPSE_N)
+            var curSvc = null
+            list.forEach(function (s) { if (s.inUse) curSvc = s })
+            if (curSvc && slice.indexOf(curSvc) < 0) slice = slice.concat([curSvc])
+            moreHtml = '<div class="listmore"><button class="btn small" id="svcMore">' + t('显示全部 ', 'Show all ') + list.length + t(' 个服务', ' services') + '</button></div>'
+          }
+        }
+        html = countHtml + slice.map(function (s) {
       var useBtn = s.inUse
         ? '<span class="pill ok">' + t('正在使用', 'In use') + '</span>'
         : '<button class="btn small primary" data-use="' + esc(s.id) + '">' + t('应用', 'Apply') + '</button>'
       return '<div class="service' + (s.inUse ? ' cur' : '') + '">' +
-        '<div class="info"><span class="name" title="' + esc(s.base_url) + '">' + esc(s.label) + '</span><br>' +
+        '<div class="info"><span class="name" title="' + esc(s.base_url) + '">' + svcHighlightName(s.label, tokens) + '</span><br>' +
         '<span class="meta">' + t('默认 ', 'Default ') + esc(s.defaultModel || t('未设置', 'not set')) +
         // 延迟文本由 pollLive 定向填充（lastMs 每请求易变，不进 overview 主载荷），render 后补一次当前值；
         // 悬浮说明补口径（流式≈首包，非流式≈生成时长，diag-modal-probe-ui）
@@ -87,12 +178,23 @@ export const UI_JS_SERVICES = `  function visibleServices() {
         '<button class="btn small ghost-danger" data-del="' + esc(s.id) + '">' + t('删除', 'Delete') + '</button>' +
         '<span class="rt">' + useBtn + '</span></div>'
     }).join('') + moreHtml
+      }
+    }
+    // 内容没变就跳过重建：5s/15s 轮询与防抖后的重复渲染不再整列表 innerHTML 重写 + 全量按钮重绑
+    // （延迟/用量槽位也不必回填——span 未被重建，pollLive 仍会按签名刷新）
+    if (html === svcLastHtml) return
+    svcLastHtml = html
+    el.innerHTML = html
 
     if (liveUsage) updateSvcLatency() // 重绘重建了延迟 span，用当前实时值立即回填（不等下一轮 pollLive）
     if (liveUsage) updateSvcUsage() // 重绘重建了用量槽位 span，同上立即回填今日 tokens+花费
 
+    var ib = document.getElementById('svcImportBtn')
+    if (ib) ib.onclick = openImportOverlay
+    var clearBtn = document.getElementById('svcClearBtn')
+    if (clearBtn) clearBtn.onclick = resetSvcToolbar
     var moreBtn = document.getElementById('svcMore')
-    if (moreBtn) moreBtn.onclick = function () { svcExpanded = !svcExpanded; renderServices() }
+    if (moreBtn) moreBtn.onclick = function () { svcExpanded = !svcExpanded; saveSvcToolbar(); renderServices() }
     document.querySelectorAll('[data-use]').forEach(function (b) {
       b.onclick = function () {
         var id = b.getAttribute('data-use')
@@ -137,7 +239,20 @@ export const UI_JS_SERVICES = `  function visibleServices() {
     })
   }
 
-  $('#svcQ').addEventListener('input', function () { svcQ = this.value; renderServices() })
+  // 搜索输入：150ms 防抖批量渲染（每键全量重建既浪费也在轮询窗口内抖动）；Enter/Esc 立即生效
+  var svcQTimer = null
+  $('#svcQ').addEventListener('input', function () {
+    var v = this.value
+    clearTimeout(svcQTimer)
+    svcQTimer = setTimeout(function () { svcQ = v; saveSvcToolbar(); renderServices() }, 150)
+  })
+  $('#svcQ').addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' && e.key !== 'Escape') return
+    clearTimeout(svcQTimer)
+    if (e.key === 'Escape') { svcQ = ''; this.value = '' } else { svcQ = this.value }
+    saveSvcToolbar()
+    renderServices()
+  })
   // 状态行开关（pillSwitch；视觉=原 pill，布局/顺序不变）
   // 自动路由：主体点击切换；失败回弹并提示（busy 期组件防连点）
   var autoRouteApi = pillSwitch('autoRoutePill', {

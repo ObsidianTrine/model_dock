@@ -263,6 +263,32 @@ export const UI_JS_WIRING = `  document.querySelectorAll('.close-btn').forEach(f
   // 长列表防撑高：服务默认只渲染前 N 个（一键展开/收起，不用分页——切换服务不该翻页找）；客户端未安装项默认折叠
   var SVC_COLLAPSE_N = 8
   var svcExpanded = false
+  // 工具栏三件套（搜索词/排序/过滤/展开态）localStorage 持久化：刷新不丢；存储不可用或内容损坏回默认值
+  ;(function () {
+    var SORTS = ['default', 'name-az', 'name-za', 'cnt-desc', 'cnt-asc', 'health-worst', 'usage-desc', 'latency-asc']
+    try {
+      var saved = JSON.parse(localStorage.getItem('mdk_svc_toolbar') || 'null')
+      if (saved && typeof saved === 'object') {
+        if (typeof saved.q === 'string') svcQ = saved.q.slice(0, 200)
+        if (SORTS.indexOf(saved.sort) >= 0) svcSort = saved.sort
+        if (typeof saved.filter === 'string' && saved.filter) svcFilter = saved.filter
+        svcExpanded = !!saved.expanded
+      }
+    } catch (e) { /* 无存储/损坏：用默认值 */ }
+  })()
+  function saveSvcToolbar() {
+    try { localStorage.setItem('mdk_svc_toolbar', JSON.stringify({ q: svcQ, sort: svcSort, filter: svcFilter, expanded: svcExpanded })) } catch (e) { /* 隐私模式等写失败静默 */ }
+  }
+  // 持久化值回灌控件：过滤的动态选项（协议/客户端）首轮重建后才齐全，故由 refreshSvcFilterDyn 每轮调用；
+  // 搜索框聚焦时不回灌（防冲掉正在键入的内容）；排序/过滤值已不在选项表时回落默认（如旧协议已被删）
+  function applySvcToolbarControls() {
+    var qi = document.getElementById('svcQ')
+    if (qi && document.activeElement !== qi) qi.value = svcQ
+    var ss = document.getElementById('svcSort')
+    if (ss) { ss.value = svcSort; if (ss.value !== svcSort) { svcSort = 'default'; ss.value = 'default' } }
+    var sf = document.getElementById('svcFilter')
+    if (sf) { sf.value = svcFilter; if (sf.value !== svcFilter) { svcFilter = 'all'; sf.value = 'all' } }
+  }
   var cliShowUninstalled = false
   // 正在自动安装的客户端（harness id → true）。做模块级标记而非按钮临时状态：5s 轮询整页重绘时会
   // 重建客户端列表，仅靠按钮上的「正在安装…」会被冲掉，导致安装未完成按钮就变回「安装并接入」，

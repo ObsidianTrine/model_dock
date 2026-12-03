@@ -74,19 +74,26 @@ export const UI_BODY_HTML = `<div class="wrap">
   <h2 id="svcH">② 我的服务</h2>
   <p class="desc" data-i18n="点「应用」全局切换，已接入的客户端立即生效。||Click &quot;Apply&quot; to switch globally; attached clients take effect immediately.">点「应用」全局切换，已接入的客户端立即生效。</p>
   <div class="svc-toolbar">
-    <input type="text" id="svcQ" data-i18n-ph="搜索名称 / 接口地址 / 模型 ID…||Search name / URL / model ID…" placeholder="搜索名称 / 接口地址 / 模型 ID…">
+    <input type="text" id="svcQ" data-i18n-ph="搜索名称 / 地址 / 模型 / 协议 / 客户端…||Search name / URL / model / protocol / client…" placeholder="搜索名称 / 地址 / 模型 / 协议 / 客户端…">
     <select id="svcSort">
       <option value="default" data-i18n="排序：使用中置顶 · 名称||Sort: in-use first · name">排序：使用中置顶 · 名称</option>
       <option value="name-az" data-i18n="名称 A→Z||Name A→Z">名称 A→Z</option>
       <option value="name-za" data-i18n="名称 Z→A||Name Z→A">名称 Z→A</option>
       <option value="cnt-desc" data-i18n="模型数 多→少||Models high→low">模型数 多→少</option>
       <option value="cnt-asc" data-i18n="模型数 少→多||Models low→high">模型数 少→多</option>
+      <option value="health-worst" data-i18n="健康 异常在前||Unhealthy first">健康 异常在前</option>
+      <option value="usage-desc" data-i18n="今日用量 多→少||Usage today high→low">今日用量 多→少</option>
+      <option value="latency-asc" data-i18n="延迟 快→慢||Latency fast→slow">延迟 快→慢</option>
     </select>
     <select id="svcFilter">
       <option value="all" data-i18n="全部||All">全部</option>
       <option value="key" data-i18n="有 Key||Has key">有 Key</option>
       <option value="nokey" data-i18n="缺 Key||Missing key">缺 Key</option>
       <option value="current" data-i18n="使用中||In use">使用中</option>
+      <option value="offline" data-i18n="已下线||Offline">已下线</option>
+      <option value="down" data-i18n="熔断中||Circuit open">熔断中</option>
+      <option value="badhealth" data-i18n="健康异常||Unhealthy">健康异常</option>
+      <option value="chain" data-i18n="有备用链||Has failover chain">有备用链</option>
     </select>
   </div>
   <div id="routebox">

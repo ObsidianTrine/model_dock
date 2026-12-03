@@ -2364,4 +2364,168 @@ describe('模型目录单位输入与常用值快捷条（unit-tokens-model-edit
     btn.click()
     expect(document.querySelector('#schedRows .srow')).toBeNull()
   })
+
+  // ===== 服务工具栏升级（svc-toolbar-upgrade）：分词多字段搜索/新过滤/新排序/高亮/计数/持久化 =====
+  // 富夹具（协议/被用客户端/模型/备用链）局部重桩 overview，extra 可覆盖 probe/verdicts 等端点；finally 必还原
+  function stubOverviewServices(services: Array<Record<string, unknown>>, extra?: Record<string, { body: unknown }>): () => void {
+    const prev = globalThis.fetch
+    const fix = JSON.parse(JSON.stringify(OVERVIEW_FIXTURE)) as Record<string, any>
+    fix.services = services
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+      const p = String(url).split('?')[0]
+      const hit = extra && extra[p]
+      if (hit) return Promise.resolve({ ok: true, json: () => Promise.resolve(hit.body), text: () => Promise.resolve(JSON.stringify(hit.body)) })
+      if (p === '/_modeldock/overview') {
+        const raw = JSON.stringify(fix)
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(fix), text: () => Promise.resolve(raw) })
+      }
+      return (prev as (u: string, i?: RequestInit) => unknown)(String(url), init)
+    })
+    return () => vi.stubGlobal('fetch', prev)
+  }
+  // 富夹具服务：A 带 anthropic 协议/dsh 客户端/视觉模型/备用链；B openai 缺 Key 使用中
+  const SVC_RICH_A = { id: 'alpha', label: 'Alpha 服务', base_url: 'https://a.example.com/v1', protocol: 'anthropic', hasKey: true, modelsCount: 2, defaultModel: 'a-model', fallback: [{ provider: 'beta', model: null }], inUse: false, isCurrent: false, enabled: true, priority: 0, down: false, usedBy: ['dsh'], models: [{ id: 'a-model', capabilities: [] }, { id: 'a-vision', capabilities: ['vision'] }] }
+  const SVC_RICH_B = { id: 'beta', label: 'Beta 服务', base_url: 'https://b.example.com', protocol: 'openai', hasKey: false, modelsCount: 1, defaultModel: 'b-model', fallback: [], inUse: true, isCurrent: true, enabled: true, priority: 0, down: false, usedBy: [], models: [{ id: 'b-model', capabilities: [] }] }
+
+  it('服务工具栏：分词多字段搜索（协议/客户端/模型/默认模型）+ 计数行 + 名称高亮', async () => {
+    const restore = stubOverviewServices([SVC_RICH_A, SVC_RICH_B])
+    try {
+      mountPage()
+      await flush(60)
+      const q = document.getElementById('svcQ') as HTMLInputElement
+      const type = (v: string) => { q.value = v; q.dispatchEvent(new Event('input', { bubbles: true })); vi.advanceTimersByTime(200) }
+      // 协议字段命中
+      type('anthropic')
+      expect(document.querySelectorAll('#services .service').length).toBe(1)
+      expect(document.querySelector('#services .name')?.textContent).toContain('Alpha')
+      expect(document.querySelector('.svccount')?.textContent).toContain('1 / 2')
+      // 被使用客户端字段命中；名称无命中片段则不高亮
+      type('dsh')
+      expect(document.querySelectorAll('#services .service').length).toBe(1)
+      expect(document.querySelector('#services .name')?.innerHTML).not.toContain('<mark>')
+      // 多词 AND：两词须同中一个服务；命中名称的词出 <mark>
+      type('alpha anthropic')
+      expect(document.querySelectorAll('#services .service').length).toBe(1)
+      expect(document.querySelector('#services .name')?.innerHTML).toContain('<mark>Alpha</mark>')
+      // 模型 ID 与默认模型可搜
+      type('a-vision')
+      expect(document.querySelectorAll('#services .service').length).toBe(1)
+      type('b-model')
+      expect(document.querySelector('#services .name')?.textContent).toContain('Beta')
+    } finally {
+      restore()
+      localStorage.clear()
+    }
+  })
+
+  it('服务工具栏：无结果空态一键清除、Esc 清空、刷新后条件还原（localStorage）', async () => {
+    const restore = stubOverviewServices([SVC_RICH_A, SVC_RICH_B])
+    try {
+      mountPage()
+      await flush(60)
+      const q = document.getElementById('svcQ') as HTMLInputElement
+      // 无结果 → 空态带「清空搜索与过滤条件」按钮，点击复原
+      q.value = 'zzz-not-exist'
+      q.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      expect(document.querySelector('#services .empty')).not.toBeNull()
+      ;(document.getElementById('svcClearBtn') as HTMLElement)!.click()
+      expect(document.querySelectorAll('#services .service').length).toBe(2)
+      expect(q.value).toBe('')
+      // Esc：立即清空搜索词（不等防抖）
+      q.value = 'beta'
+      q.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      expect(q.value).toBe('')
+      expect(document.querySelectorAll('#services .service').length).toBe(2)
+      // 持久化：搜索词+排序+过滤落 localStorage → 重挂载（模拟刷新）后还原
+      q.value = 'beta'
+      q.dispatchEvent(new Event('input', { bubbles: true }))
+      vi.advanceTimersByTime(200)
+      const sortSel = document.getElementById('svcSort') as HTMLSelectElement
+      sortSel.value = 'name-za'
+      sortSel.dispatchEvent(new Event('change', { bubbles: true }))
+      const filterSel = document.getElementById('svcFilter') as HTMLSelectElement
+      filterSel.value = 'proto:openai'
+      filterSel.dispatchEvent(new Event('change', { bubbles: true }))
+      expect(document.querySelectorAll('#services .service').length).toBe(1)
+      mountPage()
+      await flush(60)
+      expect((document.getElementById('svcQ') as HTMLInputElement).value).toBe('beta')
+      expect((document.getElementById('svcSort') as HTMLSelectElement).value).toBe('name-za')
+      expect((document.getElementById('svcFilter') as HTMLSelectElement).value).toBe('proto:openai')
+      expect(document.querySelectorAll('#services .service').length).toBe(1)
+      expect(document.querySelector('.svccount')?.textContent).toContain('1 / 2')
+    } finally {
+      restore()
+      localStorage.clear()
+    }
+  })
+
+  it('服务工具栏：已下线/协议过滤 + 搜索激活绕过折叠（命中不再藏进「显示全部」）', async () => {
+    const ten = Array.from({ length: 10 }, (_, i) => ({ id: 'svc' + i, label: '服务' + i, base_url: 'https://s' + i + '.example.com', protocol: 'openai', hasKey: true, modelsCount: 1, defaultModel: 'm', fallback: [], inUse: i === 0, isCurrent: i === 0, enabled: true, priority: 0, down: false, usedBy: [], models: [{ id: 'm', capabilities: [] }] }))
+    const off = { id: 'gamma', label: 'Gamma 已下线', base_url: 'https://g.example.com', protocol: 'openai', hasKey: true, modelsCount: 1, defaultModel: 'm', fallback: [], inUse: false, isCurrent: false, enabled: false, priority: 0, down: false, usedBy: [], models: [{ id: 'm', capabilities: [] }] }
+    const restore = stubOverviewServices([...ten, off])
+    try {
+      mountPage()
+      await flush(60)
+      // 11 个服务 > 折叠阈值 8：未过滤时折叠生效
+      expect(document.getElementById('svcMore')).not.toBeNull()
+      // 已下线过滤只出 gamma，且过滤激活绕过折叠（无「显示全部」）
+      const filterSel = document.getElementById('svcFilter') as HTMLSelectElement
+      filterSel.value = 'offline'
+      filterSel.dispatchEvent(new Event('change', { bubbles: true }))
+      expect(document.querySelectorAll('#services .service').length).toBe(1)
+      expect(document.querySelector('#services .name')?.textContent).toContain('Gamma')
+      expect(document.getElementById('svcMore')).toBeNull()
+      // 协议动态选项组：全 openai → proto:openai 全出（11 张卡，绕过折叠）
+      filterSel.value = 'proto:openai'
+      filterSel.dispatchEvent(new Event('change', { bubbles: true }))
+      expect(document.querySelectorAll('#services .service').length).toBe(11)
+      expect(document.querySelector('.svccount')?.textContent).toContain('11 / 11')
+      // 搜索命中折叠位之后的卡：直接可见
+      filterSel.value = 'all'
+      filterSel.dispatchEvent(new Event('change', { bubbles: true }))
+      const q = document.getElementById('svcQ') as HTMLInputElement
+      q.value = '服务9'
+      q.dispatchEvent(new Event('input', { bubbles: true }))
+      vi.advanceTimersByTime(200)
+      expect(document.querySelectorAll('#services .service').length).toBe(1)
+      expect(document.querySelector('#services .name')?.innerHTML).toContain('<mark>服务9</mark>')
+      expect(document.getElementById('svcMore')).toBeNull()
+    } finally {
+      restore()
+      localStorage.clear()
+    }
+  })
+
+  it('服务工具栏：健康坏在前 / 今日用量 / 延迟快在前三种排序', async () => {
+    const restore = stubOverviewServices([SVC_RICH_A, SVC_RICH_B], {
+      '/_modeldock/probe/verdicts': { body: { ok: true, verdicts: [
+        { provider: 'alpha', state: 'healthy', key_fp: 'k1', evidence: { at: Date.now(), source: 'test' } },
+        { provider: 'beta', state: 'auth-dead', key_fp: 'k2', evidence: { at: Date.now(), source: 'test' } },
+      ] } },
+    })
+    try {
+      mountPage()
+      await flush(60)
+      const names = () => Array.from(document.querySelectorAll('#services .name'), (n: Element) => n.textContent)
+      const sortSel = document.getElementById('svcSort') as HTMLSelectElement
+      // 默认排序：beta 使用中置顶
+      expect(names()[0]).toContain('Beta')
+      // 健康坏在前：beta auth-dead 升首位
+      sortSel.value = 'health-worst'
+      sortSel.dispatchEvent(new Event('change', { bubbles: true }))
+      expect(names()[0]).toContain('Beta')
+      // 今日用量：默认 usage-live 夹具只有 alpha 有流量 → alpha 首位；beta 无数据沉底
+      sortSel.value = 'usage-desc'
+      sortSel.dispatchEvent(new Event('change', { bubbles: true }))
+      expect(names()[0]).toContain('Alpha')
+      // 延迟：alpha 120ms、beta 无数据 → alpha 首位
+      sortSel.value = 'latency-asc'
+      sortSel.dispatchEvent(new Event('change', { bubbles: true }))
+      expect(names()[0]).toContain('Alpha')
+    } finally {
+      restore()
+      localStorage.clear()
+    }
+  })
 })

@@ -54,6 +54,18 @@ export const UI_JS_PROBE = `  // ===== 服务探针：verdict 徽标 + 统一诊
   // provider 级，不带 key 归属）若已有「真实 key 指纹且证据更新」的同服务结论，则不参与最差
   // 排序——主动实证新于被动旧账，坏消息优先只在同代证据内比较；历史明细仍在诊断弹层全量可见
   var VS_RANK = { 'auth-dead': 6, unreachable: 5, quota: 4, degraded: 3, healthy: 2, unverified: 1, stale: 0 }
+  // 服务列表排序/过滤用秩查询：该服务全部结论里的最差状态秩（无结论=-1 沉底）。与徽标的 badgePool
+  // 口径不同（那里剔除被更新指纹取代的旧账），这里语义是「有坏结论就算」——排序过滤宁可宁滥勿缺
+  function svcVerdictRank(pid) {
+    var worst = -1
+    for (var i = 0; i < probeVerdicts.length; i++) {
+      var v = probeVerdicts[i]
+      if (v.provider !== pid) continue
+      var r = VS_RANK[v.state] || 0
+      if (r > worst) worst = r
+    }
+    return worst
+  }
   function badgePool(vs) {
     return vs.filter(function (v) {
       var fp = v.key_fp

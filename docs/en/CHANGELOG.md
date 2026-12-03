@@ -7,6 +7,10 @@ This file records ModelDock's version history. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Improved
+
+- **"My Services" search / sort / filter overhaul**: search previously matched only name / URL / model ID — it now covers all fields: name, URL, service ID, default model, protocol, the clients using the service, and model IDs, with space-separated multi-token AND search (e.g. `anthropic dsh` finds the intersection instantly); matched keywords are highlighted in the service name. When a search or filter is active, an "N / M services" count line with a one-click clear appears, and matches are no longer swallowed by list collapsing (previously a hit beyond the first 8 cards required clicking "Show all" to see). Sorting adds "Unhealthy first", "Usage today high→low" and "Latency fast→slow"; the filter adds "Offline", "Circuit open", "Unhealthy" and "Has failover chain", plus dynamic per-protocol and per-client options generated from the service list. Search input is debounced at 150ms, and the list is no longer rebuilt wholesale by polling when its content is unchanged. The search term, sort, filter and expanded state now persist in the local browser and survive page reloads.
+
 ### Added
 
 - **Context / max output in the model table now accept units and one-click quick picks**: the number boxes in the console's add / edit service model table previously only took plain digits — typing `1M` or `128K` was flagged as an error; units now work directly (K/M/G are 1024-based, so `1M` = 1048576 and `128k` = 131072; `8 wan`, decimals like `0.5M`, and thousands separators are accepted too). A quick-pick strip directly below the add row (1M / 512K / 256K / 128K / 64K / 32K / 16K / 8K, descending, shared by context and max output) fills whichever input the cursor was in last. Saved values stay plain token numbers (config files and client attach are unchanged); values divisible by 1K / 1M are displayed compactly in the box (1048576 renders as `1M`), others keep the raw number.
