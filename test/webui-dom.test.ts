@@ -2345,7 +2345,7 @@ describe('模型目录单位输入与常用值快捷条（unit-tokens-model-edit
     const nv = (id: string) => document.getElementById(id) as HTMLInputElement
     nv('schedNewStart').value = '12:00'
     nv('schedNewEnd').value = '14:00'
-    ;(nv('schedNewSvc') as HTMLSelectElement).value = 'alpha'
+    ;(nv('schedNewSvc') as unknown as HTMLSelectElement).value = 'alpha'
     ;(document.getElementById('schedAdd') as HTMLElement)!.click()
     expect(document.querySelectorAll('#schedRows .srow').length).toBe(1)
     // 回归锚：点 × 图标本体（svg 元素）= 修复前的死点——判定必须 closest 上溯到 .sdel 按钮，
@@ -2358,7 +2358,7 @@ describe('模型目录单位输入与常用值快捷条（unit-tokens-model-edit
     // 点按钮本体（padding 边环路径）依旧可删
     nv('schedNewStart').value = '09:00'
     nv('schedNewEnd').value = '10:00'
-    ;(nv('schedNewSvc') as HTMLSelectElement).value = 'beta'
+    ;(nv('schedNewSvc') as unknown as HTMLSelectElement).value = 'beta'
     ;(document.getElementById('schedAdd') as HTMLElement)!.click()
     const btn = document.querySelector('#schedRows .srow .sdel') as HTMLElement
     btn.click()
