@@ -497,9 +497,14 @@ td{padding:5px 8px;border-bottom:1px solid var(--border);font-family:var(--mono)
 #logTable td:nth-child(4) div,#logTable td:nth-child(7) div.lhint{-webkit-line-clamp:2}
 .note{color:var(--muted);font-size:var(--fs-sm);margin-top:10px}
 code{font-family:var(--mono);font-size:var(--fs-sm);background:var(--bg);border:1px solid var(--border);border-radius:var(--r-sm);padding:1px 6px}
-.svc-toolbar{display:flex;gap:10px;margin:0 0 12px;flex-wrap:wrap;align-items:center}
-.svc-toolbar input[type=text]{flex:1;min-width:180px}
-.svc-toolbar select{flex:0 0 auto}
+/* 工具栏三件黄金分割（船东拍板 A 案）：搜索:排序:过滤 = 2.618:1.618:1（相邻比 1.618，≈50%/31%/19%）；
+   flex-basis 0 → 宽度纯按比例分配，无折行底线（窄窗等比收缩）；select 必须 min-width:0 +
+   省略号（services.ts 动态选项处配 title），否则原生 select 会被最长选项撑破比例 */
+.svc-toolbar{display:flex;gap:10px;margin:0 0 12px;align-items:center}
+.svc-toolbar input[type=text]{flex:2.618 1 0;min-width:0}
+.svc-toolbar select{flex:0 1 auto;min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.svc-toolbar #svcSort{flex:1.618 1 0}
+.svc-toolbar #svcFilter{flex:1 1 0}
 /* 工具栏控件与卡片内 13px 小按钮同级，不继承全局 15px 大字号 */
 .svc-toolbar input[type=text],.svc-toolbar select{font-size:var(--fs-sm);padding:7px 11px;border-radius:var(--r-md)}
 /* select 独立补右留白：基础层的自绘箭头经 background-image 绘制，padding 简写覆盖会把它顶到文字下面 */

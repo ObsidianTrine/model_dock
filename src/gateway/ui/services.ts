@@ -55,6 +55,13 @@ export const UI_JS_SERVICES = `  // 搜索分词：小写化后按空白拆词�
     }).join('') + '</optgroup>'
     sel.innerHTML = html
     applySvcToolbarControls()
+    syncSvcSelTitle()
+  }
+  // 关闭态框内省略号时悬浮看全名：title 跟随当前选中项文本（黄金比定宽后，长客户端名/排序文案的补全出口）
+  function syncSvcSelTitle() {
+    ;[document.getElementById('svcSort'), document.getElementById('svcFilter')].forEach(function (sel) {
+      if (sel && sel.selectedIndex >= 0) sel.title = sel.options[sel.selectedIndex].textContent || ''
+    })
   }
   // 一键清空工具栏条件（计数行/空态按钮与搜索框 Esc 同路径）：变量、控件、持久化三处同步
   function resetSvcToolbar() {

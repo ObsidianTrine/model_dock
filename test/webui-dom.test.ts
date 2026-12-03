@@ -505,6 +505,12 @@ describe('桌面控制台 DOM（happy-dom 挂载）', () => {
     // 对页内样式源钉两条规则——被误删即红（客户端/路由列 anywhere 折行 + 窄列留白腾位）
     expect(UI_HTML).toContain('#logTable td:nth-child(2),#logTable td:nth-child(3){overflow-wrap:anywhere}')
     expect(UI_HTML).toContain('#logTable th:nth-child(5),#logTable th:nth-child(6),#logTable th:nth-child(8),#logTable td:nth-child(6){padding-left:4px;padding-right:4px}')
+    // 服务工具栏黄金分割三栏（船东拍板 A 案）：搜索:排序:过滤 = 2.618:1.618:1 ≈ 50%/31%/19%，
+    // select 必须 min-width:0 + 省略号，否则最长选项会把比例撑破——四条规则被误删/改比即红
+    expect(UI_HTML).toContain('.svc-toolbar input[type=text]{flex:2.618 1 0;min-width:0}')
+    expect(UI_HTML).toContain('.svc-toolbar select{flex:0 1 auto;min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}')
+    expect(UI_HTML).toContain('.svc-toolbar #svcSort{flex:1.618 1 0}')
+    expect(UI_HTML).toContain('.svc-toolbar #svcFilter{flex:1 1 0}')
   })
 
   // 清空模型（草稿两段式确认）：夹具需带模型目录，局部重桩 fetch（finally 还原 beforeAll 桩）
