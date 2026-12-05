@@ -149,6 +149,35 @@ mkdir -p .claude && cp <模板项目>/.claude/settings.json .claude/
   - 其他语言单命令示例：Rust `cargo test --all`、Python `pytest`。
 - 文件缺失 = 无基准分支配置（回落 develop→当前分支）且 finish 跳过验证。**建议始终提交此文件**，团队成员行为才一致。
 
+### 可移植描述符键（descriptor v2）：把「项目形状」写进 workflow.json
+
+引擎代码零项目专属假设：语言生态 / 目录形状 / 红线数据全部归配置。node-ts 之外的仓库把下列键配进 `.agents/workflow.json` 即接入，**全部可选、缺省回落 node-ts 历史形态**（老项目零配置零行为变化）：
+
+| 键 | 作用 | 缺省 |
+|----|------|------|
+| `layout` | 项目布局 `{ codeRoots?, testRoots?, docRoots?, codeExts?, commentSyntax? }`：代码/测试/文档根前缀、代码扩展名、行注释形态——巡检信号收集、验收锚点、分级白名单共用的分类判据 | `src/` · `test/` · `docs/` · TS/JS 族 · `//` |
+| `onboardingDocs` | prompt 系统层注入的仓库约定文档清单；文件缺失降级为 reviewNotes 摘要，**不崩**（无 AGENTS.md 的仓库 run/intent/propose/research 照常可跑） | `["AGENTS.md"]` |
+| `knownIssuesDoc` | 已知问题账本路径：planner/propose 的「已修条目禁出卡」红线与巡检信号的数据源 | 未配 = 不注入、不巡检 |
+| `productPaths` | 发版提案的「产品面」路径前缀（release-propose 据此区分产品/基建提交、定 semver 档位） | `[]` = 全部按产品面计（保守，宁多勿漏人工收口） |
+| `pushReviewNotes` | push 审查纪律的项目专属条目（数组）；配置后**整组替换**通用纪律——项目对自己的 push 审查口径负全责 | `[]` = 只留通用纪律 |
+| `securityScan` | 巡检安全审计信号源 `{ cmd?, format?: "npm-audit" \| "pip-audit" }` | `npm audit --json`（非 npm 环境自动跳过留痕） |
+| `ci` | CI 信号源 `{ workflowName? }`：scan 巡检按它匹配主干失败 run | `"test"` |
+
+Python 项目示例（src-layout + pytest + pip-audit）：
+
+```json
+{
+  "layout": { "testRoots": ["tests/"], "codeExts": [".py"], "commentSyntax": ["#"] },
+  "knownIssuesDoc": "docs/known-issues.md",
+  "securityScan": { "cmd": "pip-audit -f json", "format": "pip-audit" },
+  "ci": { "workflowName": "ci" }
+}
+```
+
+**agent-init 探测链**：`node .agents/scripts/agent-init.mjs` 交互初始化时按仓库形态给 `testCmd` / `setupCmd` 缺省值，不止 node——`pyproject.toml` / `setup.py` 在场 → testCmd 缺省 `pytest`、setupCmd 缺省 `uv sync`；`CMakeLists.txt` / `meson.build` 在场 → testCmd 缺省 `cmake --build build && ctest --test-dir build --output-on-failure`；node 仓库照旧按 package-lock / pnpm-lock 等给 npm 系缺省。`--defaults` 非交互模式下**无探测结果时 testCmd 留空并在输出里提示手补**（不臆造命令，门禁命令必须项目自己确认）。
+
+**portability-lint 棘轮**：引擎代码（`.agents/scripts/`、`.agents/hooks/`）不得新增项目专属字面量（项目名 / 受保护端口 / 特定文档路径等——项目数据只许住 workflow.json）。`.agents/engine-manifest.json` 声明扫描面与禁用模式，`.agents/portability-baseline.json` 登记存量计数，**只降不升**：新增违规即红（`portability-lint.test.ts`），修复后 `node .agents/scripts/portability-lint.mjs --update-baseline` 下调基线。移植到新项目时对拷贝后的树重生成一份基线即可起步。
+
 ### 拷贝后需要手工调整的内容
 
 1. 删除或改写 `.agents/workflows/feature-branch.md` 中任何残留的项目专属措辞。

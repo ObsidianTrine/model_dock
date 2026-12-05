@@ -29,4 +29,6 @@ node .agents/scripts/agent-init.mjs   # 交互生成 workflow.json + 注册 hook
 
 - 派生链：projectName 缺省取 package.json name（通知标题、调度标识、Windows 任务名都由它派生）。
 - 门禁命令：testCmd 必配；buildCmd/lintCmd/typecheckCmd/uiCheckCmd 配了才跑。
+- 描述符键（descriptor v2）：非 node 仓库配 `layout` / `onboardingDocs` / `knownIssuesDoc` / `productPaths` / `pushReviewNotes` / `securityScan` / `ci` 七键即接入（逐键口径见 [feature-branch.md「移植到其他项目」](feature-branch.md)的描述符键表）；agent-init 探测链按仓库形态给缺省——`pyproject.toml`/`setup.py` → `pytest`/`uv sync`、`CMakeLists.txt`/`meson.build` → `cmake`，`--defaults` 无探测结果时 testCmd 留空并提示手补。
+- 引擎红线：portability-lint 棘轮封项目专属字面量增量（`.agents/engine-manifest.json` 声明扫描面与禁用模式、`.agents/portability-baseline.json` 只降不升），移植后对拷贝树重生成基线起步。
 - 领域 playbook（add-adapter/add-preset 等）是模板项目专属，移植时删除或重写；feature-branch/code-review/docs-sync/worktree-rescue/release/hotfix/orchestrator 通用可留用。

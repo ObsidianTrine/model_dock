@@ -53,8 +53,22 @@ function getScriptsTemplate(): string {
   return dir
 }
 
-/** 建一个最小可跑 orchestrator 的临时仓库：develop 分支 + 初始 commit。 */
-export function mkRepo(opts?: { testCmd?: string; uiCheckCmd?: string; workerBackend?: string; baseBranch?: string; extra?: Record<string, unknown> }): TestRepo {
+/** 建一个最小可跑 orchestrator 的临时仓库：develop 分支 + 初始 commit。
+ *  卡 3（dockmaster-fixture-matrix）扩展两个可选参（缺省行为不变，descriptor-v2 回归锚）：
+ *  - extraFiles：初始 commit 前种入项目形态文件（键 = POSIX 相对路径，内部 path.join 落盘，
+ *    三平台一致）——Python/C++ 等非 node 夹具的项目面（pyproject.toml、CMakeLists.txt…）
+ *    必须进初始 commit，闭环 run 建的 worktree 才带得走；
+ *  - omitPkgJson：不写 package.json（非 node 夹具）——项目名派生回落目录名、deps 兜底
+ *    无 package-lock 直接跳过，验证引擎对非 npm 仓库零假设。 */
+export function mkRepo(opts?: {
+  testCmd?: string
+  uiCheckCmd?: string
+  workerBackend?: string
+  baseBranch?: string
+  extra?: Record<string, unknown>
+  extraFiles?: Record<string, string>
+  omitPkgJson?: boolean
+}): TestRepo {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'orch-test-'))
   const g = (args: string) => git(root, args)
   const baseBranch = opts?.baseBranch ?? 'develop'
@@ -97,8 +111,16 @@ export function mkRepo(opts?: { testCmd?: string; uiCheckCmd?: string; workerBac
     '# 测试仓库 AGENTS\n\n最小约定：路径走 paths、写盘走 atomicWrite、端口 8687/8890 红线。\n',
   )
   fs.writeFileSync(path.join(root, 'README.md'), '# 测试仓库\n')
-  // tsc_build 门禁跑 npm run build：给个空脚本
-  fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'orch-it', version: '0.0.0', scripts: { build: 'node -e "process.exit(0)"' } }))
+  // tsc_build 门禁跑 npm run build：给个空脚本（omitPkgJson = 非 node 夹具，不写）
+  if (!opts?.omitPkgJson) {
+    fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'orch-it', version: '0.0.0', scripts: { build: 'node -e "process.exit(0)"' } }))
+  }
+  // 项目形态文件（Python/C++ 夹具面）：初始 commit 前落盘，worktree 才带得走
+  for (const [rel, text] of Object.entries(opts?.extraFiles ?? {})) {
+    const abs = path.join(root, ...rel.split('/'))
+    fs.mkdirSync(path.dirname(abs), { recursive: true })
+    fs.writeFileSync(abs, text)
+  }
   // .agents/worktrees/ 与真实仓库的 .gitignore 对齐：漏了它，任何对主仓库的 add -A
   // 都会把 task worktree 当 embedded git repo 收进提交（gitlink），finish 的脏检查随即误报
   fs.writeFileSync(path.join(root, '.gitignore'), 'node_modules/\n.agents/worktrees/\n.agents/orchestrator/queue/\n.agents/orchestrator/logs/\n.agents/orchestrator/push-review/\n')
