@@ -128,7 +128,7 @@ describe('orchestrator 任务质量闸门 > submit 验收标准 L0 校验（②�
       const r = tryOrch(repo.root, `submit "${weak}"`)
       expect(r.status).toBe(1)
       expect(r.stderr).toContain('L0 校验')
-      expect(r.stderr).toContain('npx vitest run') // 修复示例可操作
+      expect(r.stderr).toContain('pytest tests/test_x.py') // 修复示例可操作（提示词已随 descriptor v2 泛化，断言跟随现文案）
       expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'queue', 'pending', 'weak-acc.md'))).toBe(false)
       const good = path.join(repo.root, 'card-good.md')
       fs.writeFileSync(good, cardText({ id: 'good-acc' }).replace('- 通过（npx vitest run 全绿）', '- npx vitest run test/a.test.ts 全绿'))
