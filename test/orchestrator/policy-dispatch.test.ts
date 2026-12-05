@@ -63,7 +63,7 @@ describe('policy-dispatch > 受保护项目（mkRepo 夹具自带 .agents/script
       wf.protectedPorts = ['8687']
       wf.listenCommandNames = ['my-cli']
       fs.writeFileSync(wfPath, JSON.stringify(wf))
-      fs.rmSync(path.join(os.tmpdir(), 'modeldock-policy-baseline'), { recursive: true, force: true })
+      fs.rmSync(path.join(os.tmpdir(), 'agents-policy-baseline'), { recursive: true, force: true })
       expect(runDispatch(bashEvent(repo.root, 'node server.js --port 8687')).status).toBe(2)
       expect(runDispatch(bashEvent(repo.root, 'my-cli --port 8687')).status).toBe(2)
     } finally {
@@ -207,7 +207,7 @@ describe('policy-dispatch > 直通与容错（fail-open 语义）', () => {
 })
 
 describe('policy-dispatch > 防篡改基线（fail-closed）', () => {
-  const clearBaseline = () => fs.rmSync(path.join(os.tmpdir(), 'modeldock-policy-baseline'), { recursive: true, force: true })
+  const clearBaseline = () => fs.rmSync(path.join(os.tmpdir(), 'agents-policy-baseline'), { recursive: true, force: true })
 
   it('policy.mjs 会话内被改写（换成永远放行的假引擎）→ 后续命令 fail-closed 拦截 + 审计留痕', () => {
     const repo = mkRepo()
@@ -220,7 +220,7 @@ describe('policy-dispatch > 防篡改基线（fail-closed）', () => {
       const r = runDispatch(bashEvent(repo.root, 'git push origin main'))
       expect(r.status).toBe(2) // 假引擎说 allowed 也没用：基线不一致 → fail-closed
       expect(r.stderr).toContain('红线文件被改动')
-      expect(r.stderr).toContain('modeldock-policy-baseline')
+      expect(r.stderr).toContain('agents-policy-baseline')
       // 审计直接落项目文件（不信任被篡改模块的 audit）
       const auditFile = path.join(repo.root, '.agents', 'policy', 'audit.jsonl')
       const last = JSON.parse(fs.readFileSync(auditFile, 'utf8').trim().split('\n').pop() ?? '{}')
