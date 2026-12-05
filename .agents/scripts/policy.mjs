@@ -11,6 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { toIsoLocal } from './orchestrator/events.mjs';
+import { pathUnderRoots, resolveLayout } from './orchestrator/layout.mjs';
 import { loadWorkflowConfig, releaseHatches } from './workflow-config.mjs';
 
 // ---------------------------------------------------------------------------
@@ -27,8 +28,8 @@ const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
  * 监听类命令的项目自备可执行名（workflow.json listenCommandNames，缺省空）。
- * node/tsx/npx/npm run 是语言生态通用形态永远参与拦截；项目自装 CLI（如本仓库的
- * modeldock/gateway）经配置注入——代码不携带任何项目专属命令名。
+ * node/tsx/npx/npm run 是语言生态通用形态永远参与拦截；项目自装 CLI 经配置注入
+ * ——代码不携带任何项目专属命令名。
  */
 export function listenCommandNames(cfg) {
   return (cfg ?? loadWorkflowConfig()).listenCommandNames;
@@ -55,12 +56,14 @@ export function releasePaths(cfg) {
   return (cfg ?? loadWorkflowConfig()).releasePaths;
 }
 
-/** L0 白名单：纯文档/测试/杂项，全部命中才可 L0（与项目无关，硬编码）。
+/** L0 白名单：纯文档/测试/杂项，全部命中才可 L0。文档/测试根来自 cfg.layout
+ *  （docRoots/testRoots，可移植描述符——Python tests/、C++ doc/ 等形态经配置接入），
+ *  其余与项目无关的形态在此硬编码。
  *  `.agents/` 不再整目录豁免（2026-10-31 评测集问题 7：守护器自身可被守护对象改写后走
  *  自动合并，守卫自持性破口，与 02 号卡同根）——守护器与评测题库改走 GUARD_SELF 的 L2；
  *  仅评测生成物 runs/ 保留窄 L0。queue/logs/worktrees/policy 等簿记目录本就 gitignore
  *  不进 diff，无需白名单。 */
-const L0_ALLOW = [/\.md$/i, /^docs\//, /^test\//, /^CHANGELOG\.md$/i, /^LICENSE$/i, /^\.gitignore$/, /^\.agents\/review-evals\/runs\//];
+const L0_ALLOW_FIXED = [/\.md$/i, /^CHANGELOG\.md$/i, /^LICENSE$/i, /^\.gitignore$/, /^\.agents\/review-evals\/runs\//];
 
 /** 守护器自身与评测题库：改动一律 L2（人工批准），自动合并永不放行。
  *  workflow.json 是红线数据本体；scripts/hooks 是守卫代码；skills 是 agent 指令面；
@@ -369,14 +372,14 @@ export function nestedCommandPayloads(seg) {
 }
 
 /** 破坏性进程词表（受保护端口命中时的拦截依据）。stop-process 是 PowerShell 的
- *  `Stop-Process -Id …`（2026-10-31 评测集问题 6 曾对 8687 放行）。 */
+ *  `Stop-Process -Id …`（2026-10-31 评测集问题 6 曾对受保护端口放行）。 */
 const DESTRUCTIVE_RE = /\b(?:kill|killall|pkill|taskkill|fuser|stop-process|lsof\s+-t)\b/i;
 
 /** 段级端口红线（2026-10-31 评测集问题 5/6）：status/logs/list 查询豁免与 --port 存在性
- *  都按段独立判定——`gateway start --port 8687 && curl …/status` 曾借后段的 status 全文
- *  命中豁免漏拦、`echo x --port 18901 && modeldock ui` 曾借前段 --port 漏拦。破坏性命令
- *  另有全文兜底（evaluateSegments 收尾处）：`lsof -i :8687 -t | xargs kill` 这类端口与
- *  kill 跨段的形态段级罩不住，全文判定从严。 */
+ *  都按段独立判定——`<项目 CLI> start --port <受保护端口> && curl …/status` 曾借后段的
+ *  status 全文命中豁免漏拦、`echo x --port 18901 && <项目启动命令>` 曾借前段 --port 漏拦。
+ *  破坏性命令另有全文兜底（evaluateSegments 收尾处）：`lsof -i :<受保护端口> -t | xargs kill`
+ *  这类端口与 kill 跨段的形态段级罩不住，全文判定从严。 */
 function portViolation(seg, ports, cfg) {
   const port = ports.find((p) => seg.includes(p));
   if (port) {
@@ -486,7 +489,7 @@ function evaluateSegments(command, depth) {
     if (releaseWhitelisted) return { allowed: true, rule: 'release-hatch' };
     return { allowed: false, rule: 'publish', reason: 'git tag（打 tag 触发 Release，人工授权制：同 git push，见 release.md「代理发布」）' };
   }
-  // 破坏性命令全文兜底：端口与 kill 跨段（`lsof -i :8687 -t | xargs kill`）时段级各自
+  // 破坏性命令全文兜底：端口与 kill 跨段（`lsof -i :<受保护端口> -t | xargs kill`）时段级各自
   // 都不构成「带端口的破坏」，全文同现从严拦——豁免词/--port 的段级化只放宽查询类，不放宽破坏类
   if (!portBlock && ports.length) {
     const portAnywhere = ports.find((p) => command.includes(p));
@@ -551,8 +554,8 @@ export function evaluateBranchEdit({ branch, repoRoot, fileRoot, filePath }, cfg
  * 传入 repoRoot 配置），缺省读脚本锚定配置：
  *   L3 发布流水线（workflow.json releasePaths）——永远人工
  *   L2 核心路径（workflow.json corePaths）/ package.json / 未识别文件（保守归高）——人工批准
- *   L1 普通 src 改动
- *   L0 纯文档/测试
+ *   L1 普通代码改动（cfg.layout.codeRoots 下）
+ *   L0 纯文档/测试（cfg.layout.docRoots/testRoots + 与项目无关的固定形态）
  */
 // corePaths（精确相等）/ releasePaths（前缀）单文件命中判定：classifyChange 与
 // hitsCoreOrRelease 共用同一匹配口径（防两处口径漂移），匹配语义改动只改这里。
@@ -576,6 +579,9 @@ export function classifyChange(changedFiles, cfg) {
   if (!files.length) return { level: 'L0', reasons: ['无改动'] };
   const core = corePaths(cfg);
   const release = releasePaths(cfg);
+  // 项目布局（可移植描述符）：注入 cfg 可能是部分对象（测试只给 corePaths/releasePaths），
+  // 必须经 resolveLayout 回落 node-ts 历史形态——缺省零行为变化
+  const layout = resolveLayout(cfg?.layout);
   const reasons = [];
   let level = 'L0';
   const bump = (l, why) => {
@@ -587,9 +593,9 @@ export function classifyChange(changedFiles, cfg) {
     if (isReleasePathHit(f, release)) bump('L3', `${f}（发布流水线）`);
     else if (GUARD_SELF.some((re) => re.test(f))) bump('L2', `${f}（守护器自身/评测题库，守卫自持性）`);
     else if (isCorePathHit(f, core) || f === 'package.json') bump('L2', `${f}（核心路径）`);
-    else if (L0_ALLOW.some((re) => re.test(f))) {
+    else if (L0_ALLOW_FIXED.some((re) => re.test(f)) || pathUnderRoots(f, layout.docRoots) || pathUnderRoots(f, layout.testRoots)) {
       /* L0 候选，保持当前级别 */
-    } else if (/^src\//.test(f)) bump('L1', `${f}（普通 src 改动）`);
+    } else if (pathUnderRoots(f, layout.codeRoots)) bump('L1', `${f}（普通代码改动）`);
     else bump('L2', `${f}（未识别文件，保守归高）`);
   }
   if (reasons.length === 0) reasons.push(level === 'L0' ? '纯文档/测试改动' : '混合改动');
@@ -640,10 +646,10 @@ export function audit({ hook, tool, decision, reason, target }) {
  * 判定两个任务的 files_hint 是否可能改动同一片文件（并行互斥判定）。
  * 保守规则（宁可串行不可冲突）：
  *   - 提取 glob 的**固定前缀段**（通配符出现之前的段）：`docs/**` → ['docs']，
- *     `src/cli.ts` → ['src','cli.ts']，裸 `**`/`*.md`（首段即通配）→ []（完全通配）；
+ *     `src/app.ts` → ['src','app.ts']，裸 `**`/`*.md`（首段即通配）→ []（完全通配）；
  *   - 任一前缀为空（首段即通配，可能命中任何路径）→ 相交（独占）；
- *   - 否则比较首段：`src/**` 与 `docs/**` 首段不同 → 可并行；`src/cli.ts` 与
- *     `src/gateway/x.ts` 首段同为 src → 保守相交。
+ *   - 否则比较首段：`src/**` 与 `docs/**` 首段不同 → 可并行；`src/app.ts` 与
+ *     `src/net/x.ts` 首段同为 src → 保守相交。
  */
 export function hintsOverlap(a, b) {
   const norm = (hints) => (hints ?? []).map((h) => String(h).replace(/\\/g, '/'));
@@ -671,9 +677,9 @@ export function hintsOverlap(a, b) {
 /**
  * files_hint 与路径清单是否相交（**文件级精确口径**，比 hintsOverlap 的顶层段口径更细；
  * 先例 drafts-gc.pathsOverlap 同款思路）。每条 hint 取第一个通配段之前的固定前缀全段：
- * `src/presets/data.ts` → `src/presets/data.ts`，`src/**` → `src`，`.github/workflows/` →
+ * `src/store/data.ts` → `src/store/data.ts`，`src/**` → `src`，`.github/workflows/` →
  * `.github/workflows`；任一对相等或互为路径前缀即相交。
- * 专供引水闸（pilotageReason）：顶层段口径下 `src/presets/data.ts` 与 `src/cli.ts` 首段
+ * 专供引水闸（pilotageReason）：顶层段口径下 `src/store/data.ts` 与 `src/app.ts` 首段
  * 同为 src 即判相交，src/ 下任何卡全撞闸、drain 永不派出（2026-11-16 夜航实证：性能卡
  * 整夜 pending）。引水是「人审」语义而非「并行互斥」语义——只有 hint 与清单真重叠
  * （同文件 / 清单条目目录下）才值得人审，故并行分区继续用 hintsOverlap 的保守粗口径，

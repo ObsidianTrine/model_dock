@@ -1,13 +1,19 @@
 // scan.mjs — nightly 巡检信号源（Phase 2，docs 10.4）。
-// 扫描 TODO/FIXME、npm audit、测试失败、GitHub issues、已知问题账本（known-issues.md）、
-// 主干 CI 失败六类信号，**消毒后**生成提案卡落 drafts/（created_by: scanner、gate: L3）——
-// 巡检只出提案、绝不直接进队列：仓库内容进 worker prompt 的注入面，第一道闸就是这里的
-// 内容消毒 + 人工批量 submit（或 autopilot 白名单自动提交，见 autopilot.mjs 的授权矩阵）。
+// 扫描 TODO/FIXME、依赖漏洞审计、测试失败、GitHub issues、已知问题账本（workflow.json
+// knownIssuesDoc）、主干 CI 失败六类信号，**消毒后**生成提案卡落 drafts/（created_by:
+// scanner、gate: L3）——巡检只出提案、绝不直接进队列：仓库内容进 worker prompt 的注入面，
+// 第一道闸就是这里的内容消毒 + 人工批量 submit（或 autopilot 白名单自动提交，见
+// autopilot.mjs 的授权矩阵）。
+// 可移植性（2026-12-05 descriptor v2）：代码根/扩展名/注释形态读 cfg.layout，安全审计
+// 信号源读 cfg.securityScan（npm audit / pip-audit 双口径），CI 信号源读 cfg.ci.workflowName，
+// 账本路径读 cfg.knownIssuesDoc——各键缺省回落 node-ts 历史形态（零配置零行为变化）。
 
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { loadWorkflowConfig } from '../workflow-config.mjs';
+import { hasCodeExt } from './layout.mjs';
 import { runCmd } from './gates.mjs';
 import { cardPath, findCard, listCards, queueRoot } from './queue.mjs';
 import { appendEvent, logDir, toIsoLocal } from './events.mjs';
@@ -50,11 +56,22 @@ export function sanitize(text, limit = 200) {
 // 信号源
 // ---------------------------------------------------------------------------
 
-const CODE_EXTS = new Set(['.ts', '.mts', '.cts', '.js', '.mjs', '.cjs', '.jsx', '.tsx']);
-const TODO_RE = /\/\/\s*(TODO|FIXME)\b[:\s]?(.+)/;
+const escapeRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** 递归收集目录下的代码文件（跳过 node_modules/dist/release/.git）。 */
-function walkCode(dir, out = []) {
+/** 扩展名清单 → 正则交替臂（剥前导点、转义；如 ['.py'] → 'py'）。 */
+function extAlternation(exts) {
+  return (exts ?? []).map((e) => escapeRe(String(e).replace(/^\./, ''))).filter(Boolean).join('|');
+}
+
+/** 行注释形态清单 → TODO/FIXME 识别正则（如 ['//'] → /\/\/\s*(TODO|FIXME)\b[:\s]?(.+)/；
+ *  ['#'] 认 Python 的 `# TODO: …`）。缺省回落 '//'（历史形态）。 */
+function todoCommentRe(commentSyntax) {
+  const parts = (Array.isArray(commentSyntax) && commentSyntax.length ? commentSyntax : ['//']).map(escapeRe);
+  return new RegExp(`(?:${parts.join('|')})\\s*(TODO|FIXME)\\b[:\\s]?(.+)`);
+}
+
+/** 递归收集目录下的代码文件（按 layout.codeExts 过滤；跳过 node_modules/dist/release/.git）。 */
+function walkCode(dir, exts, out = []) {
   let entries;
   try {
     entries = fs.readdirSync(dir, { withFileTypes: true });
@@ -64,28 +81,34 @@ function walkCode(dir, out = []) {
   for (const e of entries) {
     if (e.name.startsWith('.') || ['node_modules', 'dist', 'release'].includes(e.name)) continue;
     const p = path.join(dir, e.name);
-    if (e.isDirectory()) walkCode(p, out);
-    else if (CODE_EXTS.has(path.extname(e.name))) out.push(p);
+    if (e.isDirectory()) walkCode(p, exts, out);
+    else if (hasCodeExt(e.name, exts)) out.push(p);
   }
   return out;
 }
 
-/** 信号源 1：src/ 下 TODO/FIXME 注释（每个 TODO 一张卡）。 */
-export function scanTodo(repoRoot) {
-  const srcDir = path.join(repoRoot, 'src');
-  if (!fs.existsSync(srcDir)) return [];
+/** 信号源 1：代码根（cfg.layout.codeRoots）下 TODO/FIXME 注释（每个 TODO 一张卡）。
+ *  收集扩展名与注释形态同经 cfg.layout（codeExts/commentSyntax；Python `# TODO` 即接入）。 */
+export function scanTodo(repoRoot, cfg = loadWorkflowConfig(repoRoot)) {
+  const layout = cfg.layout;
+  if (!layout.codeRoots.length) return [];
+  const todoRe = todoCommentRe(layout.commentSyntax);
   const todos = [];
-  for (const file of walkCode(srcDir)) {
-    let lines;
-    try {
-      lines = fs.readFileSync(file, 'utf8').split('\n');
-    } catch {
-      continue;
+  for (const root of layout.codeRoots) {
+    const dir = path.join(repoRoot, root);
+    if (!fs.existsSync(dir)) continue;
+    for (const file of walkCode(dir, layout.codeExts)) {
+      let lines;
+      try {
+        lines = fs.readFileSync(file, 'utf8').split('\n');
+      } catch {
+        continue;
+      }
+      lines.forEach((line, i) => {
+        const m = todoRe.exec(line);
+        if (m) todos.push({ file: path.relative(repoRoot, file).replace(/\\/g, '/'), line: i + 1, kind: m[1], text: sanitize(m[2], 200) });
+      });
     }
-    lines.forEach((line, i) => {
-      const m = TODO_RE.exec(line);
-      if (m) todos.push({ file: path.relative(repoRoot, file).replace(/\\/g, '/'), line: i + 1, kind: m[1], text: sanitize(m[2], 200) });
-    });
   }
   return todos.map((t) => ({
     id: `scan-todo-${sha8(t.file + t.text)}`,
@@ -98,31 +121,58 @@ export function scanTodo(repoRoot) {
   }));
 }
 
-/** 信号源 2：npm audit 漏洞（汇总为一张卡）。 */
-export function scanAudit(repoRoot) {
-  // Windows 的 npm 是 .cmd 包装，spawnSync 直调必 ENOENT——win32 走 shell（见 spawn-shell.mjs），
-  // 并经 shellCommandline 整串化消 DEP0190；unix 保持数组直调不变。
-  // 失败由下方 catch 归一为 skipped，但静默失效会掐断 nightly audit 信号源，这里必须能真跑起来
-  const [auditCmd, auditArgs] = shellCommandline('npm', ['audit', '--json'], process.platform === 'win32');
-  const r = spawnSync(auditCmd, auditArgs, shellSpawnOptions(process.platform, { cwd: repoRoot, encoding: 'utf8', timeout: 120_000 }));
+/** 信号源 2：依赖漏洞审计（cfg.securityScan：cmd 缺省 npm audit --json 历史行为；
+ *  format 只认 npm-audit / pip-audit 两种 JSON 口径。汇总为一张卡）。 */
+export function scanAudit(repoRoot, cfg = loadWorkflowConfig(repoRoot)) {
+  const sec = cfg.securityScan ?? { cmd: null, format: 'npm-audit' };
+  const label = sec.cmd ?? 'npm audit';
+  let r;
+  if (sec.cmd) {
+    // 自定义审计命令（完整 shell 串，如 "pip-audit -f json"）：按 shell 串跑——win32 本就
+    // 需要 shell，unix shell:true 与 runCmd 同款（命令来自 workflow.json，项目自管）
+    r = spawnSync(sec.cmd, { cwd: repoRoot, encoding: 'utf8', timeout: 120_000, stdio: ['ignore', 'pipe', 'pipe'], shell: true });
+  } else {
+    // Windows 的 npm 是 .cmd 包装，spawnSync 直调必 ENOENT——win32 走 shell（见 spawn-shell.mjs），
+    // 并经 shellCommandline 整串化消 DEP0190；unix 保持数组直调不变。
+    // 失败由下方 catch 归一为 skipped，但静默失效会掐断 nightly audit 信号源，这里必须能真跑起来
+    const [auditCmd, auditArgs] = shellCommandline('npm', ['audit', '--json'], process.platform === 'win32');
+    r = spawnSync(auditCmd, auditArgs, shellSpawnOptions(process.platform, { cwd: repoRoot, encoding: 'utf8', timeout: 120_000 }));
+  }
   let json;
   try {
     json = JSON.parse(r.stdout ?? '');
   } catch {
-    return { skipped: true, reason: 'npm audit 不可用（无网络或无 lockfile），跳过该信号源' };
+    return { skipped: true, reason: `${label} 不可用（无 JSON 输出——无网络或无 lockfile？），跳过该信号源` };
   }
-  const vulns = json.vulnerabilities ?? {};
-  const names = Object.keys(vulns).sort();
+  // 双口径解析：npm-audit = { vulnerabilities: { name: { severity } }, metadata.total }；
+  // pip-audit = [{ name, vulns: [...] }]（pip-audit --format json 的包数组，无 severity 档）
+  let names = [];
+  let items = '';
+  let total = 0;
+  let goalLabel = 'npm audit';
+  let hintFiles = ['package.json', 'package-lock.json'];
+  if (sec.format === 'pip-audit' || Array.isArray(json)) {
+    goalLabel = 'pip-audit';
+    hintFiles = ['pyproject.toml', 'requirements.txt'];
+    const pkgs = (Array.isArray(json) ? json : []).filter((p) => p && typeof p.name === 'string' && Array.isArray(p.vulns) && p.vulns.length);
+    names = pkgs.map((p) => p.name).sort();
+    items = names.map((n, i) => `${n}(${pkgs.find((p) => p.name === n).vulns.length})`).join(', ');
+    total = names.length;
+  } else {
+    const vulns = json.vulnerabilities ?? {};
+    names = Object.keys(vulns).sort();
+    items = names.map((n) => `${n}(${vulns[n].severity})`).join(', ');
+    total = json.metadata?.vulnerabilities?.total ?? names.length;
+  }
   if (!names.length) return [];
-  const items = names.map((n) => `${n}(${vulns[n].severity})`).join(', ');
   return [
     {
-      id: `scan-audit-${sha8(names.join(',') + ':' + (json.metadata?.vulnerabilities?.total ?? names.length))}`,
+      id: `scan-audit-${sha8(names.join(',') + ':' + total)}`,
       type: 'deps',
       priority: 'high',
-      files_hint: ['package.json', 'package-lock.json'],
-      goal: `修复 npm audit 报告的 ${names.length} 个依赖漏洞`,
-      acceptance: '- npm audit 不再报告这些漏洞（升级/替换/评估豁免并说明理由）',
+      files_hint: hintFiles,
+      goal: `修复 ${goalLabel} 报告的 ${names.length} 个依赖漏洞`,
+      acceptance: `- ${goalLabel} 不再报告这些漏洞（升级/替换/评估豁免并说明理由）`,
       background: `巡检发现依赖漏洞：${sanitize(items, 400)}`,
     },
   ];
@@ -193,12 +243,14 @@ function defaultGhRun(gh, args, cwd) {
   return spawnSync(gh, args, { cwd, encoding: 'utf8', timeout: 30_000 });
 }
 
-/** 信号源 5：docs/ops/known-issues.md 未修条目（已知问题账本 → 提案）。容错解析总览表
- *  `| ID | 级别 | 位置 | 一句话 | 状态 |` 行：状态列含 ☑/已修/已闭环 跳过、含「暂缓」
- *  跳过（人工已裁决维持，自主提案不得推翻）。文件缺失/损坏 = 无该信号源（多数仓库
- *  没有这本账，静默跳过不告警）。 */
-export function scanKnownIssues(repoRoot) {
-  const file = path.join(repoRoot, 'docs', 'ops', 'known-issues.md');
+/** 信号源 5：已知问题账本（cfg.knownIssuesDoc，缺省 null = 不巡检——多数仓库没有这本账）
+ *  的未修条目 → 提案。容错解析总览表 `| ID | 级别 | 位置 | 一句话 | 状态 |` 行：状态列含
+ *  ☑/已修/已闭环 跳过、含「暂缓」跳过（人工已裁决维持，自主提案不得推翻）。
+ *  位置列的文件线索按 cfg.layout.codeExts 提取；文件缺失/损坏 = 无该信号源，静默跳过不告警。 */
+export function scanKnownIssues(repoRoot, cfg = loadWorkflowConfig(repoRoot)) {
+  const rel = cfg.knownIssuesDoc;
+  if (!rel) return [];
+  const file = path.join(repoRoot, rel);
   if (!fs.existsSync(file)) return [];
   let text;
   try {
@@ -206,6 +258,9 @@ export function scanKnownIssues(repoRoot) {
   } catch {
     return [];
   }
+  const alt = extAlternation(cfg.layout.codeExts);
+  const hintRe = alt ? new RegExp(`[\\w./\\\\-]+\\.(?:${alt})`) : null;
+  const codeRootGlob = `${String(cfg.layout.codeRoots[0] ?? 'src').replace(/\/+$/, '')}/**`;
   const cards = [];
   for (const line of text.split('\n')) {
     const m = /^\|\s*([A-Za-z]+-\d+)\s*\|/.exec(line);
@@ -215,14 +270,14 @@ export function scanKnownIssues(repoRoot) {
     // cells：[ID, 级别, 位置, 一句话, 状态]（宽松取用——列数可能因条目而异）
     const where = cells[2] ?? '';
     const what = cells[3] ?? line;
-    const fileHint = /[\w./\\-]+\.(?:ts|mts|cts|js|mjs|cjs|jsx|tsx)/.exec(where)?.[0]?.replace(/\\/g, '/');
+    const fileHint = hintRe ? hintRe.exec(where)?.[0]?.replace(/\\/g, '/') : null;
     cards.push({
       id: `scan-ki-${m[1].toLowerCase()}`,
       type: 'refactor',
       priority: 'normal',
-      files_hint: [fileHint ?? 'src/**'],
+      files_hint: [fileHint ?? codeRootGlob],
       goal: `处理已知问题 ${m[1]}：${sanitize(what, 160)}`,
-      acceptance: `- ${m[1]} 项按账本维护约定闭环：修复后在 docs/ops/known-issues.md 勾选该项并标注日期与 commit`,
+      acceptance: `- ${m[1]} 项按账本维护约定闭环：修复后在 ${rel} 勾选该项并标注日期与 commit`,
       background: `巡检发现已知问题账本未修条目：${sanitize(where, 120)} — ${sanitize(what, 300)}`,
     });
   }
@@ -322,8 +377,10 @@ export function scanCI(repoRoot, opts = {}) {
   }
   if (!/github\.com[:/]/i.test(remote.trim())) return { skipped: true, reason: 'origin 非 GitHub 远端，跳过 CI 信号源' };
   const branch = opts.baseBranch ?? 'main';
+  // CI workflow 名（cfg.ci.workflowName，缺省 "test" 历史行为）
+  const wf = (opts.workflowName ?? loadWorkflowConfig(repoRoot).ci.workflowName ?? 'test').trim() || 'test';
   const gh = opts.gh ?? process.env.ORCH_GH_CLI ?? 'gh';
-  const r = (opts.run ?? defaultGhRun)(gh, ['run', 'list', '--workflow', 'test', '--branch', branch, '--limit', '30', '--json', 'databaseId,headSha,displayTitle,conclusion'], repoRoot);
+  const r = (opts.run ?? defaultGhRun)(gh, ['run', 'list', '--workflow', wf, '--branch', branch, '--limit', '30', '--json', 'databaseId,headSha,displayTitle,conclusion'], repoRoot);
   if (r.status !== 0) {
     return { skipped: true, reason: `gh run list 不可用（未安装 gh 或未 gh auth login？）：${sanitize(r.stderr || '', 120) || `exit ${r.status}`}` };
   }
@@ -337,7 +394,7 @@ export function scanCI(repoRoot, opts = {}) {
   if (!streak.firstRun) return [];
   const covered = openCiCards(repoRoot).find((c) => cardCoversStreak(c.text, streak.runs));
   if (covered) {
-    return { skipped: true, reason: `CI 失败 streak 已有在途卡 ${covered.id}，跳过开卡（去重键：test workflow+${branch}+streak 首个 run）` };
+    return { skipped: true, reason: `CI 失败 streak 已有在途卡 ${covered.id}，跳过开卡（去重键：${wf} workflow+${branch}+streak 首个 run）` };
   }
   const shortSha = String(streak.firstRun.headSha).slice(0, 8);
   return [
@@ -346,9 +403,9 @@ export function scanCI(repoRoot, opts = {}) {
       type: 'bugfix',
       priority: 'high',
       files_hint: ['src/**', 'test/**'],
-      goal: `修复主干（${branch}）test 失败 run #${streak.firstRun.databaseId}`,
-      acceptance: `- 失败测试修复；对应提交 ${shortSha} 上的 test workflow 全绿`,
-      background: `巡检发现主干 test 失败：连续 ${streak.runs.length} 个 run 失败（streak 首个 run ${streak.firstRun.databaseId}：${sanitize(streak.firstRun.displayTitle ?? '', 160)}，head ${streak.firstRun.headSha}）`,
+      goal: `修复主干（${branch}）${wf} 失败 run #${streak.firstRun.databaseId}`,
+      acceptance: `- 失败测试修复；对应提交 ${shortSha} 上的 ${wf} workflow 全绿`,
+      background: `巡检发现主干 ${wf} 失败：连续 ${streak.runs.length} 个 run 失败（streak 首个 run ${streak.firstRun.databaseId}：${sanitize(streak.firstRun.displayTitle ?? '', 160)}，head ${streak.firstRun.headSha}）`,
     },
   ];
 }

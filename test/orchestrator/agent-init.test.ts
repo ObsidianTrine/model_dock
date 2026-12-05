@@ -23,8 +23,8 @@ function runInit(fixture: string, args: string[] = []): RunResult {
   return { status: r.status ?? 1, stdout: r.stdout ?? '', stderr: r.stderr ?? '' }
 }
 
-/** 最小目标项目夹具：.agents/scripts 占位（init 只探测存在性）+ 可选 package.json / lockfile / .github。 */
-function mkFixture(opts: { packageJson?: Record<string, unknown>; lockfile?: string; github?: boolean; zcode?: string; claude?: string; agentsMd?: boolean } = {}): { root: string; cleanup: () => void } {
+/** 最小目标项目夹具：.agents/scripts 占位（init 只探测存在性）+ 可选 package.json / lockfile / .github / 任意附加文件。 */
+function mkFixture(opts: { packageJson?: Record<string, unknown>; lockfile?: string; github?: boolean; zcode?: string; claude?: string; agentsMd?: boolean; extraFiles?: string[] } = {}): { root: string; cleanup: () => void } {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-init-'))
   fs.mkdirSync(path.join(root, '.agents', 'scripts'), { recursive: true })
   fs.writeFileSync(path.join(root, '.agents', 'scripts', 'feature-branch.mjs'), '// fixture stub\n')
@@ -40,6 +40,10 @@ function mkFixture(opts: { packageJson?: Record<string, unknown>; lockfile?: str
     fs.writeFileSync(path.join(root, '.claude', 'settings.json'), opts.claude)
   }
   if (opts.agentsMd) fs.writeFileSync(path.join(root, 'AGENTS.md'), '# 既有指南\n')
+  for (const rel of opts.extraFiles ?? []) {
+    fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true })
+    fs.writeFileSync(path.join(root, rel), '')
+  }
   return { root, cleanup: () => fs.rmSync(root, { recursive: true, force: true }) }
 }
 
@@ -86,6 +90,72 @@ describe('agent-init > workflow.json 生成', () => {
       expect(cfg.protectedPorts).toEqual(['7000', '7001'])
       expect(cfg.reviewNotes).toBe('端口 7000 红线')
       expect(cfg.envPrefix).toBe('MYTEAM')
+    } finally {
+      f.cleanup()
+    }
+  })
+
+  it('语言生态探测（descriptor v2）：pyproject.toml → pytest/uv sync；CMakeLists.txt → cmake 族；--flag 仍可覆盖', () => {
+    const py = mkFixture({ extraFiles: ['pyproject.toml'] })
+    try {
+      const r = runInit(py.root, ['--defaults'])
+      expect(r.status).toBe(0)
+      const cfg = readJson(path.join(py.root, '.agents', 'workflow.json'))
+      expect(cfg.testCmd).toBe('pytest')
+      expect(cfg.setupCmd).toBe('uv sync')
+      expect(cfg.buildCmd).toBeUndefined() // Python 缺省无构建门禁
+      expect(cfg.packageManager).toBeUndefined() // 'none' 不落键
+    } finally {
+      py.cleanup()
+    }
+    const setupPy = mkFixture({ extraFiles: ['setup.py'] })
+    try {
+      const r = runInit(setupPy.root, ['--defaults'])
+      expect(r.status).toBe(0)
+      const cfg = readJson(path.join(setupPy.root, '.agents', 'workflow.json'))
+      expect(cfg.testCmd).toBe('pytest') // setup.py 也是 Python 探测标记
+    } finally {
+      setupPy.cleanup()
+    }
+    const cpp = mkFixture({ extraFiles: ['CMakeLists.txt'] })
+    try {
+      const r = runInit(cpp.root, ['--defaults'])
+      expect(r.status).toBe(0)
+      const cfg = readJson(path.join(cpp.root, '.agents', 'workflow.json'))
+      expect(cfg.testCmd).toContain('ctest')
+      expect(cfg.setupCmd).toContain('cmake -S')
+      expect(cfg.buildCmd).toContain('cmake --build')
+      // 显式 flag 优先于语言缺省
+      const r2 = runInit(cpp.root, ['--defaults', '--force', '--test-cmd', 'custom-test-runner'])
+      expect(r2.status).toBe(0)
+      expect(readJson(path.join(cpp.root, '.agents', 'workflow.json')).testCmd).toBe('custom-test-runner')
+    } finally {
+      cpp.cleanup()
+    }
+    const meson = mkFixture({ extraFiles: ['meson.build'] })
+    try {
+      const r = runInit(meson.root, ['--defaults'])
+      expect(r.status).toBe(0)
+      const cfg = readJson(path.join(meson.root, '.agents', 'workflow.json'))
+      expect(cfg.testCmd).toContain('meson test')
+      expect(cfg.setupCmd).toContain('meson setup')
+    } finally {
+      meson.cleanup()
+    }
+  })
+
+  it('无探测结果 + --defaults：不再生成字面量 npm test（不写 testCmd 键 + 收尾提示）', () => {
+    const f = mkFixture() // 无 package.json / lockfile / 语言标记
+    try {
+      const r = runInit(f.root, ['--defaults'])
+      expect(r.status).toBe(0)
+      const cfg = readJson(path.join(f.root, '.agents', 'workflow.json'))
+      expect(cfg.testCmd).toBeUndefined()
+      expect(r.stdout).toContain('testCmd 未配置')
+      // AGENTS.md 骨架测试命令位留占位符，不出现 npm 字面
+      const md = fs.readFileSync(path.join(f.root, 'AGENTS.md'), 'utf8')
+      expect(md).toContain('<!-- testCmd -->')
+      expect(md).not.toContain('npm test')
     } finally {
       f.cleanup()
     }

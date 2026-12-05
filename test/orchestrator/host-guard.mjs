@@ -13,7 +13,7 @@
 // bench-ship-* 卡在套件窗口内流转 + 清 worktree，fail-closed 照红但报错无法机器区分
 // 「编排器撞窗」vs「套件真越界」）：teardown 对账发现漂移时，探测宿主仓活跃任务锁
 // （.run-<id>.lock 心跳判活）——有活跃 worker 即在报错前置 [orchestrator-collision]
-// 归因段并落 node_modules/.orch-collision.flag marker（feature-branch finish 门禁失败
+// 归因段并落编排器运行态目录的 .orch-collision.flag marker（feature-branch finish 门禁失败
 // 后读它决定「等待重试」的机器契约）；无则消息与行为维持现状、绝不写 marker。
 // 两种情况都照旧 throw：归因 ≠ 放行，fail-closed 不变。
 
@@ -165,13 +165,15 @@ export function scanLiveTaskLocks(repoRoot) {
 }
 
 /** 撞窗 marker（机器契约）：feature-branch finish 门禁失败后读它决定「等待重试」。
- *  落 process.cwd()/node_modules/——finish 场景必然存在且被 gitignore。写入失败静默：
- *  归因消息已足够人读诊断，marker 丢不得影响 fail-closed 本体。 */
+ *  落 process.cwd() 的编排器运行态目录 .agents/orchestrator/（描述符派生路径，与 finish
+ *  读侧 <worktree>/.agents/orchestrator/.orch-collision.flag 对接；queue/logs 等簿记面
+ *  不进提交，不弄脏 worktree 状态）。写入失败静默：归因消息已足够人读诊断，marker 丢
+ *  不得影响 fail-closed 本体。 */
 function writeCollisionMarker(liveLocks) {
   try {
-    fs.mkdirSync(path.join(process.cwd(), 'node_modules'), { recursive: true });
+    fs.mkdirSync(path.join(process.cwd(), '.agents', 'orchestrator'), { recursive: true });
     fs.writeFileSync(
-      path.join(process.cwd(), 'node_modules', '.orch-collision.flag'),
+      path.join(process.cwd(), '.agents', 'orchestrator', '.orch-collision.flag'),
       JSON.stringify({
         at: Date.now(),
         summary: `宿主仓在套件窗口内被改动，且探测到 ${liveLocks.length} 个活跃编排器任务锁：疑似编排器撞窗（非套件越界），等其静默后重跑 finish。`,

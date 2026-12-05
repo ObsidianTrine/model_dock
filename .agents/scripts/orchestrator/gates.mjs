@@ -9,6 +9,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadWorkflowConfig, isNpmFamily } from '../workflow-config.mjs';
+import { pathUnderRoots } from './layout.mjs';
 import { killTree } from './kill-tree.mjs';
 
 export class GateError extends Error {
@@ -208,13 +209,13 @@ export async function gateUiCheck(cwd, uiCheckCmd = loadWorkflowConfig().uiCheck
 }
 
 /**
- * port_scan：只扫 src/** 的新增行里的 listen/端口绑定模式（docs 5.7——
+ * port_scan：只扫代码根（cfg.layout.codeRoots）新增行里的 listen/端口绑定模式（docs 5.7——
  * 测试与文档合法提及受保护端口不算红线，红线是"让服务监听保护端口"）。
  * 端口清单来自 workflow.json protectedPorts（可显式注入）；空 = 跳过。
  */
-export function gatePortScan(cwd, baseBranch = 'develop', ports = loadWorkflowConfig().protectedPorts) {
+export function gatePortScan(cwd, baseBranch = 'develop', ports = loadWorkflowConfig().protectedPorts, layout = loadWorkflowConfig().layout) {
   if (!ports.length) return { ok: true, skipped: true, scanned: 0 };
-  const lines = addedLines(cwd, baseBranch).filter((l) => l.file.startsWith('src/'));
+  const lines = addedLines(cwd, baseBranch).filter((l) => pathUnderRoots(l.file, layout.codeRoots));
   const alt = ports.join('|');
   const patterns = [
     new RegExp(`listen\\s*\\(\\s*['"\`]?(?:${alt})\\b`),
@@ -225,7 +226,7 @@ export function gatePortScan(cwd, baseBranch = 'develop', ports = loadWorkflowCo
   for (const { file, text } of lines) {
     for (const re of patterns) {
       if (re.test(text)) {
-        throw new GateError('port_scan', `src/ 新增行命中受保护端口红线（${ports.join('/')}）：${file}: ${text.trim()}`);
+        throw new GateError('port_scan', `代码新增行命中受保护端口红线（${ports.join('/')}）：${file}: ${text.trim()}`);
       }
     }
   }

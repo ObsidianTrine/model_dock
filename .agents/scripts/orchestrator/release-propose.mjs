@@ -1,5 +1,5 @@
 // release-propose.mjs — 发版提案（release-please 形态的触发层，Phase 2 展望项落地）。
-// 自动做三件事：盘点上个 tag..develop 的内容提交、按 conventional 前缀推 semver 档位、
+// 自动做三件事：盘点上个 tag..<cfg.baseBranch> 的内容提交、按 conventional 前缀推 semver 档位、
 // 核对 CHANGELOG「未发布」段找疑似漏记，产出提案文件（建议版本 + CHANGELOG 草稿 +
 // 下一步指引）。**纯只读仓库**：不写 CHANGELOG.md、不提交、不打 tag——发布是不可逆的
 // 公开动作（release.md 红线），版本号决定权永远在人：用户确认后说「发布 vX.Y.Z」，
@@ -9,6 +9,8 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { toIsoLocal } from './events.mjs';
+import { pathUnderRoots } from './layout.mjs';
+import { loadWorkflowConfig } from '../workflow-config.mjs';
 
 // git 提交记录分隔符（\x1f/\x1e 是控制字符，正常提交信息不会出现，稳定切开）
 const FS = '\x1f';
@@ -96,7 +98,10 @@ function cmpVersion(a, b) {
   return 0;
 }
 
-/** 提取 CHANGELOG「未发布」段（Keep a Changelog 格式：## [未发布] 到下一个 ## 之间）。 */
+/** 提取 CHANGELOG「未发布」段（Keep a Changelog 格式：## [未发布] 到下一个 ## 之间）。
+ *  留拍板（2026-12-05 dockmaster-hardcode-fixes 卡 2）：中文段头「未发布」是项目面文案
+ *  （各项目 CHANGELOG 语言/段名各异，英文仓多写 Unreleased），通用化属产品决策——
+ *  维持中文段头不动，是否归描述符键待船东拍板。 */
 export function extractUnreleased(changelogText) {
   const m = /^## \[?未发布\]?[^\n]*$/m.exec(changelogText);
   if (!m) return null;
@@ -113,14 +118,18 @@ function mentionedInUnreleased(desc, unreleased) {
   return norm(unreleased).includes(norm(desc).slice(0, 12));
 }
 
-/** 产品面判定（2026-10-29 用户决策）：CHANGELOG 只写 ModelDock 产品功能——仓库基建
+/** 产品面判定（2026-10-29 用户决策）：CHANGELOG 只写产品功能——仓库基建
  *  （agent 工具链 / CI / 开发者文档 / 测试基建 / 开发脚本）不进 CHANGELOG 草稿、不计 semver 档位。
  *  按触碰文件白名单分类：触碰任一产品路径 = 产品侧；只动基建路径 = 基建；空提交看不了路径，从产品（宁多勿漏，人工收口兜底）。
- *  产品路径 = 随程序分发的面：src/**、托盘源码 scripts/tray/**、Windows 安装器目录
- *  scripts/installer/**、生产依赖清单 package.json / package-lock.json / sea-config.json。
- *  （scripts/ 其余是开发工具——实测踩中：cd09641 只动 installer.iss，把 scripts/ 整体当基建
- *  会把「Windows 安装强关」修复错判成基建踢出 CHANGELOG。） */
-const PRODUCT_PATH_RE = /^(?:src\/|scripts\/tray\/|scripts\/installer\/|package\.json$|package-lock\.json$|sea-config\.json$)/;
+ *  「产品路径」随项目而异，住在 workflow.json productPaths（2026-12-05 descriptor v2 归键；
+ *  缺省 [] = 全部提交按产品面计的保守缺省，宁多勿漏人工收口）。目录条目按目录前缀匹配、
+ *  文件条目精确相等（pathUnderRoots 语义）。（实证教训留档：本仓库 scripts/ 其余是开发
+ *  工具，cd09641 只动安装器脚本，把 scripts/ 整体当基建会把「Windows 安装强关」修复
+ *  错判成基建踢出 CHANGELOG——安装器目录须显式进 productPaths。） */
+function isProductPath(f, productPaths) {
+  if (!productPaths.length) return true; // 未配置 = 全部按产品面计（保守缺省）
+  return productPaths.some((p) => pathUnderRoots(f, [p]));
+}
 
 /** hash → 触碰文件列表。分隔符放行首（%x1e%h）：--name-only 的文件列表跟在 hash 行之后、
  *  与下一条 hash 之间无分隔——若把分隔符放行尾（%h%x1e），本提交的文件会错位配给下一提交
@@ -136,10 +145,11 @@ export function commitFiles(repoRoot, range) {
   return map;
 }
 
-/** 单提交产品侧判定：触碰产品路径 = true；无文件信息（空提交/解析缺） = true（宁多勿漏）；仅基建路径 = false。 */
-export function isProductCommit(commit, files) {
+/** 单提交产品侧判定：触碰产品路径 = true；无文件信息（空提交/解析缺） = true（宁多勿漏）；仅基建路径 = false。
+ *  productPaths 可显式注入（测试/repoRoot 锚定场景），缺省读脚本锚定配置。 */
+export function isProductCommit(commit, files, productPaths = loadWorkflowConfig().productPaths) {
   if (!files || files.length === 0) return true;
-  return files.some((f) => PRODUCT_PATH_RE.test(f));
+  return files.some((f) => isProductPath(String(f).replace(/\\/g, '/'), productPaths));
 }
 
 /**
@@ -151,9 +161,11 @@ export function proposeRelease(repoRoot, opts = {}) {
   if (!base) {
     throw new Error('仓库没有任何 v* 版本 tag，无法定位盘点基线。首个版本请按 .agents/workflows/release.md 人工发布。');
   }
+  const cfg = loadWorkflowConfig(repoRoot);
+  const branch = opts.baseBranch ?? cfg.baseBranch ?? 'develop';
 
-  // 盘点：上个 tag..develop 的内容提交（merge 节点不算，与 release.md 步骤 1 同口径）
-  const raw = git(repoRoot, ['log', `${base}..develop`, '--no-merges', `--format=%h${FS}%s${FS}%b${RS}`]);
+  // 盘点：上个 tag..<baseBranch> 的内容提交（merge 节点不算，与 release.md 步骤 1 同口径）
+  const raw = git(repoRoot, ['log', `${base}..${branch}`, '--no-merges', `--format=%h${FS}%s${FS}%b${RS}`]);
   const commits = raw
     .split(RS)
     .map((rec) => rec.replace(/^\n+/, ''))
@@ -169,7 +181,7 @@ export function proposeRelease(repoRoot, opts = {}) {
 
   // 产品/基建分类：semver 信号与 CHANGELOG 草稿只认产品侧（用户决策 2026-10-29）；
   // 基建提交仍进盘点清单备查（查漏查杂需要全量），但标明不进 CHANGELOG。
-  const files = commitFiles(repoRoot, `${base}..develop`);
+  const files = commitFiles(repoRoot, `${base}..${branch}`);
   const product = [];
   const infra = [];
   for (const c of commits) {
@@ -224,10 +236,11 @@ export function proposeRelease(repoRoot, opts = {}) {
   const stamp = toIsoLocal().replace(/[-:T]/g, '').slice(0, 12); // YYYYMMDDHHmm
   const proposalPath = path.join(dir, `${tag}-proposal-${stamp}.md`);
   const repoBase = githubRepoBase(repoRoot);
-  fs.writeFileSync(proposalPath, renderProposal({ base, tag, suggested, level, counts, product, infra, unreleased, localTaken, remoteTaken, repoBase }));
+  fs.writeFileSync(proposalPath, renderProposal({ base, branch, tag, suggested, level, counts, product, infra, unreleased, localTaken, remoteTaken, repoBase }));
 
   return {
     base,
+    branch,
     suggested,
     level,
     counts,
@@ -259,7 +272,7 @@ function renderProposal(p) {
   lines.push('## 盘点清单');
   lines.push('');
   if (p.product.length || p.infra.length) {
-    lines.push(`（${p.base}..develop 共 ${p.product.length + p.infra.length} 条内容提交，merge 节点不算）`);
+    lines.push(`（${p.base}..${p.branch} 共 ${p.product.length + p.infra.length} 条内容提交，merge 节点不算）`);
     lines.push('');
     if (p.product.length) {
       lines.push('### 产品侧（进 CHANGELOG 草稿）');
@@ -292,7 +305,7 @@ function renderProposal(p) {
       lines.push('');
     }
   } else {
-    lines.push(`（${p.base}..develop 无内容提交——仅有 CHANGELOG「未发布」段内容，请人工确认这些改动的来源提交是否已全部入库）`);
+    lines.push(`（${p.base}..${p.branch} 无内容提交——仅有 CHANGELOG「未发布」段内容，请人工确认这些改动的来源提交是否已全部入库）`);
     lines.push('');
   }
   lines.push('## CHANGELOG 草稿（收口时人工润色，规范见 .agents/conventions/docs-writing.md）');
@@ -311,7 +324,7 @@ function renderProposal(p) {
   lines.push('');
   lines.push('## 下一步');
   lines.push('');
-  lines.push(`1. 按草稿在 develop 上收口 CHANGELOG（未发布段归并为 [${p.suggested}] 段 + 链接表补行）`);
+  lines.push(`1. 按草稿在 ${p.branch} 上收口 CHANGELOG（未发布段归并为 [${p.suggested}] 段 + 链接表补行）`);
   lines.push(`2. 对 agent 说「发布 ${p.tag}」→ .agents/workflows/release.md「代理发布」执行序（门禁 → 合并 → CI → tag → 验证）`);
   lines.push('');
   return lines.join('\n');
