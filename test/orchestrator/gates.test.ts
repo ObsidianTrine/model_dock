@@ -81,6 +81,21 @@ describe('orchestrator gates > port_scan（限定 src/**）', () => {
       repo.cleanup()
     }
   })
+
+  it('layout 注入：扫描面随 cfg.layout.codeRoots（descriptor v2）——lib/ 代码根被扫、src/ 不再被扫', () => {
+    const repo = mkRepo()
+    try {
+      featureCommit(repo.root, {
+        'lib/bad.py': `s = listen('0.0.0.0', 8687)\n`,
+        'src/ok.ts': `s.listen(8687, '127.0.0.1')\n`, // 不在新代码根内：合法提及不触发红线
+      })
+      const pyLayout = { codeRoots: ['lib/'], testRoots: ['test/'], docRoots: ['docs/'], codeExts: ['.py'], commentSyntax: ['#'] }
+      expect(() => gatePortScan(repo.root, 'develop', ['8687'], pyLayout)).toThrowError(/port_scan.*8687/)
+      expect(gatePortScan(repo.root, 'develop', ['8687'], { ...pyLayout, codeRoots: ['elsewhere/'] })).toMatchObject({ ok: true })
+    } finally {
+      repo.cleanup()
+    }
+  })
 })
 
 describe('orchestrator gates > native_scan', () => {

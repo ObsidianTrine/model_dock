@@ -2,8 +2,8 @@
 // 做卡片流转/worktree 清理，宿主仓 host-guard 哨兵对账 fail-closed 必红。修复两方向
 // （全程互斥持锁方案已被否决：编排器 mutation 散布全 run 生命周期，持锁会饿死并发 finish）：
 //   ① finish 门禁开跑前预检活跃任务锁 → 秒级拒绝（不白烧套件）；AGENTS_ALLOW_COLLISION_WINDOW=1 豁免；
-//   ② host-guard 归因命中时落 marker（worktree 的 node_modules/.orch-collision.flag，机器契约，
-//      字面量与 host-guard.mjs 对接）→ finish 门禁红时读到新鲜 marker → 等编排器静默
+//   ② host-guard 归因命中时落 marker（worktree 编排器运行态目录的 .orch-collision.flag，
+//      机器契约，路径与 host-guard.mjs 对接）→ finish 门禁红时读到新鲜 marker → 等编排器静默
 //      → 自动重跑门禁一次；重跑仍红且 marker 再现 → die 不再重试。
 // 子进程跑真实 feature-branch.mjs；场景经 STUB_MODE 驱动的 stub 门禁 + 手工伪造锁文件
 // （不真起持锁进程）。stub 门禁 commit 进临时仓 develop，testCmd 以 worktree 为 cwd
@@ -18,8 +18,8 @@ import { killTree } from '../../.agents/scripts/orchestrator/kill-tree.mjs'
 
 const norm = (s: string) => s.replace(/\r\n/g, '\n')
 
-// stub 门禁：按 STUB_MODE 驱动撞窗场景；cwd = worktree，marker 落 <wt>/node_modules/
-// （契约路径）。attempts 计数也放 node_modules/（gitignored，不脏 worktree 提交检查）。
+// stub 门禁：按 STUB_MODE 驱动撞窗场景；cwd = worktree，marker 落 <wt>/.agents/orchestrator/
+// （契约路径，同 host-guard.mjs）。attempts 计数放 node_modules/（gitignored，不脏 worktree）。
 // 注意整份源码内不用反引号与 ${}（本文件以模板字符串内联，避免转义地狱）。
 const STUB_SRC = `// 测试 stub 门禁（finish-collision.test.ts 专用）：行为由 STUB_MODE env 驱动。
 import fs from 'node:fs'
@@ -35,9 +35,11 @@ const n = prev + 1
 fs.writeFileSync(attemptsFile, String(n))
 
 const mode = process.env.STUB_MODE || 'pass'
-const marker = path.join(nm, '.orch-collision.flag')
+const runtimeDir = path.join(process.cwd(), '.agents', 'orchestrator')
+const marker = path.join(runtimeDir, '.orch-collision.flag')
 
 function writeMarker(summary, ageMs) {
+  fs.mkdirSync(runtimeDir, { recursive: true })
   fs.writeFileSync(marker, JSON.stringify({
     at: Date.now() - (ageMs || 0),
     summary,
@@ -129,7 +131,7 @@ function writeLiveLock(repo: string, taskId: string) {
   }))
 }
 
-const markerOf = (repo: string, task: string) => path.join(repo, '.agents', 'worktrees', task, 'node_modules', '.orch-collision.flag')
+const markerOf = (repo: string, task: string) => path.join(repo, '.agents', 'worktrees', task, '.agents', 'orchestrator', '.orch-collision.flag')
 const attemptsOf = (repo: string, task: string) => path.join(repo, '.agents', 'worktrees', task, 'node_modules', '.stub-attempts')
 
 // —— 撞窗等待期间 finish 锁的存活与归属（DM-04）——

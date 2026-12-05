@@ -87,4 +87,44 @@ describe('orchestrator deps > installWorkspaceDeps', () => {
       fs.rmSync(dir, { recursive: true, force: true })
     }
   })
+
+  it('非 npm 项目（无 lockfile）+ setupCmd → 跑 setupCmd 兜底（shell 串整体执行）；失败附 setupCmd 指引', () => {
+    // 纯 Python 形态夹具：无 package.json / package-lock.json
+    const py = fs.mkdtempSync(path.join(os.tmpdir(), 'orch-deps-py-'))
+    try {
+      const raw: unknown[][] = []
+      const spy = ((...a: unknown[]) => { raw.push(a); return { status: 0 } }) as never
+      installWorkspaceDeps(py, 't6', { spawnFn: spy, setupCmd: 'uv sync' })
+      expect(raw).toHaveLength(1)
+      expect(raw[0][0]).toBe('uv sync') // shell 串整体跑，无 argv 拆分（spawnFn 两参形态）
+      expect(raw[0][1]).toMatchObject({ cwd: py, shell: true, stdio: 'inherit' })
+
+      const fail = ((_cmd: string, _args: string[], _opts: Record<string, unknown>) => ({ status: 3 })) as never
+      expect(() => installWorkspaceDeps(py, 't7', { spawnFn: fail, setupCmd: 'uv sync', die: (msg: string) => { throw new Error(msg) } })).toThrow(/setupCmd/)
+    } finally {
+      fs.rmSync(py, { recursive: true, force: true })
+    }
+  })
+
+  it('npm 项目（lockfile 在场）不落 setupCmd 兜底：npm ci 优先；setupCmd 空白串等同未配置', () => {
+    const dir = mkWorktree()
+    try {
+      const calls: SpawnCall[] = []
+      installWorkspaceDeps(dir, 't8', { spawnFn: recordingSpawn(calls), setupCmd: 'npm ci --prefer-offline' })
+      expect(calls).toHaveLength(1)
+      expect(calls[0].cmd).toBe('npm')
+      expect(calls[0].args).toEqual(['ci', '--no-fund', '--no-audit'])
+
+      const noLock = mkWorktree(false)
+      try {
+        const calls2: SpawnCall[] = []
+        installWorkspaceDeps(noLock, 't9', { spawnFn: recordingSpawn(calls2), setupCmd: '   ' })
+        expect(calls2).toHaveLength(0)
+      } finally {
+        fs.rmSync(noLock, { recursive: true, force: true })
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
 })

@@ -1,15 +1,15 @@
 {
   "_comment": "portability-lint 棘轮基线：引擎代码项目字面量存量计数，只降不升——修复后顺手下调（node .agents/scripts/portability-lint.mjs --update-baseline 重生成）。",
   "totals": {
-    "modeldock": 109,
-    "port-8687": 10,
+    "modeldock": 106,
+    "port-8687": 6,
     "port-8890": 3,
-    "known-issues-md": 4,
-    "docs-ops": 2,
-    "src-cli": 3,
-    "src-gateway": 13,
-    "scripts-tray": 1,
-    "scripts-installer": 1,
-    "sea-config": 2
+    "known-issues-md": 0,
+    "docs-ops": 0,
+    "src-cli": 0,
+    "src-gateway": 11,
+    "scripts-tray": 0,
+    "scripts-installer": 0,
+    "sea-config": 0
   }
 }

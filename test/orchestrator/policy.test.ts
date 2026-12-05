@@ -301,6 +301,21 @@ describe('policy.mjs > 改动分级（classifyChange，Phase 2 自动合并裁�
     expect(classifyChange(['src/cli.ts'], { corePaths: [], releasePaths: [] }).level).toBe('L1') // 注入空配置 → 当普通 src
   })
 
+  it('layout 注入：代码/测试/文档根随项目布局（descriptor v2）；部分 cfg 注入回落 node-ts 缺省', () => {
+    const py = {
+      corePaths: [],
+      releasePaths: [],
+      layout: { codeRoots: ['lib/'], testRoots: ['tests/'], docRoots: ['doc/'] },
+    }
+    expect(classifyChange(['lib/db/pool.py'], py).level).toBe('L1') // 代码根 → L1
+    expect(classifyChange(['tests/test_pool.py'], py).level).toBe('L0') // 测试根 → L0
+    expect(classifyChange(['doc/guide.md'], py).level).toBe('L0') // 文档根 → L0
+    expect(classifyChange(['src/legacy.ts'], py).level).toBe('L2') // 不在新布局内 → 保守归高
+    // 部分注入（无 layout 键，既有测试形态）→ 回落 node-ts 历史形态，零行为变化
+    expect(classifyChange(['src/a.ts'], { corePaths: [], releasePaths: [] }).level).toBe('L1')
+    expect(classifyChange(['test/a.test.ts'], { corePaths: [], releasePaths: [] }).level).toBe('L0')
+  })
+
   it('L3：发布流水线', () => {
     expect(classifyChange(['.github/workflows/release.yml']).level).toBe('L3')
     expect(classifyChange(['scripts/build/build-sea.mjs']).level).toBe('L3')

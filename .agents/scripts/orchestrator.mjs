@@ -333,9 +333,10 @@ function ensureWorktree(repoRoot, taskId) {
 
 /**
  * worktree 依赖准备：见 orchestrator/deps.mjs（可注入 spawnFn 供单测）。
+ * setupCmd 经描述符下发（descriptor v2）：无 package-lock 的非 npm 项目按 setupCmd 兜底装依赖。
  */
-function installWorkspaceDeps(worktree, taskId) {
-  return installWorkspaceDepsImpl(worktree, taskId, { log, die });
+function installWorkspaceDeps(worktree, taskId, setupCmd = null) {
+  return installWorkspaceDepsImpl(worktree, taskId, { log, die, setupCmd });
 }
 
 // ---------------------------------------------------------------------------
@@ -598,7 +599,7 @@ export async function cmdRun(repoRoot, taskId, opts) {
   }
 
   const worktree = ensureWorktree(repoRoot, taskId);
-  installWorkspaceDeps(worktree, taskId);
+  installWorkspaceDeps(worktree, taskId, cfg.setupCmd);
   copySpecArtifacts(repoRoot, worktree, meta);
   appendEvent(qdir, 'worktree_ready', { path: worktree, branch: `feature/${taskId}` });
 
@@ -1267,7 +1268,7 @@ export async function cmdRun(repoRoot, taskId, opts) {
 
       // 红线门禁：直接 failed，不可调试（未配置的红线在门禁内 skipped 返回，仍记 pass 事件）
       try {
-        const portResult = gatePortScan(worktree, baseBranch, cfg.protectedPorts);
+        const portResult = gatePortScan(worktree, baseBranch, cfg.protectedPorts, cfg.layout);
         appendEvent(qdir, 'gate_result', { gate: 'port_scan', result: 'pass', ...(portResult.skipped ? { skipped: true } : {}) });
       } catch (e) {
         if (!(e instanceof GateError)) throw e;
@@ -1974,8 +1975,8 @@ function cmdSubmit(repoRoot, cardFile) {
   if (!text) die(`任务卡文件不存在或为空：${cardFile}`);
   const { meta, body } = loadCard(text, path.basename(cardFile));
   // 验收标准 L0 校验（②）：空洞标准此前只能靠返工轮兜底——在提交口堵住。run 期不复查，
-  // 存量卡不回溯。校验失败附修复示例，人工改卡后重交。
-  const quality = checkAcceptanceQuality(body, meta);
+  // 存量卡不回溯。校验失败附修复示例，人工改卡后重交。路径锚点扩展名随项目布局（descriptor v2）
+  const quality = checkAcceptanceQuality(body, meta, loadWorkflowConfig(repoRoot).layout);
   if (!quality.ok) {
     die(`任务卡「验收标准」未过 L0 校验：${quality.reason}\n${quality.hint ?? ''}`);
   }
@@ -2793,7 +2794,7 @@ function submitDraft(repoRoot, root, id, { gate } = {}) {
     const finalText = normalizeProposalText(text, { gate });
     const { meta, body } = loadCard(finalText, `${id}.md`);
     // 验收标准 L0 校验（②）：不过校验的提案留在 drafts 等人工修（与卡面校验同一失败归宿）
-    const quality = checkAcceptanceQuality(body, meta);
+    const quality = checkAcceptanceQuality(body, meta, loadWorkflowConfig(repoRoot).layout);
     if (!quality.ok) return { skipped: `${id} 验收标准未过 L0 校验（${quality.reason}），留在 drafts 等人工修` };
     fs.writeFileSync(cardPath(root, 'pending', meta.id), finalText);
     fs.rmSync(p, { force: true });
@@ -3117,7 +3118,7 @@ async function cmdIntent(repoRoot, opts) {
           // 验收标准 L0 校验（②）：intent 直提与 cmdSubmit 同一口径——planner 产出的
           // 空洞验收不再直进队列。die 退出（交互命令，报错即终，不走 planner 重试——
           // 校验器判定的事实喂回去也改不了意图本身）；--draft 路径维持落 drafts 等人工修。
-          const quality = checkAcceptanceQuality(body, meta);
+          const quality = checkAcceptanceQuality(body, meta, loadWorkflowConfig(repoRoot).layout);
           if (!quality.ok) {
             die(`Planner 卡「验收标准」未过 L0 校验：${quality.reason}\n${quality.hint ?? ''}\n可改用 --draft 落草稿人工修订验收标准后再 submit，或改进意图描述后重跑。`);
           }

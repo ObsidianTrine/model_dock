@@ -5,6 +5,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { resolveLayout } from './layout.mjs';
 import { orderKey, keyLess } from './score.mjs';
 
 /** 7 个队列状态目录；merged/failed 为终态。 */
@@ -230,28 +231,49 @@ export function splitAcceptanceItems(text) {
 // 命令 / 测试或源文件路径 / 行为断言词 / spec 拆卡锚点句。「可机器检查」此前只是
 // prompt 纪律（planner/propose 的产出契约），人写卡与 scanner 卡的空洞标准照进闭环，
 // 只能靠返工轮兜底——在提交口堵住（arXiv 2610.34577：任务说明质量是验收的最上游杠杆）。
-const ACCEPTANCE_ANCHORS = [
-  /\b(?:npx|npm|pnpm|yarn|node|tsc|vitest|pytest|cargo|go)\b/i, // 验证命令形态
-  /\b[\w.@/-]*(?:test|tests|spec|src|scripts)[/\\][\w./\\-]+\.(?:ts|tsx|js|mjs|cjs|py|go)\b/i, // 测试/源文件路径
-  /\.(?:test|spec)\.[a-z]+/i, // 测试文件名（含描述性引用）
-  /(?:状态码|返回值|输出|退出码|exit code|端点|文案|等于|包含|不出现|应(?:当|该)?)/i, // 行为断言词
-  /按\s*requirements\s*验收标准逐条自查/, // spec 拆卡固定锚点句（spec.mjs renderTaskCard）
-];
+// 路径锚点的扩展名段与项目布局联动（cfg.layout.codeExts，2026-12-05 descriptor v2）：
+// 并集保留历史锚点扩展名 py/go（老项目零行为变化，锚点只放宽不收紧）。
+const ANCHOR_EXT_PARITY = ['py', 'go'];
+
+/** 构建路径锚点正则（exts = cfg.layout.codeExts ∪ 历史锚点扩展名）。 */
+function pathAnchorRe(codeExts) {
+  const exts = new Set(ANCHOR_EXT_PARITY);
+  for (const e of codeExts ?? []) {
+    const t = String(e).replace(/^\./, '').trim();
+    if (t) exts.add(t);
+  }
+  const alt = [...exts].map((e) => e.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  return new RegExp(`\\b[\\w.@/-]*(?:test|tests|spec|src|scripts)[/\\\\][\\w./\\\\-]+\\.(?:${alt})\\b`, 'i');
+}
+
+/** 验收锚点全集：路径锚按传入 layout（可缺省 = node-ts 历史形态）组装，其余与项目无关。 */
+function acceptanceAnchors(layout) {
+  const resolved = resolveLayout(layout);
+  return [
+    /\b(?:npx|npm|pnpm|yarn|node|tsc|vitest|pytest|cargo|go)\b/i, // 验证命令形态
+    pathAnchorRe(resolved.codeExts), // 测试/源文件路径（扩展名随项目布局）
+    /\.(?:test|spec)\.[a-z]+/i, // 测试文件名（含描述性引用）
+    /(?:状态码|返回值|输出|退出码|exit code|端点|文案|等于|包含|不出现|应(?:当|该)?)/i, // 行为断言词
+    /按\s*requirements\s*验收标准逐条自查/, // spec 拆卡固定锚点句（spec.mjs renderTaskCard）
+  ];
+}
 
 /**
  * 验收标准 L0 校验（提交口调用，见 cmdSubmit / submitDraft；run 期不复查——存量卡不回溯）。
  * created_by=scanner 豁免：巡检卡的验证闭环是复扫（信号不再复现），验收天然无行为断言。
+ * layout 可选：repoRoot 在手的调用方传 cfg.layout（路径锚点扩展名随项目布局）；缺省回落
+ * node-ts 历史形态。
  * @returns {{ ok: boolean, reason?: string, hint?: string }}
  */
-export function checkAcceptanceQuality(body, meta = {}) {
+export function checkAcceptanceQuality(body, meta = {}, layout) {
   if (meta.created_by === 'scanner') return { ok: true };
   const items = splitAcceptanceItems(body?.acceptance);
   if (!items.length) return { ok: false, reason: '验收标准为空' };
-  if (items.some((it) => ACCEPTANCE_ANCHORS.some((re) => re.test(it)))) return { ok: true };
+  if (items.some((it) => acceptanceAnchors(layout).some((re) => re.test(it)))) return { ok: true };
   return {
     ok: false,
     reason: `验收标准 ${items.length} 条中没有任何一条含可机器检查的锚点（验证命令 / 测试文件路径 / 行为断言词）`,
-    hint: '把「测试全绿」这类空洞标准改写为具体断言，例如：npx vitest run test/x.test.ts 全绿；GET /health 应返回 200；src/y.ts 导出的 zzz() 对空输入返回 null。',
+    hint: '把「测试全绿」这类空洞标准改写为具体断言，例如：pytest tests/test_x.py 全绿；GET /health 应返回 200；utils.parse() 对空输入返回 null。',
   };
 }
 
@@ -290,8 +312,8 @@ export function validateCard(meta) {
   if (!Array.isArray(meta.files_hint) || meta.files_hint.length === 0) {
     fail('任务卡 files_hint 必须是非空数组（glob 列表，供门禁做纯度检查）');
   }
-  // 卫生清洗：planner/spec 产出曾把反引号包进 glob（tray-only-mode-t1 实测
-  // `- \`src/gateway/presence.ts\``），破坏门禁的 glob 匹配——剥掉包装符再入库
+  // 卫生清洗：planner/spec 产出曾把反引号包进 glob（tray-only-mode-t1 实测，samples 形如
+  // `- \`src/<area>/x.ts\``），破坏门禁的 glob 匹配——剥掉包装符再入库
   meta.files_hint = meta.files_hint
     .map((h) => String(h).trim().replace(/^[`'"]+/, '').replace(/[`'"]+$/, '').trim())
     .filter(Boolean);

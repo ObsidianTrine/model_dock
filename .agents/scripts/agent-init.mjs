@@ -49,11 +49,27 @@ function findRepoRoot() {
   }
 }
 
-/** 环境探测：包管理器（lockfile）/ package.json name 与 scripts / 当前分支。 */
+/** 语言生态缺省命令（探测链命中构建标记时的问答缺省；node 系走 lockfile→pm 缺省）。 */
+const LANG_DEFAULTS = {
+  python: { testCmd: 'pytest', setupCmd: 'uv sync' },
+  cmake: { testCmd: 'ctest --test-dir build --output-on-failure', setupCmd: 'cmake -S . -B build', buildCmd: 'cmake --build build' },
+  meson: { testCmd: 'meson test -C build', setupCmd: 'meson setup build', buildCmd: 'meson compile -C build' },
+};
+
+/** 环境探测：包管理器（lockfile）/ 语言生态（构建标记）/ package.json name 与 scripts / 当前分支。 */
 function detect(repoRoot) {
-  const out = { pm: null, pkgName: null, testScript: null, buildScript: null, branch: null, hasGithubWorkflows: false };
+  const out = { pm: null, pkgName: null, testScript: null, buildScript: null, branch: null, hasGithubWorkflows: false, lang: /** @type {string | null} */ (null) };
   for (const [pm, lock] of [['npm', 'package-lock.json'], ['pnpm', 'pnpm-lock.yaml'], ['yarn', 'yarn.lock'], ['bun', 'bun.lockb']]) {
     if (fs.existsSync(path.join(repoRoot, lock))) { out.pm = pm; break; }
+  }
+  // 语言生态探测（可移植，2026-12-05）：node 系 lockfile 未命中时认 Python/C++ 构建标记，
+  // 给问答与 --defaults 提供对应生态的缺省命令（pytest/uv sync、cmake 族、meson 族）
+  for (const { lang, markers } of [
+    { lang: 'python', markers: ['pyproject.toml', 'setup.py'] },
+    { lang: 'cmake', markers: ['CMakeLists.txt'] },
+    { lang: 'meson', markers: ['meson.build'] },
+  ]) {
+    if (markers.some((m) => fs.existsSync(path.join(repoRoot, m)))) { out.lang = lang; break; }
   }
   try {
     const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'));
@@ -110,11 +126,12 @@ async function main() {
     return ans || def;
   };
 
+  const langDefaults = LANG_DEFAULTS[d.lang] ?? {};
   const projectName = await ask('project-name', '项目展示名（通知标题/调度任务名）', d.pkgName ?? path.basename(repoRoot));
   const baseBranch = await ask('base-branch', '合并目标分支（feature 分支的落点）', d.branch && d.branch !== 'HEAD' ? d.branch : 'develop');
-  const testCmd = await ask('test-cmd', '验证命令（finish 与门禁都会跑；逗号分隔多条）', d.testScript ?? (d.pm ? `${d.pm} test` : 'npm test'));
-  const setupCmd = await ask('setup-cmd', '环境准备命令（worktree 建好后自动跑；留空跳过）', d.pm ? DEFAULT_SETUP_BY_PM[d.pm] : '');
-  const buildCmd = await ask('build-cmd', '构建命令（留空 = 跳过 build 门禁）', d.buildScript ?? '');
+  const testCmd = await ask('test-cmd', '验证命令（finish 与门禁都会跑；逗号分隔多条）', d.testScript ?? (d.pm ? `${d.pm} test` : (langDefaults.testCmd ?? '')));
+  const setupCmd = await ask('setup-cmd', '环境准备命令（worktree 建好后自动跑；留空跳过）', d.pm ? DEFAULT_SETUP_BY_PM[d.pm] : (langDefaults.setupCmd ?? ''));
+  const buildCmd = await ask('build-cmd', '构建命令（留空 = 跳过 build 门禁）', d.buildScript ?? (langDefaults.buildCmd ?? ''));
   const packageManager = await ask('package-manager', '包管理器（npm 系才启用 native addon 扫描）', d.pm ?? 'none');
   const protectedPorts = await ask('protected-ports', '受保护端口（逗号分隔，缺省不启用端口红线）', '');
   const reviewNotes = await ask('review-notes', '审查红线一句话（注入独立审查/spec 提示词，可留空）', '');
@@ -124,8 +141,10 @@ async function main() {
     version: 1,
     projectName,
     baseBranch,
-    testCmd: testCmd.includes(',') ? testCmd.split(',').map((s) => s.trim()).filter(Boolean) : testCmd,
   };
+  // testCmd 为空（无 package.json scripts、无语言生态探测结果）→ 不写键（workflow-config
+  // 缺省 = finish 跳过验证步骤），不再生成字面量 `npm test`——非 npm 项目跑它必然失败
+  if (testCmd) cfg.testCmd = testCmd.includes(',') ? testCmd.split(',').map((s) => s.trim()).filter(Boolean) : testCmd;
   if (setupCmd) cfg.setupCmd = setupCmd;
   if (buildCmd) cfg.buildCmd = buildCmd;
   if (packageManager && packageManager !== 'none') cfg.packageManager = packageManager;
@@ -148,6 +167,9 @@ async function main() {
   fs.mkdirSync(path.dirname(wfPath), { recursive: true });
   fs.writeFileSync(wfPath, `${JSON.stringify(cfg, null, 2)}\n`);
   console.log(`✓ 已生成 ${wfPath}`);
+  if (!testCmd) {
+    console.log('⚠ testCmd 未配置（探测与问答均未给出验证命令）——finish 会跳过验证步骤，确认验证方式后请手工补进 .agents/workflow.json 的 testCmd 键。');
+  }
 
   // 双客户端 hook 注册（合并式：已有条目按 matcher+command 去重，绝不覆盖用户其余配置）
   const HOOK_ENTRIES = [
@@ -215,7 +237,7 @@ async function main() {
           '| 用例 | 命令 |',
           '|------|------|',
           `| 装依赖 | \`${setupCmd || '<!-- setupCmd -->'}\` |`,
-          `| 测试 | \`${Array.isArray(cfg.testCmd) ? cfg.testCmd[0] : cfg.testCmd}\`（**改完代码必须全绿**） |`,
+          `| 测试 | \`${cfg.testCmd ? (Array.isArray(cfg.testCmd) ? cfg.testCmd[0] : cfg.testCmd) : '<!-- testCmd -->'}\`（**改完代码必须全绿**） |`,
           `| 构建 | \`${buildCmd || '<!-- buildCmd -->'}\` |`,
           '',
           '## 工程硬性约定',
