@@ -1,0 +1,74 @@
+{
+  "name": "dockmaster",
+  "version": "0.1.0",
+  "descriptorVersion": 2,
+  "comment": "Dockmaster 引擎边界声明（2026-12-05 可移植性收口）。engine = 随引擎分发、语言无关的通用工具链（未来拆仓时整体迁出，npm 包形态）；project = 项目实例自有物（workflow.json 是描述符实例，领域手册/评测集随项目走）。此文件是 portability-lint 门禁与后续 upgrade/extract 命令的数据源——拆仓不靠目录搬家，靠本清单对账。",
+  "engine": {
+    "code": [
+      ".agents/scripts/orchestrator.mjs",
+      ".agents/scripts/orchestrator/",
+      ".agents/scripts/feature-branch.mjs",
+      ".agents/scripts/policy.mjs",
+      ".agents/scripts/workflow-config.mjs",
+      ".agents/scripts/agent-init.mjs",
+      ".agents/scripts/approval-listener.mjs",
+      ".agents/scripts/discovery-eval.mjs",
+      ".agents/scripts/fleet-console.mjs",
+      ".agents/scripts/portability-lint.mjs",
+      ".agents/scripts/reviewer-eval.mjs",
+      ".agents/scripts/ship-selfcheck.mjs",
+      ".agents/hooks/"
+    ],
+    "docs": [
+      ".agents/workflows/feature-branch.md",
+      ".agents/workflows/release.md",
+      ".agents/workflows/hotfix.md",
+      ".agents/workflows/code-review.md",
+      ".agents/workflows/dependency-upgrade.md",
+      ".agents/workflows/docs-sync.md",
+      ".agents/workflows/worktree-rescue.md",
+      ".agents/workflows/orchestrator.md",
+      ".agents/workflows/orch-loop.md",
+      ".agents/workflows/orch-autonomy.md",
+      ".agents/workflows/orch-supply.md",
+      ".agents/workflows/orch-observe.md",
+      ".agents/workflows/orch-ecosystem.md",
+      ".agents/workflows/zcode-native.md",
+      ".agents/conventions/docs-writing.md",
+      ".agents/conventions/spec-review.md",
+      ".agents/skills/dockmaster/SKILL.md",
+      ".agents/docs/",
+      ".agents/reference/"
+    ]
+  },
+  "project": {
+    "config": [".agents/workflow.json"],
+    "docs": [
+      ".agents/workflows/add-adapter.md",
+      ".agents/workflows/add-preset.md",
+      ".agents/workflows/incident-response.md",
+      ".agents/conventions/ui-kit.md"
+    ],
+    "evals": [
+      ".agents/review-evals/",
+      ".agents/discovery-evals/",
+      ".agents/ship-selfcheck/"
+    ]
+  },
+  "portabilityLint": {
+    "scope": [".agents/scripts/", ".agents/hooks/"],
+    "bannedPatterns": [
+      { "id": "modeldock", "pattern": "modeldock", "flags": "i" },
+      { "id": "port-8687", "pattern": "8687" },
+      { "id": "port-8890", "pattern": "8890" },
+      { "id": "known-issues-md", "pattern": "known-issues\\.md" },
+      { "id": "docs-ops", "pattern": "docs/ops/" },
+      { "id": "src-cli", "pattern": "src/cli\\.ts" },
+      { "id": "src-gateway", "pattern": "src/gateway/" },
+      { "id": "scripts-tray", "pattern": "scripts/tray" },
+      { "id": "scripts-installer", "pattern": "scripts/installer" },
+      { "id": "sea-config", "pattern": "sea-config" }
+    ],
+    "baseline": ".agents/portability-baseline.json"
+  }
+}
