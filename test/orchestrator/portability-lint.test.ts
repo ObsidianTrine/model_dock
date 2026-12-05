@@ -22,7 +22,10 @@ describe('portability-lint > 引擎代码项目字面量棘轮', () => {
     const { violations } = checkAgainstBaseline(REPO_ROOT)
     if (violations.length) {
       const detail = violations
-        .map((v) => `[${v.pattern}] ${v.count} > 基线 ${v.allowed}：\n${v.detail.join('\n')}`)
+        .map(
+          (v: { pattern: string; count: number; allowed: number; detail: string[] }) =>
+            `[${v.pattern}] ${v.count} > 基线 ${v.allowed}：\n${v.detail.join('\n')}`,
+        )
         .join('\n')
       throw new Error(`引擎代码新增项目字面量（项目数据只许住 workflow.json，见 .agents/engine-manifest.json）：\n${detail}`)
     }
@@ -31,8 +34,8 @@ describe('portability-lint > 引擎代码项目字面量棘轮', () => {
 
   it('计数与基线文件对得上（基线陈旧须 --update-baseline 下调，防棘轮倒退失明）', () => {
     const { totals } = lintEngine(REPO_ROOT)
-    const baseline = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, '.agents', 'portability-baseline.json'), 'utf8')).totals
-    for (const [id, count] of Object.entries(totals)) {
+    const baseline = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, '.agents', 'portability-baseline.json'), 'utf8')).totals as Record<string, number>
+    for (const [id, count] of Object.entries(totals as Record<string, number>)) {
       expect([id, count, baseline[id] ?? 0]).toEqual([id, count, baseline[id] ?? 0])
       if (count < (baseline[id] ?? 0)) {
         // 少于基线允许通过（只拦增量），但打点提醒下调——测试不红（eslint-baseline 同款）
