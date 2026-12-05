@@ -26,6 +26,7 @@ import { fetchFleetState } from '../../.agents/scripts/orchestrator/fleet.mjs'
 import { resetAvailabilityCache } from '../../.agents/scripts/orchestrator/availability.mjs'
 import { resetSeaSnapshotCache } from '../../.agents/scripts/orchestrator/weather.mjs'
 import { eventsOf } from './helpers.js'
+import { OBS_FIXTURE } from './helpers.js'
 import { fakeHome } from '../helpers.js'
 
 beforeEach(() => {
@@ -187,7 +188,7 @@ describe('protocol-compat > precheckProtocolCompat（fail-open 矩阵，零网�
       expect((await precheckProtocolCompat({ cfg: { gatewayAdmin: true }, backend: 'claude-headless', fleetState: FLEET_INCOMPATIBLE, tier: { name: 'ahead-4', token: 'tk' } })).reason).toBe('admin-unavailable')
       // 异源网关：短路不预检（零请求）
       setGatewayEnv('http://127.0.0.1:1')
-      const r = await precheckProtocolCompat({ cfg: { gatewayAdmin: true }, backend: 'claude-headless', fleetState: FLEET_INCOMPATIBLE, tier: { name: 'ahead-4', token: 'tk', gatewayBase: 'http://127.0.0.1:9' } })
+      const r = await precheckProtocolCompat({ cfg: { gatewayAdmin: true, obs: OBS_FIXTURE }, backend: 'claude-headless', fleetState: FLEET_INCOMPATIBLE, tier: { name: 'ahead-4', token: 'tk', gatewayBase: 'http://127.0.0.1:9' } })
       expect(r).toMatchObject({ hold: false, reason: 'gateway-base-mismatch' })
     } finally {
       clearGatewayEnv()
@@ -202,11 +203,11 @@ describe('protocol-compat > precheckProtocolCompat（fail-open 矩阵，零网�
     try {
       setGatewayEnv(m.url)
       // 复用路径：resolvedProvider 已给 → 不打 tier-validate
-      const reuse = await precheckProtocolCompat({ cfg: { gatewayAdmin: true }, backend: 'claude-headless', fleetState: FLEET_INCOMPATIBLE, resolvedProvider: 'prov-glm', tier })
+      const reuse = await precheckProtocolCompat({ cfg: { gatewayAdmin: true, obs: OBS_FIXTURE }, backend: 'claude-headless', fleetState: FLEET_INCOMPATIBLE, resolvedProvider: 'prov-glm', tier })
       expect(reuse.hold).toBe(true)
       expect(m.tierHits()).toBe(0)
       // 回落路径：预检①缺席（如 worker.model 未配）→ 自行解析一次再判定
-      const fallback = await precheckProtocolCompat({ cfg: { gatewayAdmin: true }, backend: 'claude-headless', fleetState: FLEET_INCOMPATIBLE, tier })
+      const fallback = await precheckProtocolCompat({ cfg: { gatewayAdmin: true, obs: OBS_FIXTURE }, backend: 'claude-headless', fleetState: FLEET_INCOMPATIBLE, tier })
       expect(fallback).toMatchObject({ hold: true, reason: 'protocol_incompatible', provider: 'prov-glm' })
       expect(m.tierHits()).toBe(1)
     } finally {
@@ -261,7 +262,7 @@ describe('protocol-compat > decideDispatchForRun 接线', () => {
     try {
       setGatewayEnv(m.url)
       writeCliProbeStubs(tmpDir('orch-proto-cli-'))
-      const cfg = { gatewayAdmin: true, worker: { backend: 'claude-headless', model: 'glm-5.3-flash' } }
+      const cfg = { gatewayAdmin: true, obs: OBS_FIXTURE, worker: { backend: 'claude-headless', model: 'glm-5.3-flash' } }
       const fleetState = await fetchFleetState(cfg) // 真实快照消费 /config（协议矩阵经 fleet 投影）
       expect(fleetState.mode).toBe('ok')
       const decision = await decideDispatchForRun({
@@ -318,7 +319,7 @@ describe('protocol-compat > decideDispatchForRun 接线', () => {
     try {
       setGatewayEnv(m.url)
       writeCliProbeStubs(tmpDir('orch-proto-cli2-'))
-      const cfg = { gatewayAdmin: true, worker: { backend: 'zcode-headless', model: 'glm-5.3-flash' } }
+      const cfg = { gatewayAdmin: true, obs: OBS_FIXTURE, worker: { backend: 'zcode-headless', model: 'glm-5.3-flash' } }
       const fleetState = await fetchFleetState(cfg)
       const decision = await decideDispatchForRun({
         repoRoot: repo.root,
@@ -353,7 +354,7 @@ describe('protocol-compat > decideDispatchForRun 接线', () => {
       // 无网关环境：预检① admin-unavailable、② fleet-state-unavailable，双双 fail-open
       const decision = await decideDispatchForRun({
         repoRoot: repo.root,
-        cfg: { gatewayAdmin: true, worker: { backend: 'claude-headless', model: 'glm-5.3-flash' } },
+        cfg: { gatewayAdmin: true, obs: OBS_FIXTURE, worker: { backend: 'claude-headless', model: 'glm-5.3-flash' } },
         meta: { id: 'proto-pass-nosnap' },
         defaultBackend: 'claude-headless',
         explicit: false,
@@ -390,7 +391,7 @@ describe('protocol-compat > decideDispatchForRun 接线', () => {
     try {
       setGatewayEnv(m.url)
       writeCliProbeStubs(tmpDir('orch-proto-cli3-'))
-      const cfg = { gatewayAdmin: true, worker: { backend: 'claude-headless', model: 'glm-5.3-flash' } }
+      const cfg = { gatewayAdmin: true, obs: OBS_FIXTURE, worker: { backend: 'claude-headless', model: 'glm-5.3-flash' } }
       const fleetState = await fetchFleetState(cfg)
       await decideDispatchForRun({
         repoRoot: repo.root,

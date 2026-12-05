@@ -14,7 +14,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { AddressInfo } from 'node:net'
 import { fakeHome } from '../helpers.js'
-import { cardText, eventsOf, mkRepo, readCard, runOrch } from './helpers.js'
+import { cardText, eventsOf, mkRepo, readCard, runOrch, OBS_FIXTURE } from './helpers.js'
 import {
   availabilityVerdict,
   fetchModelAvailability,
@@ -135,7 +135,7 @@ describe('availability > fetchModelAvailability（gatewayAdmin 门控 + 节流�
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
     setGatewayEnv(`http://127.0.0.1:${(server.address() as AddressInfo).port}`)
     try {
-      const cfg = { gatewayAdmin: true }
+      const cfg = { gatewayAdmin: true, obs: OBS_FIXTURE }
       const first = await fetchModelAvailability(cfg, { now: NOW, timeoutMs: 2000 })
       expect(first.mode).toBe('ok')
       await fetchModelAvailability(cfg, { now: NOW + 60_000, timeoutMs: 2000 })
@@ -186,7 +186,7 @@ describe('availability > precheckModelAvailability（tier-validate → provider 
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
     setGatewayEnv(`http://127.0.0.1:${(server.address() as AddressInfo).port}`)
     try {
-      const r = await precheckModelAvailability({ cfg: { gatewayAdmin: true }, tier: TIER, model: 'glm-5.3-flash', now: NOW, timeoutMs: 2000 })
+      const r = await precheckModelAvailability({ cfg: { gatewayAdmin: true, obs: OBS_FIXTURE }, tier: TIER, model: 'glm-5.3-flash', now: NOW, timeoutMs: 2000 })
       expect(r).toMatchObject({ hold: true, reason: 'model_unavailable', provider: 'prov-glm', model: 'glm-5.3-flash' })
     } finally {
       clearGatewayEnv()
@@ -218,7 +218,7 @@ describe('availability > precheckModelAvailability（tier-validate → provider 
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
     setGatewayEnv(`http://127.0.0.1:${(server.address() as AddressInfo).port}`)
     try {
-      const cfg = { gatewayAdmin: true }
+      const cfg = { gatewayAdmin: true, obs: OBS_FIXTURE }
       expect((await precheckModelAvailability({ cfg, tier: null, model: 'glm-5.3-flash', now: NOW, timeoutMs: 2000 })).reason).toBe('no-tier-token')
       expect((await precheckModelAvailability({ cfg, tier: TIER, model: null, now: NOW, timeoutMs: 2000 })).reason).toBe('no-model')
       expect((await precheckModelAvailability({ cfg: {}, tier: TIER, model: 'glm-5.3-flash', now: NOW, timeoutMs: 2000 })).reason).toBe('admin-unavailable')
@@ -256,7 +256,7 @@ describe('availability > precheckModelAvailability（tier-validate → provider 
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
     setGatewayEnv(`http://127.0.0.1:${(server.address() as AddressInfo).port}`)
     try {
-      const r = await precheckModelAvailability({ cfg: { gatewayAdmin: true }, tier: { name: 'ahead-4', token: 'tok-ahead4', tokenEnv: 'MDK_TIER_AHEAD4_TOKEN', gatewayAdmin: true, gatewayBase: null }, model: 'glm-5.3-flash', now: NOW, timeoutMs: 2000 })
+      const r = await precheckModelAvailability({ cfg: { gatewayAdmin: true, obs: OBS_FIXTURE }, tier: { name: 'ahead-4', token: 'tok-ahead4', tokenEnv: 'MDK_TIER_AHEAD4_TOKEN', gatewayAdmin: true, gatewayBase: null }, model: 'glm-5.3-flash', now: NOW, timeoutMs: 2000 })
       expect(r).toMatchObject({ hold: false, reason: 'provider-unresolved' })
       expect(tierHits).toBe(1)
     } finally {
@@ -322,7 +322,7 @@ describe('availability > 备用模型 advisory（fallbackMissing，M3）', () =>
     })
     setGatewayEnv(m.url)
     try {
-      const r = await precheckModelAvailability({ cfg: { gatewayAdmin: true }, tier: TIER, model: 'glm-5.3-flash', now: NOW, timeoutMs: 2000 })
+      const r = await precheckModelAvailability({ cfg: { gatewayAdmin: true, obs: OBS_FIXTURE }, tier: TIER, model: 'glm-5.3-flash', now: NOW, timeoutMs: 2000 })
       expect(r).toMatchObject({ hold: false, reason: 'listed', provider: 'prov-glm', model: 'glm-5.3-flash', fallbackMissing: ['glm-gone'] })
     } finally {
       clearGatewayEnv()
@@ -337,7 +337,7 @@ describe('availability > 备用模型 advisory（fallbackMissing，M3）', () =>
     })
     setGatewayEnv(m.url)
     try {
-      const r = await precheckModelAvailability({ cfg: { gatewayAdmin: true }, tier: TIER, model: 'glm-5.3-flash', now: NOW, timeoutMs: 2000 })
+      const r = await precheckModelAvailability({ cfg: { gatewayAdmin: true, obs: OBS_FIXTURE }, tier: TIER, model: 'glm-5.3-flash', now: NOW, timeoutMs: 2000 })
       expect(r).toMatchObject({ hold: false, reason: 'listed' })
       expect(r.fallbackMissing).toBeUndefined()
     } finally {
@@ -353,7 +353,7 @@ describe('availability > 备用模型 advisory（fallbackMissing，M3）', () =>
     })
     setGatewayEnv(m.url)
     try {
-      const cfg = { gatewayAdmin: true }
+      const cfg = { gatewayAdmin: true, obs: OBS_FIXTURE }
       const r = await precheckModelAvailability({ cfg, tier: TIER, model: 'glm-5.3-flash', now: NOW, timeoutMs: 2000 })
       expect(r).toMatchObject({ hold: false, reason: 'listed' })
       expect(r.fallbackMissing).toBeUndefined()
@@ -397,7 +397,7 @@ describe('availability > 备用模型 advisory（fallbackMissing，M3）', () =>
     })
     setGatewayEnv(m.url)
     try {
-      const cfg = { gatewayAdmin: true }
+      const cfg = { gatewayAdmin: true, obs: OBS_FIXTURE }
       await precheckModelAvailability({ cfg, tier: TIER, model: 'glm-5.3-flash', now: NOW, timeoutMs: 2000 })
       await precheckModelAvailability({ cfg, tier: TIER, model: 'glm-5.3-flash', now: NOW + 60_000, timeoutMs: 2000 })
       expect(m.hits()).toBe(1) // 5min TTL 内命中缓存
@@ -408,7 +408,7 @@ describe('availability > 备用模型 advisory（fallbackMissing，M3）', () =>
   })
 
   it('fetchProviderModelFallback 直连：ok 映射返回 + 5min 缓存；404 负缓存 60s 内不重试；未开 gatewayAdmin 零请求', async () => {
-    const cfg = { gatewayAdmin: true }
+    const cfg = { gatewayAdmin: true, obs: OBS_FIXTURE }
     const m = await startAdvisoryMock({
       availability: {},
       mf: { ok: true, id: 'prov-glm', model_fallback: { 'glm-5.3-flash': 'glm-x' } },

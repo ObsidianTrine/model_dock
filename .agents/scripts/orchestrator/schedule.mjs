@@ -36,6 +36,8 @@ export function winTaskName(repoRoot) {
 }
 
 // 改名前的旧标识：install 换名后 uninstall 兼容清理用（避免留下孤儿计划任务）。
+// 永久兼容承诺（portability-lint allowlist 豁免项，engine-manifest.json permanent-compat 节）：
+// 本项目历史安装写死的 Windows 计划任务名——只要存在存量安装，uninstall 就必须认得它。
 const LEGACY_WIN_TASK_NAME = 'ModelDock Orchestrator Nightly';
 
 /** Linux crontab 标记段（install 整段替换 / uninstall 精确摘除）。 */

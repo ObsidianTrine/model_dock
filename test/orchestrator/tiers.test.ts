@@ -261,6 +261,7 @@ describe('tiers > run 端到端（mock）', () => {
 import { createGatewayServer } from '../../src/gateway/server.js'
 import { buildRuntime } from '../../src/gateway/state.js'
 import { discoverGatewayState, tierTagNames, validateTierViaGateway } from '../../.agents/scripts/orchestrator/tiers.mjs'
+import { OBS_FIXTURE } from './helpers.js'
 import { readCard } from './helpers.js'
 import { fakeHome } from '../helpers.js'
 import type { AddressInfo } from 'node:net'
@@ -312,7 +313,7 @@ describe('tiers > 网关权威校验（validateTierViaGateway）', () => {
       models: ['m1'], tier_profiles: { 'ahead-4': ['heavy'], light: ['light'] },
     })
     try {
-      const r = await validateTierViaGateway({ token: 'tok-1', tier: 'ahead-4', base: s.url, adminToken: 'adm-tok', optIn: true })
+      const r = await validateTierViaGateway({ token: 'tok-1', tier: 'ahead-4', base: s.url, adminToken: 'adm-tok', optIn: true, obs: OBS_FIXTURE })
       expect(s.lastReq()).toEqual({ admin: 'adm-tok', body: { token: 'tok-1', tier: 'ahead-4' } }) // admin 凭据必带；token 只进请求体
       expect(r).toMatchObject({ mode: 'gateway', ok: true, harness: 'tier-worker', profile: 'heavy', provider: 'A', tierTag: 'ahead-4' })
       expect((r as { models: string[] }).models).toEqual(['m1'])
@@ -325,37 +326,52 @@ describe('tiers > 网关权威校验（validateTierViaGateway）', () => {
   it('权威否定（token 未注册）≠ 观测缺席：mode=gateway ok=false；401/404/端口不通 = unavailable', async () => {
     const s = await serveVerdict(200, { ok: false, reason: 'unknown_token' })
     try {
-      expect(await validateTierViaGateway({ token: 'tok-1', tier: 'ahead-4', base: s.url, adminToken: 'adm-tok', optIn: true })).toMatchObject({ mode: 'gateway', ok: false, reason: 'unknown_token' })
+      expect(await validateTierViaGateway({ token: 'tok-1', tier: 'ahead-4', base: s.url, adminToken: 'adm-tok', optIn: true, obs: OBS_FIXTURE })).toMatchObject({ mode: 'gateway', ok: false, reason: 'unknown_token' })
     } finally {
       s.close()
     }
     const s401 = await serveVerdict(401, {})
     try {
-      expect((await validateTierViaGateway({ token: 't', base: s401.url, adminToken: 'adm-tok', optIn: true })).mode).toBe('unavailable')
+      expect((await validateTierViaGateway({ token: 't', base: s401.url, adminToken: 'adm-tok', optIn: true, obs: OBS_FIXTURE })).mode).toBe('unavailable')
     } finally {
       s401.close()
     }
     const s404 = await serveVerdict(404, {})
     try {
-      expect((await validateTierViaGateway({ token: 't', base: s404.url, adminToken: 'adm-tok', optIn: true })).mode).toBe('unavailable') // 旧版网关回落 advisory
+      expect((await validateTierViaGateway({ token: 't', base: s404.url, adminToken: 'adm-tok', optIn: true, obs: OBS_FIXTURE })).mode).toBe('unavailable') // 旧版网关回落 advisory
     } finally {
       s404.close()
     }
-    expect((await validateTierViaGateway({ token: 't', base: 'http://127.0.0.1:1', adminToken: 'adm-tok', optIn: true })).mode).toBe('unavailable')
+    expect((await validateTierViaGateway({ token: 't', base: 'http://127.0.0.1:1', adminToken: 'adm-tok', optIn: true, obs: OBS_FIXTURE })).mode).toBe('unavailable')
   })
 
-  it('discoverGatewayState：fakeHome 重定向优先；缺失/残缺 → null', () => {
+  it('obs 契约缺席（optIn=true 但无 apiPrefix/adminHeader）→ unavailable 零请求', async () => {
+    const s = await serveVerdict(200, { ok: true })
+    try {
+      const r = await validateTierViaGateway({ token: 't', base: s.url, adminToken: 'adm-tok', optIn: true })
+      expect(r).toMatchObject({ mode: 'unavailable' })
+      expect(r.reason).toContain('obs')
+      expect(s.hits()).toBe(0)
+    } finally {
+      s.close()
+    }
+  })
+
+  it('discoverGatewayState(obs)：homeEnvs 重定向优先；homeDir 缺失/文件缺失残缺 → null', () => {
     const h = fakeHome()
     try {
-      expect(discoverGatewayState()).toBeNull() // 空 fake home
+      expect(discoverGatewayState(OBS_FIXTURE)).toBeNull() // 空 fake home
       const gw = path.join(h.home, '.modeldock', 'gateway.json')
       fs.mkdirSync(path.dirname(gw), { recursive: true })
       fs.writeFileSync(gw, JSON.stringify({ pid: 1, port: 18999, admin_token: 'gw-tok' }))
-      expect(discoverGatewayState()).toEqual({ port: 18999, adminToken: 'gw-tok' })
+      expect(discoverGatewayState(OBS_FIXTURE)).toEqual({ port: 18999, adminToken: 'gw-tok' })
+      // 无重定向分支（homeEnvs 空 → os.homedir()）不在此测：会摸真实用户 home 的网关状态，红线禁触
+      expect(discoverGatewayState(null)).toBeNull() // obs 缺席 = 无从定位
+      expect(discoverGatewayState({ ...OBS_FIXTURE, homeDir: null })).toBeNull()
       fs.writeFileSync(gw, '{"broken')
-      expect(discoverGatewayState()).toBeNull()
+      expect(discoverGatewayState(OBS_FIXTURE)).toBeNull()
       fs.writeFileSync(gw, JSON.stringify({ pid: 1, port: 18999 })) // 缺 admin_token
-      expect(discoverGatewayState()).toBeNull()
+      expect(discoverGatewayState(OBS_FIXTURE)).toBeNull()
     } finally {
       h.restore()
     }
@@ -404,7 +420,7 @@ describe('tiers > 网关权威校验端到端（gatewayAdmin: true，独立进�
       // 漏了它，落位 awaiting-human 拉起的 detached autoapprove --sleep-first sweep
       // 会持仓库 cwd 到 cleanup 之后，rmSync 必 EPERM（Windows EPERM 根因，实测踩中）
       autoApprove: { enabled: false },
-      ...(gatewayAdmin ? { gatewayAdmin: true } : {}),
+      ...(gatewayAdmin ? { gatewayAdmin: true, obs: OBS_FIXTURE } : {}), // admin 面 = 授权闸 + obs 寻址契约成对
       tiers: { 'ahead-4': { tokenEnv: 'MDK_TEST_TIER_TOKEN' } },
     })
   }

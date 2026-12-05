@@ -1,7 +1,7 @@
 // workflow-config.mjs — .agents 工具链的唯一项目配置入口（.agents/workflow.json）。
 // 可移植性设计（2026-10-07）：所有项目专属红线数据（受保护端口/核心路径/发布流水线/
 // 审查红线文本/包管理器）都住在这个 JSON 里；代码只认配置，缺省即关闭对应红线，
-// 不再假设 npm/SEA/8687。字段：
+// 不再假设 npm/SEA/特定端口。字段：
 //   baseBranch      feature 分支的合并目标（feature-branch.mjs / guard 的基准分支集合）
 //   baseBranches    guard 保护的分支显式清单（可选；缺省 = main + baseBranch）。
 //                   多基准分支仓库用：如 develop+master 双分支保护 ["develop","master"]
@@ -11,7 +11,7 @@
 //   lintCmd         lint 门禁命令（缺省 = 跳过；失败进调试子循环，与 build 同级）
 //   typecheckCmd    类型检查门禁命令（缺省 = 跳过；失败进调试子循环，与 build 同级）
 //   packageManager  npm | pnpm | yarn | bun | 其他任意串；npm 系才启用 native addon 扫描
-//   protectedPorts  受保护端口（空 = 不做端口红线）；如 ["8687","8890"]
+//   protectedPorts  受保护端口（空 = 不做端口红线）；如 ["8080","8443"]
 //   corePaths       核心路径（改动即 L2 人工 / 人工闸门标红）
 //   releasePaths    发布流水线路径前缀（触及即 L3 永远人工）
 //   reviewNotes     注入独立审查/spec planner 提示词的项目红线文本（自由文本）
@@ -21,18 +21,19 @@
 //   version         配置 schema 版本（agent-init 生成时写 1；工具链按缺失向后兼容）
 //   projectName     项目展示名（通知标题/调度任务名）；缺省 package.json name > 仓库目录名
 //   listenCommandNames  项目自备可执行命令名，参与受保护端口的「启动监听」拦截正则
-//                       （node/tsx/npx/npm run 是通用形态永远参与；如 ["modeldock","gateway"]）
+//                       （node/tsx/npx/npm run 是通用形态永远参与；如 ["mygw","gateway"]）
 //   scheduleId      nightly 调度标识（launchd label / crontab 标记段）；缺省 com.<slug(projectName)>.orchestrator-nightly
 //   gatewayLogDir   网关请求日志目录（支持 ~/ 展开）——配置了才启用 reconcile 对账；
 //                   缺省 = 对账关闭（吃狗粮是走网关的项目才有的能力）
 //   gatewayAdmin    网关权威 tier 校验开关（布尔，缺省 false）：true 才允许编排器用 admin 面
 //                   （读 gateway.json 的 port+admin_token 或 ORCH_GATEWAY_* env）调
-//                   /_modeldock/tier-validate 对账 token→profile→tier；未开 = advisory only。
-//                   也是 gatewayProvision 的前置（admin 面 W 全家共享同一授权面）
+//                   tier-validate 对账 token→profile→tier（端点与请求头由 obs 适配器键给出）；
+//                   未开 = advisory only。也是 gatewayProvision 的前置（admin 面 W 全家
+//                   共享同一授权面）
 //   gatewayProvision 每任务一次性凭据开关（布尔，缺省 false = 现状不变）：true 且 gatewayAdmin
-//                   已开时，run 的 spawn 前向网关 /_modeldock/harness/provision 签发临时
+//                   已开时，run 的 spawn 前向网关 harness/provision 端点签发临时
 //                   harness（TTL ≤24h、不落盘），worker/reviewer 的 env patch 只换
-//                   ANTHROPIC_AUTH_TOKEN（base_url 仍由 ModelDock attach 的客户端配置决定）；
+//                   ANTHROPIC_AUTH_TOKEN（base_url 仍由网关 attach 的客户端配置决定）；
 //                   预算实测账按该 harnessId 精确取数（无同 harness 兄弟流量污染）。
 //                   所有失败形态 fail-open 回落 tier token 并留 harness_provision_failed
 //                   事件；终态/收尾/接管路径 best-effort revoke（失败只告警，TTL 兜底）。
@@ -95,6 +96,8 @@
 //                   watch/sail 启动时记 workflow.json 的 sha256 基线，每次派发前校验；不匹配
 //                   → 落 fleet 事件 config_drift_detected（含前后 hash）+ 暂停新派发（在途
 //                   任务继续），恢复 = 基线重新匹配（文件改回）或编排器自己 merge 后重置。
+//                   2026-11 实证动机：sail 派发的卡自改 workflow.json 默认引擎后合并——
+//                   授权配置被被调度方改写而编排器无感。enabled=false 关闭守卫（不推荐）
 //   ── 可移植描述符键（2026-12-05 descriptor v2：项目形状/语言生态假设全部归配置）──
 //   layout          项目布局（引擎模块只经 orchestrator/layout.mjs 读取）：
 //                   { codeRoots?: 代码根前缀（缺省 ["src/"]）, testRoots?: 测试根（缺省 ["test/"]）,
@@ -118,8 +121,28 @@
 //                   自动跳过）；配置后按 format 解析漏洞计数，缺信号 skip 显式留痕。
 //   ci              CI 信号源配置：{ workflowName?: GitHub workflow 名（缺省 "test"） }——
 //                   scan CI 巡检按它匹配失败 run。
-//                   2026-11 实证动机：sail 派发的卡自改 workflow.json 默认引擎后合并——
-//                   授权配置被被调度方改写而编排器无感。enabled=false 关闭守卫（不推荐）
+//   obs             网关观测适配器契约（observability adapter，可移植收口 2026-12-05）：
+//                   描述「本项目的网关 admin 数据面长什么样」，引擎全部观测模块（tier
+//                   权威校验/供给闸/海况/实测油量/对账/成本/可用性预检/一次性凭据）的
+//                   端点、请求头、home 定位与文案都从这里取——**键缺失 = 观测全关**
+//                   （gatewayAdmin/gatewayLogDir 是授权闸，obs 是寻址契约，两者齐备才触达）：
+//                     apiPrefix    admin 数据面端点族前缀（如 "/_gw"，网关侧全部端点 =
+//                                  <apiPrefix>/tier-validate | /config | /metrics | /usage |
+//                                  /logs/query | /harness-usage | /harness/{provision,revoke,renew} |
+//                                  /model-availability | /service/model-fallback | /pricing-lookup）；
+//                     adminHeader  admin 凭据请求头名（如 "x-gw-admin"）；
+//                     homeDir      网关 home 状态目录名（gateway.json/logs/pricing.json 的
+//                                  定位根，如 ".mygw"；单段目录名，不带路径分隔符）；
+//                     homeEnvs     home 重定向环境变量名清单（有序，首个非空生效；测试隔离/
+//                                  多实例用，如 ["MYGW_FAKE_HOME","MYGW_HOME"]）；
+//                     displayName  用户可见文案中的网关名（缺省 null → 文案用「网关」通称）。
+//                   响应体字段（sea_state/by_status/day_billable_tokens/keypool 等）是契约的
+//                   固定词表——接入的网关按此词表应答；非法值回落缺省并 console.warn，
+//                   该面随缺省关闭（fail-open 语义与各键一致）。
+//   release         发版提案配置（release-propose）：{ sectionLang?: 段头词 }。
+//                   sectionLang 认 CHANGELOG「未发布」段头词：缺省 null = 中文「未发布」
+//                   （历史行为）；"zh" 同缺省；"en"/"unreleased" = 英文 [unreleased]；
+//                   其他非空串按字面段头词匹配（## [词] 或 ## 词）。
 //   draftsGc        drafts/ 提案生命周期：{ autoSupersede?: boolean（缺省 true——自动
 //                   supersede 总闸，管两处：卡落 merged/ 时 files_hint 重叠提案自动迁入
 //                   drafts/superseded/ 并标注合并卡 id；nightly 周期的自动清退同闸），
@@ -179,6 +202,8 @@ const KNOWN_TOP_LEVEL_KEYS = new Set([
   'dynamicDispatch', 'notify', 'research', 'freeSail', 'upstream', 'autoApprove', 'spec',
   // 可移植描述符键（descriptor v2，2026-12-05）
   'layout', 'onboardingDocs', 'knownIssuesDoc', 'productPaths', 'pushReviewNotes', 'securityScan', 'ci',
+  // 网关观测适配器契约 + 发版提案配置（可移植收口，2026-12-05 卡 4）
+  'obs', 'release',
   // 外部消费者直读
   'setupCmd', 'scan',
 ]);
@@ -240,7 +265,7 @@ export function loadWorkflowConfig(repoRoot) {
     scheduleId: typeof raw.scheduleId === 'string' && raw.scheduleId.trim() ? raw.scheduleId.trim() : null,
     gatewayLogDir: typeof raw.gatewayLogDir === 'string' && raw.gatewayLogDir.trim() ? expandHome(raw.gatewayLogDir.trim()) : null,
     // 网关权威 tier 校验开关（admin 面）：显式 true 才允许编排器读 gateway.json / 调
-    // /_modeldock/tier-validate——可移植工具链不得默认读用户 home 下的 ModelDock 状态
+    // tier-validate（端点寻址见 obs 契约）——可移植工具链不得默认读用户 home 下的网关状态
     gatewayAdmin: raw.gatewayAdmin === true,
     // 每任务一次性凭据开关（ephemeral harness，provision.mjs）：显式 true 才签发/吊销；
     // 生效前提是 gatewayAdmin 也为 true（admin 面解析同一套）。缺省 false = 行为与历史一致
@@ -287,7 +312,80 @@ export function loadWorkflowConfig(repoRoot) {
     pushReviewNotes: strArr(raw.pushReviewNotes),
     securityScan: resolveSecurityScan(raw.securityScan),
     ci: resolveCi(raw.ci),
+    // 网关观测适配器契约（键缺失 = 观测全关，各面 null/[]；见头注释 obs 节）
+    obs: resolveObs(raw.obs),
+    // 发版提案配置（sectionLang 缺省 null = 中文「未发布」段头，历史行为）
+    release: resolveRelease(raw.release),
   };
+}
+
+/** obs 网关观测适配器契约（逐字段独立解析，键缺失 = 该面关闭不告警；显式非法值
+ *  console.warn + 回落该面缺省——与各 resolveXxx 同风格）。返回全形对象：
+ *  { apiPrefix, adminHeader, homeDir, homeEnvs, displayName }，未配置面为 null/[]。
+ *  授权闸（gatewayAdmin/gatewayLogDir）与寻址契约（obs）齐备才触达网关，见 tiers.mjs。 */
+function resolveObs(raw) {
+  const OFF = { apiPrefix: null, adminHeader: null, homeDir: null, homeEnvs: [], displayName: null };
+  if (raw === undefined || raw === null) return OFF;
+  if (typeof raw !== 'object' || Array.isArray(raw)) {
+    console.warn(`[workflow-config] obs 配置非法，已忽略：${JSON.stringify(raw)}（应为 { apiPrefix?, adminHeader?, homeDir?, homeEnvs?, displayName? }；键缺失 = 观测面关闭）`);
+    return OFF;
+  }
+  const out = { ...OFF };
+  if (raw.apiPrefix !== undefined) {
+    const s = typeof raw.apiPrefix === 'string' ? raw.apiPrefix.trim().replace(/\/+$/, '') : '';
+    if (/^\/[A-Za-z0-9._-]+$/.test(s)) out.apiPrefix = s;
+    else console.warn(`[workflow-config] obs.apiPrefix ${JSON.stringify(raw.apiPrefix)} 不合法（应为 "/词" 形态的端点族前缀，如 "/_gw"）——按未配置处理（admin 数据面关闭）`);
+  }
+  if (raw.adminHeader !== undefined) {
+    const s = typeof raw.adminHeader === 'string' ? raw.adminHeader.trim() : '';
+    if (/^[A-Za-z0-9-]+$/.test(s)) out.adminHeader = s;
+    else console.warn(`[workflow-config] obs.adminHeader ${JSON.stringify(raw.adminHeader)} 不合法（应为请求头名字符串，如 "x-gw-admin"）——按未配置处理（admin 数据面关闭）`);
+  }
+  if (raw.homeDir !== undefined) {
+    const s = typeof raw.homeDir === 'string' ? raw.homeDir.trim() : '';
+    if (s && !/[\\/]/.test(s)) out.homeDir = s;
+    else console.warn(`[workflow-config] obs.homeDir ${JSON.stringify(raw.homeDir)} 不合法（应为单段目录名字符串，如 ".mygw"）——按未配置处理（gateway.json/logs 定位关闭）`);
+  }
+  if (raw.homeEnvs !== undefined) {
+    if (!Array.isArray(raw.homeEnvs)) {
+      console.warn(`[workflow-config] obs.homeEnvs ${JSON.stringify(raw.homeEnvs)} 不合法（应为环境变量名字符串数组）——按未配置处理`);
+    } else {
+      const names = raw.homeEnvs.map((x) => String(x).trim()).filter((x) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(x));
+      if (names.length !== raw.homeEnvs.length) {
+        console.warn(`[workflow-config] obs.homeEnvs 含非法条目（应为环境变量名）——已剔除非法项，保留 ${names.length} 条`);
+      }
+      out.homeEnvs = names;
+    }
+  }
+  if (raw.displayName !== undefined) {
+    const s = typeof raw.displayName === 'string' ? raw.displayName.trim() : '';
+    if (s) out.displayName = s;
+    else console.warn(`[workflow-config] obs.displayName ${JSON.stringify(raw.displayName)} 不合法（应为网关展示名字符串）——按未配置处理（文案用「网关」通称）`);
+  }
+  return out;
+}
+
+/** 发版提案配置：{ sectionLang?: 段头词 }。缺省 null = 中文「未发布」段头（历史行为）；
+ *  "zh" 同缺省；"en"/"unreleased" = 英文 [unreleased]（Keep a Changelog 英文惯例）；
+ *  其他非空串按字面段头词匹配。非法值 console.warn 回落缺省。 */
+function resolveRelease(raw) {
+  const DEFAULTS = { sectionLang: null };
+  if (raw === undefined || raw === null) return DEFAULTS;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    console.warn(`[workflow-config] release 配置非法，已回落缺省：${JSON.stringify(raw)}（应为 { sectionLang?: CHANGELOG「未发布」段头词 }）`);
+    return DEFAULTS;
+  }
+  const out = { ...DEFAULTS };
+  if (raw.sectionLang !== undefined && raw.sectionLang !== null) {
+    if (typeof raw.sectionLang === 'string' && raw.sectionLang.trim()) {
+      const v = raw.sectionLang.trim();
+      const low = v.toLowerCase();
+      out.sectionLang = low === 'zh' || v === '未发布' ? null : low === 'en' || low === 'unreleased' ? 'unreleased' : v;
+    } else {
+      console.warn(`[workflow-config] release.sectionLang ${JSON.stringify(raw.sectionLang)} 不合法（应为段头词字符串，如 "unreleased"）——按缺省「未发布」处理`);
+    }
+  }
+  return out;
 }
 
 /** onboardingDocs：prompt 系统层注入的仓库约定文档清单，缺省 ["AGENTS.md"]（历史形态）。
@@ -394,7 +492,7 @@ function resolveUpstream(raw) {
 }
 
 /** research 调研配置：{ model?: string, maxDims?: 正整数, concurrency?: 整数 1-4,
- *  snapshotMax?: 整数 1-48, snapshotMirror?: boolean, notify?: boolean }——模型名经 ModelDock 网关按名路由。 */
+ *  snapshotMax?: 整数 1-48, snapshotMirror?: boolean, notify?: boolean }——模型名经网关按名路由。 */
 function resolveResearch(raw) {
   if (raw === undefined || raw === null) return {};
   if (typeof raw !== 'object' || Array.isArray(raw)) {
@@ -837,7 +935,7 @@ function resolveAutoApprove(raw) {
  *  兼容）；显式 false = 关闭风暴闸。
  *  upstream 子键（可选，presence 启用）：{ threshold: 正整数（必填）, windowMinutes?（缺省 15）,
  *  source?: "metrics" | "log"（缺省 "metrics"）}——上游海况滞留阈值。source="metrics"（缺省）
- *  = 优先 /_modeldock/metrics 海况数据面（sea_state 风暴 + 错误分桶计数，失败自动落回网关
+ *  = 优先 metrics 海况数据面（sea_state 风暴 + 错误分桶计数，失败自动落回网关
  *  日志扫描）；source="log" = 显式降级：派发决策面只看网关日志 429/402 实测，不发起 metrics
  *  探测。非法值回落缺省并 console.warn 告警（stderr，不污染 stdout 裁决通道）；键内字段
  *  缺失 = 沿用该字段缺省，不告警。 */
@@ -1019,12 +1117,18 @@ function deriveProjectName(repoRoot, raw) {
   return path.basename(root) || 'project';
 }
 
-/** 展示名（通知标题/调度任务名）：按 -_. 分段各自首字母大写后拼接。"model-dock" → "ModelDock"。 */
+/** 展示名（通知标题/调度任务名）：按 -_. 分段各自首字母大写后拼接。"my-app" → "MyApp"。 */
 export function displayProjectName(name) {
   return String(name ?? '')
     .split(/[-_.]/)
     .map((s) => (s ? s[0].toUpperCase() + s.slice(1) : s))
     .join('');
+}
+
+/** 用户可见文案中的网关名：obs.displayName 显式配置优先（消费者按自家网关命名文案），
+ *  未配置 = 「网关」通称（观测面文案不点名任何产品）。 */
+export function gatewayDisplayName(cfg) {
+  return cfg?.obs?.displayName || '网关';
 }
 
 /** 展开 ~/ 前缀（gatewayLogDir 等用户目录级配置路径）。 */

@@ -69,6 +69,19 @@
       { "id": "scripts-installer", "pattern": "scripts/installer" },
       { "id": "sea-config", "pattern": "sea-config" }
     ],
+    "allowlist": [
+      {
+        "id": "legacy-env-prefix",
+        "pattern": "MODELRDOCK_[A-Z_]+",
+        "note": "永久兼容承诺：旧项目名 env hatch（MODELRDOCK_ALLOW_RELEASE 发版授权 / MODELRDOCK_ALLOW_DEVELOP_EDIT develop 直改豁免 / MODELRDOCK_NIGHTLY_WEBHOOK nightly webhook 旧名 / MODELRDOCK_HOME、MODELRDOCK_FAKE_HOME home 重定向）。escape hatch 是对外契约——存在存量脚本与用户习惯，永不删除、永不改名。",
+        "files": [".agents/scripts/policy.mjs", ".agents/scripts/workflow-config.mjs", ".agents/hooks/guard-develop.mjs", ".agents/scripts/orchestrator/notify.mjs", ".agents/scripts/orchestrator/gates.mjs"]
+      },
+      {
+        "id": "legacy-win-task-name",
+        "pattern": "ModelDock Orchestrator Nightly",
+        "note": "永久兼容承诺：改名前的 Windows 计划任务名（schedule.mjs uninstall 的兼容清理目标）——存量安装一日存在，清理逻辑就必须认得它。"
+      }
+    ],
     "baseline": ".agents/portability-baseline.json"
   }
 }

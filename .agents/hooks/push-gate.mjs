@@ -450,7 +450,7 @@ export function appendBypassLog(entry, env = process.env) {
  *     根因：policy.mjs evaluateSegments 的 pushSeen 先于 portBlock 返回，复合命令的 rule
  *     可能是 'publish' 而端口段只落进 portBlock——逐段复评才能把非 publish 红线找回来；
  *   ② 非 push 段仅含受保护端口字符串也 defer（保守面）：端口红线是否真命中不由门禁复判
- *     （listen 词表外的形态如 ssh -R 8687 不在 policy 拦截面），只要有涉就交回既有裁决；
+ *     （listen 词表外的形态如 ssh -R <port> 隧道不在 policy 拦截面），只要有涉就交回既有裁决；
  *   ③ cd 段核验仓库归属：解析出的 toplevel 与事件 cwd 不同 → defer（工件核验的仓库必须
  *     = 实推的仓库）；非仓库目录（push 本身会失败，如 cd /tmp）与本仓路径不拦。
  */

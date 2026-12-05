@@ -43,10 +43,10 @@ export function draftsRoot(repoRoot) {
 
 /**
  * files_hint 路径重叠（**路径前缀精确口径**，比 policy.hintsOverlap 的顶层段口径更细）：
- * 每条 hint 截断到第一个通配段之前的固定前缀（src/gateway/relay.ts → src/gateway/relay；
+ * 每条 hint 截断到第一个通配段之前的固定前缀（lib/http/client.ts → lib/http/client；
  * src/** → src），任一前缀对相等或互为路径前缀即重叠；完全通配（**、*）→ 独占（与一切
  * 重叠）；空清单建立不了重叠 → 一律不重叠（防误杀：清退是动作，宁漏勿杀）。选细口径的动机（防误杀）：superseded 是「提案已被真实实现覆盖」的定性——
- * 顶层段口径会把 src/config 的提案被 src/gateway 的合并误杀；前缀口径只在路径真重叠
+ * 顶层段口径会把 lib/config 的提案被 lib/http 的合并误杀；前缀口径只在路径真重叠
  * （同文件/同目录）时定性。
  */
 function hintPrefixes(hints) {

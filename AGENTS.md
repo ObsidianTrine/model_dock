@@ -103,6 +103,7 @@
 - **对外文档与用户文案**（CHANGELOG / README / 报错与界面文案）：用户视角、一条一事、粗体点题、不写内部黑话。改前必读 `.agents/conventions/docs-writing.md`（README 遵循「README 结构蓝图」，新增内容按「文档体系」表先归位），收尾过 `.agents/workflows/docs-sync.md` checklist（含链接与截图可达性），英文镜像同一交付同步。
 - **ESLint 棘轮基线门禁**：lint 作用域 `src/**`（不含 test/）；`eslint-baseline.json` 登记各规则存量 warn 计数，**只降不升**——新增违规 = test/eslint-baseline.test.ts 红（错误级违规不经基线直接红），修复后顺手下调对应数字。规则全 warn 级保证 `npm run lint` 退出码恒 0，硬门禁只在棘轮测试。type-aware lint 走 `typescript` 模块（TS 6 JS API），`tsc` 二进制仍是 native TS 7（官方 side-by-side 别名布局，见 package.json devDeps）。
 - **agents 工具链类型检查棘轮**：`tsconfig.agents.json` 用 `allowJs` + `checkJs` + `noEmit` 覆盖 `.agents/scripts/**` 与 `scripts/**` 的 .mjs（`strict` 但先关 `noImplicitAny`）；门禁是独立 npm script `npm run typecheck:agents`（`scripts/gate/typecheck-agents.mjs`），把 tsc 错误总数与逐错误码计数对 `typecheck-agents-baseline.json` 核对——**多于基线即红（新增回归），少于基线也红（基线陈旧，须下调数字）**。本地回放见 test/typecheck-agents-baseline.test.ts；该门禁不进 `npm test` 主路径。
+- **引擎可移植性棘轮门禁**：扫描面 = `.agents/engine-manifest.json` 的 `portabilityLint.scope`（`.agents/scripts/**` + `.agents/hooks/**`），禁入模式 = 项目专属字面量（宿主项目名/受保护端口/项目路径等——引擎代码里出现 = 新项目静默带入别人的红线）；`portability-baseline.json` 登记存量计数，**只降不升**（`node .agents/scripts/portability-lint.mjs --update-baseline` 重生成，修复后顺手下调）；永久兼容承诺串（旧项目名 env hatch 等）登记在 manifest 的 `portabilityLint.allowlist` 豁免。本地回放见 test/orchestrator/portability-lint.test.ts（随编排套件跑）。
 - **端口使用**：遵循上方「端口与实例约定」——**8687 任何形式的测试/访问/改动一律禁止**，**8890 一律不得占用**；测试统一 `MODELRDOCK_FAKE_HOME=<独立目录>` + `--port 189xx`。
 
 ## 回复风格约定

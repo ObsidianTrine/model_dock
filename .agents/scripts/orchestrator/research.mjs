@@ -659,7 +659,7 @@ export function citationDepthStats(body) {
 // 消费方契约文档：.agents/docs/research-verdict.md
 // ---------------------------------------------------------------------------
 
-export const VERDICT_SCHEMA = 'modeldock.research.verdict/2';
+export const VERDICT_SCHEMA = 'dockmaster.research.verdict/2'; // 引擎自有命名空间（verdict.json/2 契约标识，写入口径 2026-12-05 从宿主项目名收归引擎名）
 export const CLAIM_STATUSES = ['supported', 'partial', 'unsupported', 'contradicted', 'unverifiable'];
 
 /** usage 矩阵的硬底线（不可配置——可配的只有 workflow.json research.usageGates 阈值）。 */

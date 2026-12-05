@@ -26,6 +26,17 @@ export interface TestRepo {
   cleanup: () => void
 }
 
+/** 网关观测适配器契约夹具（卡 4 obs 键，与生产 workflow.json 同形）：进程内直调的 cfg
+ *  注入（fetchSeaSnapshot/probeProviderCapacity/provisionTaskHarness 等的 cfg/ga 参数）
+ *  与 mkRepo 的 workflow.json 都用它——消费者测试经配置注入解耦，零引擎缺省假设。 */
+export const OBS_FIXTURE = {
+  apiPrefix: '/_modeldock',
+  adminHeader: 'x-modeldock-admin',
+  homeDir: '.modeldock',
+  homeEnvs: ['MODELRDOCK_FAKE_HOME', 'MODELRDOCK_HOME'],
+  displayName: 'ModelDock',
+} as const
+
 // mkRepo 的 .agents/scripts 模板缓存（预研 B1，docs/archive/test-orch-inproc-presearch.md §六）：
 // B1 估全量套件 mkRepo 332 次 × cpSync ≈ 12s 花在从 WORKTREE_ROOT 反复读同一份源树上。
 // 改为每进程只从 WORKTREE_ROOT 构建一次模板目录（os.tmpdir() 下，按 WORKTREE_ROOT 键控的
@@ -91,6 +102,9 @@ export function mkRepo(opts?: {
     // 账本红线（descriptor v2 归键，2026-12-05）：夹具与 ModelDock 生产同形——planner/
     // propose prompt 的账本条目注入与 scanKnownIssues 信号都以 knownIssuesDoc 为数据源
     knownIssuesDoc: 'docs/ops/known-issues.md',
+    // 网关观测适配器契约（卡 4 obs 键）：与生产 workflow.json 同形——E2E（runOrch 子进程）
+    // 的 admin 数据面 / 同步桥 / 网关日志 env 重定向都从这把钥匙取寻址；键缺失 = 观测全关
+    obs: OBS_FIXTURE,
     // 产品面（descriptor v2 归键，2026-12-05 卡 2）：release-propose 的产品/基建分类以
     // productPaths 为数据源，缺省 [] = 全部按产品面计（保守缺省）——夹具与生产同形，
     // 否则「仅基建改动无可发内容」等分类断言失去意义
