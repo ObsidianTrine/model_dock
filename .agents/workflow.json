@@ -36,6 +36,38 @@
   ],
   "reviewNotes": "端口 8687/8890（8687=生产端口、8890=用户 dev 沙箱端口）、硬编码 ~/.modeldock 路径、绕过 atomicWrite() 直接写文件、使用 import.meta.url、新增 native addon、破坏 src/cli.ts 三路分发",
   "uiCheckCmd": "node scripts/devtools/ui-smoke.mjs",
+  "layout": {
+    "codeRoots": ["src/"],
+    "testRoots": ["test/"],
+    "docRoots": ["docs/"],
+    "codeExts": [".ts", ".mts", ".cts", ".js", ".mjs", ".cjs", ".jsx", ".tsx"],
+    "commentSyntax": ["//"]
+  },
+  "onboardingDocs": ["AGENTS.md"],
+  "knownIssuesDoc": "docs/ops/known-issues.md",
+  "productPaths": [
+    "src/",
+    "scripts/tray/",
+    "scripts/installer/",
+    "package.json",
+    "package-lock.json",
+    "sea-config.json"
+  ],
+  "pushReviewNotes": [
+    "只报有把握的真问题：每条给 文件+行号 证据，不许按名字猜；先自行验证（读文件确认行号与代码属实）再报。",
+    "风格/诊断/清理类不报；不是本批提交引入的问题不报；同类问题一次说全（标明「同类还有 N 处」）。",
+    "一票否决红线（出现即 P0）：测试或默认配置出现 8687/8890 端口；硬编码 ~/.modeldock；绕过 atomicWrite() 写盘；使用 import.meta.url；引入 native addon；src/cli.ts 三路分发被破坏。",
+    "重点区域失败形态：网关转发（src/gateway/）——密钥或 token 出现在日志/错误消息、流式中断处理缺失、句柄泄漏；配置与密钥（src/config/）——静默丢用户数据、secrets 明文外泄或权限过宽；适配器（src/adapters/）——写坏客户端配置文件、detach 冲掉用户改动；测试（test/）——vitest 跨文件 mock 雷、监听 8687/8890、平台差异无分支（路径分隔符/权限位/进程树）、写死 /tmp 或盘符。",
+    "文档与代码行为不一致（「它撒谎」）同样算失败。",
+    "跳过生成物与锁文件：src/gateway/ui-minified.ts、src/providers/catalog-snapshot.generated.ts、dist/、release/、coverage/、package-lock.json。"
+  ],
+  "securityScan": {
+    "cmd": "npm audit --json",
+    "format": "npm-audit"
+  },
+  "ci": {
+    "workflowName": "test"
+  },
   "worker": {
     "backend": "claude-headless",
     "model": "glm-5-3-flash-260828"

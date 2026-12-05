@@ -74,6 +74,9 @@ export function mkRepo(opts?: { testCmd?: string; uiCheckCmd?: string; workerBac
   const workflow: Record<string, unknown> = {
     baseBranch,
     testCmd: opts?.testCmd ?? 'node -e "process.exit(0)"',
+    // 账本红线（descriptor v2 归键，2026-12-05）：夹具与 ModelDock 生产同形——planner/
+    // propose prompt 的账本条目注入与 scanKnownIssues 信号都以 knownIssuesDoc 为数据源
+    knownIssuesDoc: 'docs/ops/known-issues.md',
     // autoApprove（D6.5）夹具缺省关：生产缺省开（3 分钟超时自动批示），但集成测试的
     // awaiting-human 落位会拉起 detached sweep（睡满窗口后可能真的把卡合并掉）——
     // 不关会让既有测试出现 90s 级孤儿进程与中途卡片迁移。需要测超时委托的用例

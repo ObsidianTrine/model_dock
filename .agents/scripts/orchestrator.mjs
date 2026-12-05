@@ -626,6 +626,8 @@ export async function cmdRun(repoRoot, taskId, opts) {
     repoRoot,
     worktreePath: worktree,
     playbooksDir: path.join(repoRoot, '.agents', 'workflows'),
+    // 构建门禁命令注入 worker prompt 纪律层（2026-12-05 可移植收口：非 npm 项目不再看到 npm 字面）
+    buildCmd: cfg?.buildCmd ?? null,
   };
 
   // ---- 确定性偏航报警（xte = cross track error）：纯规则检查，与 LLM 看门狗互补。

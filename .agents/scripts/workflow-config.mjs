@@ -95,6 +95,29 @@
 //                   watch/sail 启动时记 workflow.json 的 sha256 基线，每次派发前校验；不匹配
 //                   → 落 fleet 事件 config_drift_detected（含前后 hash）+ 暂停新派发（在途
 //                   任务继续），恢复 = 基线重新匹配（文件改回）或编排器自己 merge 后重置。
+//   ── 可移植描述符键（2026-12-05 descriptor v2：项目形状/语言生态假设全部归配置）──
+//   layout          项目布局（引擎模块只经 orchestrator/layout.mjs 读取）：
+//                   { codeRoots?: 代码根前缀（缺省 ["src/"]）, testRoots?: 测试根（缺省 ["test/"]）,
+//                     docRoots?: 文档根（缺省 ["docs/"]）, codeExts?: 代码扩展名（缺省 TS/JS 族）,
+//                     commentSyntax?: 行注释形态（缺省 ["//"]） }——Python 项目写
+//                     { codeExts: [".py"], commentSyntax: ["#"], testRoots: ["tests/"] } 即接入。
+//   onboardingDocs  prompt 系统层注入的仓库约定文档（缺省 ["AGENTS.md"]）；文件缺失时
+//                   prompt 降级为 reviewNotes 摘要而非崩溃（可移植红线：无 AGENTS.md 的
+//                   仓库 run/intent/propose/spec/research 必须能跑）。
+//   knownIssuesDoc  已知问题账本路径（planner/propose 的「已修条目禁出卡」红线与 scan 巡检
+//                   信号的数据源；缺省 null = 不注入该红线、不巡检账本）。
+//   productPaths    发版提案的「产品面」路径前缀清单（release-propose 据此区分产品/基建提交、
+//                   决定 CHANGELOG 草稿与 semver 档位）；缺省 [] = 全部提交按产品面计
+//                   （未配置项目的保守缺省，宁多勿漏人工收口）。
+//   pushReviewNotes push 审查纪律的项目专属条目（数组，逐条渲染为审查 prompt 红线列表）；
+//                   缺省 [] = 只保留通用纪律（只报有把握的真问题/不报风格类/文档与代码
+//                   行为不一致算失败）。配置后**整组替换**通用红线位——项目对自己的
+//                   push 审查口径负全责。
+//   securityScan    巡检安全审计信号源：{ cmd?: 命令（stdout 须为 JSON）, format?: "npm-audit"
+//                   | "pip-audit" }。cmd 缺省 = 沿用 npm audit --json（历史行为，非 npm 项目
+//                   自动跳过）；配置后按 format 解析漏洞计数，缺信号 skip 显式留痕。
+//   ci              CI 信号源配置：{ workflowName?: GitHub workflow 名（缺省 "test"） }——
+//                   scan CI 巡检按它匹配失败 run。
 //                   2026-11 实证动机：sail 派发的卡自改 workflow.json 默认引擎后合并——
 //                   授权配置被被调度方改写而编排器无感。enabled=false 关闭守卫（不推荐）
 //   draftsGc        drafts/ 提案生命周期：{ autoSupersede?: boolean（缺省 true——自动
@@ -126,6 +149,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resolveLayout } from './orchestrator/layout.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SCRIPT_ANCHOR_CONFIG = path.resolve(HERE, '..', 'workflow.json');
@@ -153,6 +177,8 @@ const KNOWN_TOP_LEVEL_KEYS = new Set([
   'worker', 'review', 'tiers', 'budgetProfiles', 'scheduling', 'watchdog', 'autopilot', 'propose',
   'weatherHold', 'autoResume', 'trace', 'configGuard', 'draftsGc', 'scanAutoFix', 'escalation',
   'dynamicDispatch', 'notify', 'research', 'freeSail', 'upstream', 'autoApprove', 'spec',
+  // 可移植描述符键（descriptor v2，2026-12-05）
+  'layout', 'onboardingDocs', 'knownIssuesDoc', 'productPaths', 'pushReviewNotes', 'securityScan', 'ci',
   // 外部消费者直读
   'setupCmd', 'scan',
 ]);
@@ -252,7 +278,75 @@ export function loadWorkflowConfig(repoRoot) {
     // 超时由 autoapprove sweep 按最后一条 review_verdict 的推荐自动 merge/retry
     //（fail-closed：无审查结论绝不动作；blockers>0 只自动返工限次）。缺省开。
     autoApprove: resolveAutoApprove(raw.autoApprove),
+    // 可移植描述符键（descriptor v2，2026-12-05）：项目形状/语言生态假设全部归配置，
+    // 缺省回落 node-ts 历史形态（老项目零配置零行为变化）
+    layout: resolveLayout(raw.layout),
+    onboardingDocs: resolveOnboardingDocs(raw.onboardingDocs),
+    knownIssuesDoc: resolveKnownIssuesDoc(raw.knownIssuesDoc),
+    productPaths: strArr(raw.productPaths),
+    pushReviewNotes: strArr(raw.pushReviewNotes),
+    securityScan: resolveSecurityScan(raw.securityScan),
+    ci: resolveCi(raw.ci),
   };
+}
+
+/** onboardingDocs：prompt 系统层注入的仓库约定文档清单，缺省 ["AGENTS.md"]（历史形态）。
+ *  非数组/空数组 → 回落缺省并 console.warn（与各 resolveXxx 同风格）。 */
+function resolveOnboardingDocs(raw) {
+  if (raw === undefined || raw === null) return ['AGENTS.md'];
+  if (!Array.isArray(raw) || !raw.length) {
+    console.warn(`[workflow-config] onboardingDocs ${JSON.stringify(raw)} 不合法（应为文档路径字符串数组）——回落缺省 ["AGENTS.md"]`);
+    return ['AGENTS.md'];
+  }
+  const docs = raw.map((x) => String(x).trim()).filter(Boolean);
+  return docs.length ? docs : ['AGENTS.md'];
+}
+
+/** knownIssuesDoc：已知问题账本路径（相对仓库根）。缺省 null = 不注入账本红线、不巡检。
+ *  非字符串/空白 → null 并 warn（显式写错必须让人看见）。 */
+function resolveKnownIssuesDoc(raw) {
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw === 'string' && raw.trim()) return raw.trim().replace(/\\/g, '/');
+  console.warn(`[workflow-config] knownIssuesDoc ${JSON.stringify(raw)} 不合法（应为相对仓库根的文档路径字符串；缺省 = 不启用账本红线）——按未配置处理`);
+  return null;
+}
+
+/** securityScan：巡检安全审计信号源 { cmd?, format? }。cmd 缺省 null = 沿用历史
+ *  npm audit --json（scan 侧对非 npm 环境自动跳过留痕）；format 只认 npm-audit/pip-audit
+ *  两种 JSON 口径，其他值回落 npm-audit 并 warn。 */
+function resolveSecurityScan(raw) {
+  const DEFAULTS = { cmd: null, format: 'npm-audit' };
+  if (raw === undefined || raw === null) return { ...DEFAULTS };
+  if (typeof raw === 'string' && raw.trim()) return { cmd: raw.trim(), format: 'npm-audit' }; // 字符串简写 = 命令
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    console.warn(`[workflow-config] securityScan ${JSON.stringify(raw)} 不合法（应为 { cmd?: 命令, format?: "npm-audit" | "pip-audit" }）——回落缺省 npm audit`);
+    return { ...DEFAULTS };
+  }
+  const out = { ...DEFAULTS };
+  if (raw.cmd !== undefined) {
+    if (typeof raw.cmd === 'string' && raw.cmd.trim()) out.cmd = raw.cmd.trim();
+    else if (raw.cmd !== null) console.warn(`[workflow-config] securityScan.cmd ${JSON.stringify(raw.cmd)} 不合法（应为命令字符串）——回落缺省 npm audit`);
+  }
+  if (raw.format !== undefined) {
+    if (raw.format === 'npm-audit' || raw.format === 'pip-audit') out.format = raw.format;
+    else console.warn(`[workflow-config] securityScan.format ${JSON.stringify(raw.format)} 不合法（允许 "npm-audit" | "pip-audit"）——按 npm-audit 处理`);
+  }
+  return out;
+}
+
+/** ci：CI 信号源配置 { workflowName? }。缺省 "test"（历史行为——scan CI 巡检按该名匹配）。 */
+function resolveCi(raw) {
+  if (raw === undefined || raw === null) return { workflowName: 'test' };
+  if (typeof raw !== 'object' || Array.isArray(raw)) {
+    console.warn(`[workflow-config] ci ${JSON.stringify(raw)} 不合法（应为 { workflowName?: GitHub workflow 名 }）——回落缺省 "test"`);
+    return { workflowName: 'test' };
+  }
+  const out = { workflowName: 'test' };
+  if (raw.workflowName !== undefined) {
+    if (typeof raw.workflowName === 'string' && raw.workflowName.trim()) out.workflowName = raw.workflowName.trim();
+    else console.warn(`[workflow-config] ci.workflowName ${JSON.stringify(raw.workflowName)} 不合法（应为 workflow 名字符串）——回落缺省 "test"`);
+  }
+  return out;
 }
 
 /** 上游管线配置：{ specAutoBuild?: { enabled?: boolean },
