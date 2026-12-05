@@ -45,6 +45,13 @@
   },
   "onboardingDocs": ["AGENTS.md"],
   "knownIssuesDoc": "docs/ops/known-issues.md",
+  "obs": {
+    "apiPrefix": "/_modeldock",
+    "adminHeader": "x-modeldock-admin",
+    "homeDir": ".modeldock",
+    "homeEnvs": ["MODELRDOCK_FAKE_HOME", "MODELRDOCK_HOME"],
+    "displayName": "ModelDock"
+  },
   "productPaths": [
     "src/",
     "scripts/tray/",

@@ -49,10 +49,13 @@ function findRepoRoot() {
   }
 }
 
-/** 语言生态缺省命令（探测链命中构建标记时的问答缺省；node 系走 lockfile→pm 缺省）。 */
+/** 语言生态缺省命令（探测链命中构建标记时的问答缺省；node 系走 lockfile→pm 缺省）。
+ *  cmake 的 testCmd 是 build-then-test（逗号分隔两段，写入 workflow.json 时切成数组按序
+ *  执行）：先 cmake --build 再 ctest——ctest 只跑 build/ 里已有产物，跳过 build 直接测会
+ *  用陈旧产物甚至空目录误报。meson 单条即可：`meson test -C build` 自带按需重建。 */
 const LANG_DEFAULTS = {
   python: { testCmd: 'pytest', setupCmd: 'uv sync' },
-  cmake: { testCmd: 'ctest --test-dir build --output-on-failure', setupCmd: 'cmake -S . -B build', buildCmd: 'cmake --build build' },
+  cmake: { testCmd: 'cmake --build build,ctest --test-dir build --output-on-failure', setupCmd: 'cmake -S . -B build', buildCmd: 'cmake --build build' },
   meson: { testCmd: 'meson test -C build', setupCmd: 'meson setup build', buildCmd: 'meson compile -C build' },
 };
 

@@ -58,7 +58,7 @@ function plantBrief(repo: string, id: string, verdict: Record<string, unknown> |
 /** verdict.json 最小形（assessBrief 产出同构；测试只关心 usage.internal_decision 与 claims）。 */
 function verdictFixture(internalDecision: string, claims: Array<Record<string, unknown>> = []): Record<string, unknown> {
   return {
-    schema: 'modeldock.research.verdict/2',
+    schema: 'dockmaster.research.verdict/2',
     advisory: true,
     brief_id: 'mock-planner',
     model: 'mock',

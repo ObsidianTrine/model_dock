@@ -66,7 +66,7 @@ const projectRoot = findProjectRoot(cwd);
 // 被篡改≠崩溃，不沿用 fail-open）。12h 过期自动重建——跨会话的合法人工编辑不受影响；
 // 人工立即恢复 = 删除基线文件（stderr 给出路径）。基线机制自身失败按 fail-open 放行
 // （与文件整体语义一致，不因防护件损坏锁死会话），stderr 留痕。
-const BASELINE_DIR = path.join(os.tmpdir(), 'modeldock-policy-baseline');
+const BASELINE_DIR = path.join(os.tmpdir(), 'agents-policy-baseline'); // 机器级共享（跨项目多仓库），命名不带宿主项目
 const BASELINE_STALE_MS = 12 * 60 * 60 * 1000;
 const fileStamp = (f) => {
   try {

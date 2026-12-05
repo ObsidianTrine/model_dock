@@ -27,6 +27,7 @@ import {
 } from '../../.agents/scripts/orchestrator/provision.mjs'
 import { claudeSpawnInvocation, newWorkerSettingsPath, writeWorkerSettings } from '../../.agents/scripts/orchestrator/backends/claude-headless.mjs'
 import { cardText, eventsOf, mkRepo, readCard, runOrch } from './helpers.js'
+import { OBS_FIXTURE } from './helpers.js'
 
 type Json = Record<string, unknown>
 interface Req { url: string; method: string; body: Json; auth: boolean }
@@ -59,7 +60,7 @@ async function startMockAdmin(
   }
 }
 
-const GA = (port: number) => ({ base: `http://127.0.0.1:${port}`, adminToken: 'admin-test' })
+const GA = (port: number) => ({ base: `http://127.0.0.1:${port}`, adminToken: 'admin-test', obs: OBS_FIXTURE })
 
 const PROVISION_OK = (id: string) => ({
   ok: true,
@@ -124,7 +125,7 @@ describe('provision > provisionTaskHarness（mock admin server）', () => {
       expect(await provisionTaskHarness(GA(gw500.port), { taskId: 't' })).toMatchObject({ ok: false })
       expect(await provisionTaskHarness(GA(gwBad.port), { taskId: 't' })).toMatchObject({ ok: false })
       expect((await provisionTaskHarness(GA(gw500.port), { taskId: 't' })).reason).toContain('500')
-      const dead = await provisionTaskHarness({ base: 'http://127.0.0.1:1', adminToken: 'x' }, { taskId: 't', timeoutMs: 300 })
+      const dead = await provisionTaskHarness({ base: 'http://127.0.0.1:1', adminToken: 'x', obs: OBS_FIXTURE }, { taskId: 't', timeoutMs: 300 })
       expect(dead.ok).toBe(false)
       expect(String((dead as { reason: string }).reason)).toContain('不可达')
       expect((await provisionTaskHarness(null, { taskId: 't' })).ok).toBe(false)
@@ -256,7 +257,7 @@ describe('provision > 实测油量按一次性 harnessId 精确取数', () => {
       process.env[k] = k === 'ORCH_GATEWAY_BASE' ? `http://127.0.0.1:${gw.port}` : 'admin-test'
     }
     try {
-      const p = startMeasuredFuelPoller({ budget: b, cfg: { gatewayAdmin: true }, harness: 'orch-eph-task', intervalMs: 30 })
+      const p = startMeasuredFuelPoller({ budget: b, cfg: { gatewayAdmin: true, obs: OBS_FIXTURE }, harness: 'orch-eph-task', intervalMs: 30 })
       expect(p.active).toBe(true)
       await new Promise((r) => setTimeout(r, 400))
       p.stop()

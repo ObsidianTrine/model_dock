@@ -1,9 +1,10 @@
 // cost.mjs — 燃油成本账（编排侧）：把网关实测 token（usage 日志）按模型单价折成 USD。
-//   价目来源：POST <gateway>/_modeldock/pricing-lookup（admin 面，workflow.json gatewayAdmin
-//   显式开启才启用——可移植工具链不默认读 ModelDock 状态，与 tier-validate 同一开启哲学）；
+//   价目来源：POST pricing-lookup 端点（obs.apiPrefix 派生；admin 面，workflow.json
+//   gatewayAdmin + obs 契约显式开启才启用——可移植工具链不默认读网关状态，与 tier-validate
+//   同一开启哲学）；
 //   网关不可达时回落 logs/pricing-cache.json 陈价（成本是观测面，宁旧勿缺）。
-//   查不到价的模型按 $0 计并列 unpriced 清单（提醒补 ~/.modeldock/pricing.json），绝不猜价。
-// 计费口径与 src/gateway/pricing.ts costOfUsage 逐字段一致（两边测试各持同一组期望值对拍）：
+//   查不到价的模型按 $0 计并列 unpriced 清单（提醒按网关价目表补价），绝不猜价。
+// 计费口径与网关侧价目实现逐字段一致（两边测试各持同一组期望值对拍）：
 //   cost = (input×in价 + output×out价 + cache_read×cr价 + cache_creation×cw价) / 1e6，
 //   cr/cw 价缺省回落输入价（宁可高估不低估）。实测账只认「走网关」的流量——worker 直连
 //   上游时网关零流量，成本不可测（如实标注，与 reconcile 的狗粮对账同一警告口径）。
@@ -110,9 +111,9 @@ export async function getPricingTable(repoRoot, cfg, pairs, opts = {}) {
     return { mode: 'unavailable', reason: '未发现网关（gateway.json 缺失或 ORCH_GATEWAY_* 未配置），且无本地价目缓存', table: new Map() };
   }
   try {
-    const res = await fetch(`${adm.base}/_modeldock/pricing-lookup`, {
+    const res = await fetch(`${adm.base}${adm.obs.apiPrefix}/pricing-lookup`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-modeldock-admin': adm.adminToken },
+      headers: { 'content-type': 'application/json', [adm.obs.adminHeader]: adm.adminToken },
       body: JSON.stringify({ models: wanted }),
       signal: AbortSignal.timeout(opts.timeoutMs ?? 4000),
     });
@@ -187,7 +188,7 @@ function readWindowEntries(gwDir, start, end) {
 }
 
 /**
- * 多窗口燃油实测（stats --cost / sail 总账+逐卡拆账共用）：A3 优先走 /_modeldock/usage
+ * 多窗口燃油实测（stats --cost / sail 总账+逐卡拆账共用）：A3 优先走 usage
  * 聚合端点（admin 可得且未显式注入价目表时——cost=1，网关侧价目与 pricing-lookup 同源，
  * cost.total 直接可用；逐窗口并发查询，任一窗口端点失败即整批落回文件扫描保口径一致）；
  * 端点不可得 → 文件扫描 + 价目请求两条既有路径（一次日志扫描 + 一次价目请求服务全部窗口）。

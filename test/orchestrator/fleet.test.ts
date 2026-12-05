@@ -8,7 +8,7 @@ import path from 'node:path'
 import fs from 'node:fs'
 import { AddressInfo } from 'node:net'
 import { fakeHome } from '../helpers.js'
-import { mkRepo, runOrch, cardText, eventsOf } from './helpers.js'
+import { mkRepo, runOrch, cardText, eventsOf, OBS_FIXTURE } from './helpers.js'
 import {
   SHIP_HARNESS,
   assessFleet,
@@ -71,7 +71,7 @@ describe('resolveGatewayAdmin（admin 面地址解析）', () => {
     expect(resolveGatewayAdmin(undefined)).toBeNull()
     setEnv('http://127.0.0.1:1')
     try {
-      expect(resolveGatewayAdmin({ gatewayAdmin: true })).toEqual({ base: 'http://127.0.0.1:1', adminToken: 'mock-admin' })
+      expect(resolveGatewayAdmin({ gatewayAdmin: true, obs: OBS_FIXTURE })).toEqual({ base: 'http://127.0.0.1:1', adminToken: 'mock-admin', obs: OBS_FIXTURE })
       expect(resolveGatewayAdmin({ gatewayAdmin: false })).toBeNull()
     } finally {
       setEnv(undefined)
@@ -96,7 +96,7 @@ describe('fetchFleetState（快照拉取与压缩）', () => {
     })
     setEnv(gw.url)
     try {
-      const s = await fetchFleetState({ gatewayAdmin: true })
+      const s = await fetchFleetState({ gatewayAdmin: true, obs: OBS_FIXTURE })
       expect(s.mode).toBe('ok')
       expect(s.providers).toEqual([
         { id: 'up', models: 2, down: false, lastMs: 42, protocols: ['openai', 'anthropic'] },
@@ -122,7 +122,7 @@ describe('fetchFleetState（快照拉取与压缩）', () => {
     })
     setEnv(gw.url)
     try {
-      const s = await fetchFleetState({ gatewayAdmin: true })
+      const s = await fetchFleetState({ gatewayAdmin: true, obs: OBS_FIXTURE })
       expect(s.mode).toBe('ok')
       expect(s.providers).toEqual([{ id: 'up', models: 1, down: false, lastMs: null, protocols: null }])
       expect(s.harnesses).toEqual([{ id: 'zcode', attached: true, pointing: 'gateway', protocols: null }])
@@ -136,7 +136,7 @@ describe('fetchFleetState（快照拉取与压缩）', () => {
     expect((await fetchFleetState({})).mode).toBe('unavailable')
     setEnv('http://127.0.0.1:1') // 端口 1 无监听 → 连接失败
     try {
-      const s = await fetchFleetState({ gatewayAdmin: true }, { timeoutMs: 1500 })
+      const s = await fetchFleetState({ gatewayAdmin: true, obs: OBS_FIXTURE }, { timeoutMs: 1500 })
       expect(s.mode).toBe('unavailable')
       expect(s.reason).toContain('网关不可达') // A4：探活失败 → 文案明确「网关不可达」
     } finally {
@@ -163,7 +163,7 @@ describe('fetchFleetState（快照拉取与压缩）', () => {
     const port = (server.address() as AddressInfo).port
     setEnv(`http://127.0.0.1:${port}`)
     try {
-      const s = await fetchFleetState({ gatewayAdmin: true }, { timeoutMs: 1500 })
+      const s = await fetchFleetState({ gatewayAdmin: true, obs: OBS_FIXTURE }, { timeoutMs: 1500 })
       expect(s.mode).toBe('unavailable')
       expect(s.reason).toContain('网关在线但 admin 凭据/接口异常')
       expect(s.reason).not.toContain('网关不可达')
@@ -186,7 +186,7 @@ describe('fetchFleetState（快照拉取与压缩）', () => {
     const port2 = (server2.address() as AddressInfo).port
     setEnv(`http://127.0.0.1:${port2}`)
     try {
-      const s2 = await fetchFleetState({ gatewayAdmin: true }, { timeoutMs: 1500 })
+      const s2 = await fetchFleetState({ gatewayAdmin: true, obs: OBS_FIXTURE }, { timeoutMs: 1500 })
       expect(s2.mode).toBe('unavailable')
       expect(s2.reason).toContain('网关在线但 admin 凭据/接口异常')
       expect(s2.reason).toContain('/v1/health 返回 401')
@@ -253,7 +253,7 @@ describe('observeFleetForRun（cmdRun 装配）', () => {
   it('开了但网关不可得 → 一行提示不阻断；观测成功 → 摘要 + 告警行 + 紧凑事件', async () => {
     setEnv('http://127.0.0.1:1')
     try {
-      const off = await observeFleetForRun({ gatewayAdmin: true }, { backend: 'zcode-headless' })
+      const off = await observeFleetForRun({ gatewayAdmin: true, obs: OBS_FIXTURE }, { backend: 'zcode-headless' })
       expect(off.lines).toHaveLength(1)
       expect(off.lines[0]).toContain('海况观测不可得')
       expect(off.event).toBeNull()
@@ -268,7 +268,7 @@ describe('observeFleetForRun（cmdRun 装配）', () => {
     })
     setEnv(gw.url)
     try {
-      const r = await observeFleetForRun({ gatewayAdmin: true }, { backend: 'zcode-headless' })
+      const r = await observeFleetForRun({ gatewayAdmin: true, obs: OBS_FIXTURE }, { backend: 'zcode-headless' })
       expect(r.lines[0]).toContain('⚓ 海况')
       expect(r.lines.some((l: string) => l.includes('直连上游'))).toBe(true)
       expect(r.event).toMatchObject({
@@ -335,7 +335,7 @@ describe('并发水位 advisory（2026-11 concurrency signal，纯增量只照�
     })
     setEnv(gw.url)
     try {
-      const s = await fetchFleetState({ gatewayAdmin: true })
+      const s = await fetchFleetState({ gatewayAdmin: true, obs: OBS_FIXTURE })
       expect(s.mode).toBe('ok')
       expect(s.concurrency).toEqual({ queued_providers: 1, max_in_flight_ratio: 1 })
     } finally {
@@ -345,7 +345,7 @@ describe('并发水位 advisory（2026-11 concurrency signal，纯增量只照�
     const gwOld = await mockAdmin({ providers: { up: { models: [] } }, harness: [] }) // 无 concurrency 段
     setEnv(gwOld.url)
     try {
-      const s2 = await fetchFleetState({ gatewayAdmin: true })
+      const s2 = await fetchFleetState({ gatewayAdmin: true, obs: OBS_FIXTURE })
       expect(s2.concurrency).toBeNull()
     } finally {
       gwOld.close()
@@ -370,7 +370,7 @@ describe('并发水位 advisory（2026-11 concurrency signal，纯增量只照�
     })
     setEnv(gw.url)
     try {
-      const r = await observeFleetForRun({ gatewayAdmin: true }, { backend: 'zcode-headless' })
+      const r = await observeFleetForRun({ gatewayAdmin: true, obs: OBS_FIXTURE }, { backend: 'zcode-headless' })
       expect(r.lines[0]).toContain('并发水位')
       expect(r.event).toMatchObject({
         mode: 'ok',

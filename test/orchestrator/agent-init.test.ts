@@ -122,7 +122,8 @@ describe('agent-init > workflow.json 生成', () => {
       const r = runInit(cpp.root, ['--defaults'])
       expect(r.status).toBe(0)
       const cfg = readJson(path.join(cpp.root, '.agents', 'workflow.json'))
-      expect(cfg.testCmd).toContain('ctest')
+      // build-then-test 数组（resolveTestCmd 数组形态）：ctest 只跑 build/ 已有产物，缺 build 会拿陈旧产物误报
+      expect(cfg.testCmd).toEqual(['cmake --build build', 'ctest --test-dir build --output-on-failure'])
       expect(cfg.setupCmd).toContain('cmake -S')
       expect(cfg.buildCmd).toContain('cmake --build')
       // 显式 flag 优先于语言缺省

@@ -12,7 +12,7 @@ import { fetchGatewayUsageSummary, gatewayLogsDir, parseMergedBranchCommits, par
 import { ensureQueue } from '../../.agents/scripts/orchestrator/queue.mjs'
 import { loadWorkflowConfig } from '../../.agents/scripts/workflow-config.mjs'
 import { appendEvent, logDir, toIsoLocal } from '../../.agents/scripts/orchestrator/events.mjs'
-import { cardText, eventsOf, git, mkRepo, runOrch, runOrchInproc } from './helpers.js'
+import { cardText, eventsOf, git, mkRepo, runOrch, runOrchInproc, OBS_FIXTURE } from './helpers.js'
 import { fakeHome } from '../helpers.js'
 
 async function submitCard(repo: string, id: string, overrides: Record<string, unknown> = {}) {
@@ -699,7 +699,7 @@ describe('orchestrator reconcile > fetchGatewayUsageSummary（A3 共享取数助
     const port = (server.address() as AddressInfo).port
     setUsageEnv(`http://127.0.0.1:${port}`)
     try {
-      const r = await fetchGatewayUsageSummary({ gatewayAdmin: true }, { fromMs: 1000, toMs: 2000, harness: 'zcode' })
+      const r = await fetchGatewayUsageSummary({ gatewayAdmin: true, obs: OBS_FIXTURE }, { fromMs: 1000, toMs: 2000, harness: 'zcode' })
       expect(r.ok).toBe(true)
       expect(r.ok && r.summary.requests).toBe(3)
       const q = new URLSearchParams(seenUrl.split('?')[1] ?? '')
@@ -718,7 +718,7 @@ describe('orchestrator reconcile > fetchGatewayUsageSummary（A3 共享取数助
     const bad = await mockUsage({}, 500)
     setUsageEnv(bad.url)
     try {
-      expect((await fetchGatewayUsageSummary({ gatewayAdmin: true }, {})).ok).toBe(false)
+      expect((await fetchGatewayUsageSummary({ gatewayAdmin: true, obs: OBS_FIXTURE }, {})).ok).toBe(false)
     } finally {
       await bad.close()
       setUsageEnv(undefined)
@@ -727,7 +727,7 @@ describe('orchestrator reconcile > fetchGatewayUsageSummary（A3 共享取数助
     const weird = await mockUsage({ ok: true })
     setUsageEnv(weird.url)
     try {
-      expect((await fetchGatewayUsageSummary({ gatewayAdmin: true }, {})).ok).toBe(false) // 缺 usage 字段
+      expect((await fetchGatewayUsageSummary({ gatewayAdmin: true, obs: OBS_FIXTURE }, {})).ok).toBe(false) // 缺 usage 字段
     } finally {
       await weird.close()
       setUsageEnv(undefined)

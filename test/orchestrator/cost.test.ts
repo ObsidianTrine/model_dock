@@ -9,7 +9,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { AddressInfo } from 'node:net'
 import { fakeHome } from '../helpers.js'
-import { mkRepo, runOrchInproc } from './helpers.js'
+import { mkRepo, runOrchInproc, OBS_FIXTURE } from './helpers.js'
 import {
   attachCost,
   collectPairs,
@@ -124,7 +124,7 @@ describe('getPricingTable（admin 面 + 缓存回落）', () => {
     process.env.ORCH_GATEWAY_BASE = gw.url
     process.env.ORCH_GATEWAY_ADMIN_TOKEN = gw.token
     try {
-      const pt1 = await getPricingTable(repo.root, { gatewayAdmin: true }, [
+      const pt1 = await getPricingTable(repo.root, { gatewayAdmin: true, obs: OBS_FIXTURE }, [
         { provider: 'up', model: 'm1', requests: 1 },
         { model: 'm2', requests: 1 },
         { provider: 'up', model: 'm1', requests: 1 }, // 去重
@@ -136,7 +136,7 @@ describe('getPricingTable（admin 面 + 缓存回落）', () => {
 
       // 网关下线：回落陈价目
       gw.close()
-      const pt2 = await getPricingTable(repo.root, { gatewayAdmin: true }, [{ provider: 'up', model: 'm1' }])
+      const pt2 = await getPricingTable(repo.root, { gatewayAdmin: true, obs: OBS_FIXTURE }, [{ provider: 'up', model: 'm1' }])
       expect(pt2.mode).toBe('cache')
       expect(pt2.table.get('up/m1')).toEqual({ input: 1, output: 2 })
     } finally {
@@ -153,7 +153,7 @@ describe('getPricingTable（admin 面 + 缓存回落）', () => {
     const h = fakeHome()
     const repo = mkRepo({ extra: { gatewayAdmin: true } })
     try {
-      const pt = await getPricingTable(repo.root, { gatewayAdmin: true }, [{ provider: 'up', model: 'm1' }])
+      const pt = await getPricingTable(repo.root, { gatewayAdmin: true, obs: OBS_FIXTURE }, [{ provider: 'up', model: 'm1' }])
       expect(pt.mode).toBe('unavailable')
       expect(pt.reason).toBeTruthy()
     } finally {
@@ -211,7 +211,7 @@ describe('measureFuel（窗口实测 + 逐卡拆账）', () => {
         { ts: iso(now - 450_000), provider: 'up', model: 'm1', status: 200, usage: { input_tokens: 1_000_000, output_tokens: 100_000, cache_read_tokens: 0, cache_creation_tokens: 0 } },
         { ts: iso(now - 100_000), provider: 'up', model: 'm1', status: 200, usage: { input_tokens: 200_000, output_tokens: 20_000, cache_read_tokens: 0, cache_creation_tokens: 0 } },
       ])
-      const fuel = await measureFuel(repo.root, { gatewayAdmin: true, gatewayLogDir: '~/.modeldock/logs' }, {
+      const fuel = await measureFuel(repo.root, { gatewayAdmin: true, gatewayLogDir: '~/.modeldock/logs', obs: OBS_FIXTURE }, {
         start: now - 600_000,
         end: now,
         cardIds: ['card-1'],
@@ -232,7 +232,7 @@ describe('measureFuel（窗口实测 + 逐卡拆账）', () => {
     const repo = mkRepo({ extra: { gatewayLogDir: '~/.modeldock/logs', gatewayAdmin: true } })
     const h = fakeHome()
     try {
-      const fuel = await measureFuel(repo.root, { gatewayAdmin: true, gatewayLogDir: '~/.modeldock/logs' }, {
+      const fuel = await measureFuel(repo.root, { gatewayAdmin: true, gatewayLogDir: '~/.modeldock/logs', obs: OBS_FIXTURE }, {
         start: Date.now() - 60_000,
         table: new Map(),
       })
@@ -259,7 +259,7 @@ describe('measureFuel（窗口实测 + 逐卡拆账）', () => {
         { ts: iso(midnight.getTime() + 60_000), provider: 'up', model: 'm1', status: 200, usage: { input_tokens: 1_000_000, output_tokens: 100_000, cache_read_tokens: 0, cache_creation_tokens: 0 } },
         { ts: iso(midnight.getTime() + 360_000), provider: 'up', model: 'm1', status: 200, usage: { input_tokens: 200_000, output_tokens: 20_000, cache_read_tokens: 0, cache_creation_tokens: 0 } },
       ])
-      const fuel = await measureFuel(repo.root, { gatewayAdmin: true, gatewayLogDir: '~/.modeldock/logs' }, {
+      const fuel = await measureFuel(repo.root, { gatewayAdmin: true, gatewayLogDir: '~/.modeldock/logs', obs: OBS_FIXTURE }, {
         start: midnight.getTime() - 4 * 60_000,
         end: midnight.getTime() + 8 * 60_000,
         table: new Map([['up/m1', { input: 1, output: 2 }]]),
@@ -283,7 +283,7 @@ describe('measureFuel（窗口实测 + 逐卡拆账）', () => {
         { ts: iso(midnight.getTime() - 3 * 60_000), provider: 'up', model: 'm1', status: 200, usage: { input_tokens: 1_000_000, output_tokens: 100_000, cache_read_tokens: 0, cache_creation_tokens: 0 } },
         { ts: iso(midnight.getTime() + 120_000), provider: 'up', model: 'm1', status: 200, usage: { input_tokens: 1_000_000, output_tokens: 100_000, cache_read_tokens: 0, cache_creation_tokens: 0 } },
       ])
-      const fuel = await measureFuel(repo.root, { gatewayAdmin: true, gatewayLogDir: '~/.modeldock/logs' }, {
+      const fuel = await measureFuel(repo.root, { gatewayAdmin: true, gatewayLogDir: '~/.modeldock/logs', obs: OBS_FIXTURE }, {
         start: midnight.getTime() - 4 * 60_000,
         end: midnight.getTime() + 8 * 60_000,
         table: new Map([['up/m1', { input: 1, output: 2 }]]),
@@ -370,7 +370,7 @@ describe('measureFuelBatch /usage 聚合优先（A3）', () => {
     setEnv(m.url)
     try {
       const now = Date.now()
-      const batch = await measureFuelBatch(repo.root, { gatewayAdmin: true, gatewayLogDir: '~/.modeldock/logs' }, [
+      const batch = await measureFuelBatch(repo.root, { gatewayAdmin: true, gatewayLogDir: '~/.modeldock/logs', obs: OBS_FIXTURE }, [
         { key: 'w1', start: now - 600_000, end: now },
       ])
       expect(batch.source).toBe('gateway-usage')
@@ -394,7 +394,7 @@ describe('measureFuelBatch /usage 聚合优先（A3）', () => {
     setEnv(m.url)
     try {
       const now = Date.now()
-      const batch = await measureFuelBatch(repo.root, { gatewayAdmin: true, gatewayLogDir: '~/.modeldock/logs' }, [
+      const batch = await measureFuelBatch(repo.root, { gatewayAdmin: true, gatewayLogDir: '~/.modeldock/logs', obs: OBS_FIXTURE }, [
         { key: 'wp', start: now - 600_000, end: now },
       ])
       // partial 只说明可计费求和不完整，不影响 cost 口径；老网关（响应缺 billable）同款放行
@@ -415,7 +415,7 @@ describe('measureFuelBatch /usage 聚合优先（A3）', () => {
     setEnv(m.url)
     try {
       const now = Date.now()
-      const batch = await measureFuelBatch(repo.root, { gatewayAdmin: true, gatewayLogDir: '~/.modeldock/logs' }, [
+      const batch = await measureFuelBatch(repo.root, { gatewayAdmin: true, gatewayLogDir: '~/.modeldock/logs', obs: OBS_FIXTURE }, [
         { key: 'w0', start: now - 60_000, end: now },
       ])
       const r = batch.results.get('w0')
@@ -441,7 +441,7 @@ describe('measureFuelBatch /usage 聚合优先（A3）', () => {
       writeGatewayLog(h.home, [
         { ts: iso(now - 300_000), provider: 'up', model: 'm1', status: 200, usage: { input_tokens: 1_000_000, output_tokens: 100_000, cache_read_tokens: 0, cache_creation_tokens: 0 } },
       ])
-      const batch = await measureFuelBatch(repo.root, { gatewayAdmin: true, gatewayLogDir: '~/.modeldock/logs' }, [
+      const batch = await measureFuelBatch(repo.root, { gatewayAdmin: true, gatewayLogDir: '~/.modeldock/logs', obs: OBS_FIXTURE }, [
         { key: 'wf', start: now - 600_000, end: now },
       ])
       expect(batch.source).not.toBe('gateway-usage') // 文件扫描路径
@@ -471,7 +471,7 @@ describe('measureFuelBatch /usage 聚合优先（A3）', () => {
       ])
       const batch = await measureFuelBatch(
         repo.root,
-        { gatewayAdmin: true, gatewayLogDir: '~/.modeldock/logs' },
+        { gatewayAdmin: true, gatewayLogDir: '~/.modeldock/logs', obs: OBS_FIXTURE },
         [{ key: 'wt', start: now - 600_000, end: now }],
         { table: new Map([['up/m1', { input: 1, output: 2 }]]) },
       )

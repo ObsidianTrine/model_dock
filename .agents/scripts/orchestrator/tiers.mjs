@@ -15,6 +15,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { hintsIntersectExact } from '../policy.mjs';
 
+/** obs 网关观测适配器契约（workflow.json obs 键经 resolveObs 规整的形状；JSDoc 复用）。 */
+/** @typedef {{ apiPrefix?: string|null, adminHeader?: string|null, homeDir?: string|null, homeEnvs?: string[]|null, displayName?: string|null }} OBSADAPTER */
+
 /** files_hint（glob 列表）是否触及核心/发布路径：复用 policy.mjs 的文件级精确判定
  *  （hintsIntersectExact——2026-11-20 与 pilotageReason/dispatch/sail 同族对齐；曾用的
  *  段首粗口径把 src/ 下任何卡都判命中，自动升档前进4 白烧高 tier 凭据）。 */
@@ -106,7 +109,7 @@ export async function validateTierModel({ gatewayBase, token, provider, models, 
 }
 
 // ---------------------------------------------------------------------------
-// 网关权威 tier 校验（admin 面；workflow.json gatewayAdmin: true 显式开启）
+// 网关权威 tier 校验（admin 面；workflow.json gatewayAdmin: true 显式开启 + obs 契约寻址）
 // ---------------------------------------------------------------------------
 
 /** 与 tier 名等价的标签集合：网关 profile.tier 标签与 tier 名对表用（别名归一同键——
@@ -120,12 +123,17 @@ export function tierTagNames(name) {
   return [...names];
 }
 
-/** gateway.json 发现（admin token + 端口的同机事实源）：env 重定向优先（测试隔离/多实例），
- *  否则用户 home。文件缺失/损坏/字段不完整返回 null。与 reconcile 读网关日志同一信任域
- *  （同机同用户本地文件），且仅 gatewayAdmin 显式开启后才被调用。 */
-export function discoverGatewayState() {
-  const envBase = process.env.MODELRDOCK_FAKE_HOME || process.env.MODELRDOCK_HOME;
-  const file = envBase ? path.join(envBase, '.modeldock', 'gateway.json') : path.join(os.homedir(), '.modeldock', 'gateway.json');
+/** gateway.json 发现（admin token + 端口的同机事实源）：obs.homeEnvs 环境重定向优先
+ *  （测试隔离/多实例），否则用户 home。homeDir 未配置 = 无从定位 → null。文件缺失/损坏/
+ *  字段不完整返回 null。与 reconcile 读网关日志同一信任域（同机同用户本地文件），且仅
+ *  gatewayAdmin 显式开启后才被调用。 */
+export function discoverGatewayState(obs) {
+  const dir = typeof obs?.homeDir === 'string' ? obs.homeDir : '';
+  if (!dir) return null;
+  const envBase = (Array.isArray(obs?.homeEnvs) ? obs.homeEnvs : [])
+    .map((n) => process.env[n])
+    .find((v) => typeof v === 'string' && v.trim());
+  const file = envBase ? path.join(envBase, dir, 'gateway.json') : path.join(os.homedir(), dir, 'gateway.json');
   try {
     const j = JSON.parse(fs.readFileSync(file, 'utf8'));
     if (Number.isInteger(j?.port) && j.port > 0 && typeof j?.admin_token === 'string' && j.admin_token) {
@@ -135,44 +143,56 @@ export function discoverGatewayState() {
   return null;
 }
 
+/** obs 寻址契约齐备判定：admin 数据面（端点族 + 凭据头）可构造才允许触达。 */
+export function obsAdminReady(obs) {
+  return Boolean(obs && typeof obs === 'object' && obs.apiPrefix && obs.adminHeader);
+}
+
 /** 管理面地址解析（cost/fleet 共用）：ORCH_GATEWAY_BASE / ORCH_GATEWAY_ADMIN_TOKEN env >
- *  gateway.json 同机发现（env 重定向优先，测试隔离）。cfg.gatewayAdmin !== true 一律 null
- *  不触达——可移植工具链不默认读 ModelDock 状态。返回 { base, adminToken }（base 无尾斜杠）。
+ *  gateway.json 同机发现（obs.homeEnvs 重定向优先，测试隔离）。授权闸（cfg.gatewayAdmin
+ *  !== true）或寻址契约（obs 的 apiPrefix/adminHeader）任一缺席一律 null 不触达——可移植
+ *  工具链不默认读网关状态。返回 { base, adminToken, obs }（base 无尾斜杠；obs 原样透传，
+ *  供调用方构造端点与请求头）。
  */
 export function resolveGatewayAdmin(cfg) {
   if (cfg?.gatewayAdmin !== true) return null;
+  const obs = cfg?.obs ?? null;
+  if (!obsAdminReady(obs)) return null;
   let base = process.env.ORCH_GATEWAY_BASE ?? '';
   let adminToken = process.env.ORCH_GATEWAY_ADMIN_TOKEN ?? '';
   if (!base || !adminToken) {
-    const d = discoverGatewayState();
+    const d = discoverGatewayState(obs);
     if (d) {
       base = base || `http://127.0.0.1:${d.port}`;
       adminToken = adminToken || d.adminToken;
     }
   }
   if (!base || !/^https?:\/\//.test(base) || !adminToken) return null;
-  return { base: base.replace(/\/+$/, ''), adminToken };
+  return { base: base.replace(/\/+$/, ''), adminToken, obs };
 }
 
 /**
- * 网关权威校验：POST <base>/_modeldock/tier-validate（x-modeldock-admin），问网关
+ * 网关权威校验：POST <base><obs.apiPrefix>/tier-validate（凭据头 obs.adminHeader），问网关
  * 「这个 token 现在真实解析到哪个 profile、带什么 tier 标签、全库哪些 profile 已打标」。
  * base 解析序：显式参数 > ORCH_GATEWAY_BASE env > gateway.json 发现（同机事实源）；
  * admin token：显式参数 > ORCH_GATEWAY_ADMIN_TOKEN env > gateway.json。
- * optIn=false（workflow.json 未开 gatewayAdmin）→ 一律 unavailable，不发任何请求——
- * 可移植工具链不得默认读用户 home 下的 ModelDock 状态（与 gatewayLogDir 同一开启哲学）。
+ * optIn=false（workflow.json 未开 gatewayAdmin）或 obs 寻址契约缺席 → 一律 unavailable，
+ * 不发任何请求——可移植工具链不得默认读用户 home 下的网关状态（与 gatewayLogDir 同一
+ * 开启哲学）。
  * 网关不可达/超时/401/旧版网关 404 → unavailable（调用方回落 advisory，不阻断派发）。
+ * @param {{ token?: string, tier?: string, base?: string, adminToken?: string, optIn?: boolean, obs?: OBSADAPTER, timeoutMs?: number }} p
  * @returns { mode:'gateway', ok:true, harness, profile, provider, tierTag, models, tierProfiles }
  *        | { mode:'gateway', ok:false, reason }   网关给出权威否定（token 未注册等）
  *        | { mode:'unavailable', reason }         观测缺席，非权威结论
  */
-export async function validateTierViaGateway({ token, tier, base, adminToken, optIn, timeoutMs = 4000 } = {}) {
+export async function validateTierViaGateway({ token, tier, base, adminToken, optIn, obs, timeoutMs = 4000 } = {}) {
   if (!optIn) return { mode: 'unavailable', reason: 'workflow.json 未开启 gatewayAdmin，跳过网关权威校验' };
+  if (!obs?.apiPrefix || !obs?.adminHeader) return { mode: 'unavailable', reason: 'obs 网关适配器未配置（apiPrefix/adminHeader）——admin 数据面关闭' };
   if (!token) return { mode: 'unavailable', reason: '无 tier token' };
   let gwBase = base ?? process.env.ORCH_GATEWAY_BASE ?? '';
   let gwAdmin = adminToken ?? process.env.ORCH_GATEWAY_ADMIN_TOKEN ?? '';
   if ((!gwBase || !gwAdmin) && !base && !process.env.ORCH_GATEWAY_BASE) {
-    const d = discoverGatewayState();
+    const d = discoverGatewayState(obs);
     if (d) {
       gwBase = gwBase || `http://127.0.0.1:${d.port}`;
       gwAdmin = gwAdmin || d.adminToken;
@@ -182,9 +202,10 @@ export async function validateTierViaGateway({ token, tier, base, adminToken, op
     return { mode: 'unavailable', reason: '未发现网关（gateway.json 缺失或 ORCH_GATEWAY_* 未配置）' };
   }
   try {
-    const res = await fetch(`${gwBase.replace(/\/+$/, '')}/_modeldock/tier-validate`, {
+    const { apiPrefix, adminHeader } = obs;
+    const res = await fetch(`${gwBase.replace(/\/+$/, '')}${apiPrefix}/tier-validate`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-modeldock-admin': gwAdmin },
+      headers: { 'content-type': 'application/json', [adminHeader]: gwAdmin },
       body: JSON.stringify({ token, ...(tier ? { tier } : {}) }),
       signal: AbortSignal.timeout(timeoutMs),
     });

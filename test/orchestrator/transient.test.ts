@@ -25,6 +25,7 @@ import {
   RETRY_WINDOW_MIN_MS,
   TRANSIENT_RE,
 } from '../../.agents/scripts/orchestrator/transient.mjs'
+import { OBS_FIXTURE } from './helpers.js'
 
 const pad = (n: number, w = 2) => String(n).padStart(w, '0')
 const localDate = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
@@ -483,7 +484,7 @@ describe('orchestrator transient > classifyWorkerCrashFromDisk（A1 异步接线
       writeLog(dir, { ts: mid, status: 429, harness: 'zcode', profile: 'p', model: 'm', cause: 'key_cooldown' })
       const r = await classifyWorkerCrashFromDisk({
         gwDir: dir,
-        cfg: { gatewayAdmin: true },
+        cfg: { gatewayAdmin: true, obs: OBS_FIXTURE },
         output: '',
         stderrTail: '',
         window: { startMs: Date.now() - 60_000, endMs: Date.now() },
@@ -511,7 +512,7 @@ describe('orchestrator transient > classifyWorkerCrashFromDisk（A1 异步接线
       const t0 = Date.now()
       const r = await classifyWorkerCrashFromDisk({
         gwDir: dir,
-        cfg: { gatewayAdmin: true },
+        cfg: { gatewayAdmin: true, obs: OBS_FIXTURE },
         output: '',
         stderrTail: '',
         window: { startMs: Date.now() - 60_000, endMs: Date.now() },
@@ -594,7 +595,7 @@ describe('orchestrator transient > HTTP 优先取数（logs/query，文件 fallb
     try {
       const r = await classifyWorkerCrashFromDisk({
         gwDir: noDir, // 目录不存在：decisive 结果即证明条目来自 HTTP（未落回文件直读）
-        cfg: { gatewayAdmin: true },
+        cfg: { gatewayAdmin: true, obs: OBS_FIXTURE },
         output: '',
         stderrTail: '',
         window: WIN,
@@ -624,7 +625,7 @@ describe('orchestrator transient > HTTP 优先取数（logs/query，文件 fallb
     process.env.ORCH_GATEWAY_BASE = `http://127.0.0.1:${port}`
     process.env.ORCH_GATEWAY_ADMIN_TOKEN = 'mock-admin'
     try {
-      const entries = await fetchGatewayWindowEntries({ gatewayAdmin: true }, { ...WIN })
+      const entries = await fetchGatewayWindowEntries({ gatewayAdmin: true, obs: OBS_FIXTURE }, { ...WIN })
       expect(entries).not.toBeNull()
       expect(entries!.map((e: { status: number }) => e.status)).toEqual([429, 503]) // 旧 → 新
     } finally {
@@ -643,7 +644,7 @@ describe('orchestrator transient > HTTP 优先取数（logs/query，文件 fallb
       writeLog(dir, { ts: older, status: 429, harness: 'zcode', profile: 'p', model: 'm' })
       const r = await classifyWorkerCrashFromDisk({
         gwDir: dir,
-        cfg: { gatewayAdmin: true },
+        cfg: { gatewayAdmin: true, obs: OBS_FIXTURE },
         output: '',
         stderrTail: '',
         window: WIN,
@@ -667,7 +668,7 @@ describe('orchestrator transient > HTTP 优先取数（logs/query，文件 fallb
       writeLog(dir, { ts: older, status: 402, harness: 'zcode', profile: 'p', model: 'm', cause: 'quota' })
       const r = await classifyWorkerCrashFromDisk({
         gwDir: dir,
-        cfg: { gatewayAdmin: true },
+        cfg: { gatewayAdmin: true, obs: OBS_FIXTURE },
         output: '',
         stderrTail: '',
         window: WIN,
@@ -690,7 +691,7 @@ describe('orchestrator transient > HTTP 优先取数（logs/query，文件 fallb
     process.env.ORCH_GATEWAY_BASE = `http://127.0.0.1:${port}`
     process.env.ORCH_GATEWAY_ADMIN_TOKEN = 'mock-admin'
     try {
-      const r = await fetchGatewayWindowEntries({ gatewayAdmin: true }, { ...WIN, timeoutMs: 150 })
+      const r = await fetchGatewayWindowEntries({ gatewayAdmin: true, obs: OBS_FIXTURE }, { ...WIN, timeoutMs: 150 })
       expect(r).toBeNull()
     } finally {
       delete process.env.ORCH_GATEWAY_BASE
@@ -733,7 +734,7 @@ describe('orchestrator transient > HTTP 优先取数（logs/query，文件 fallb
       writeLog(dir, { ts: older, status: 429, harness: 'zcode', profile: 'p', model: 'm' }) // 文件有数据也不读
       const r = await classifyWorkerCrashFromDisk({
         gwDir: dir,
-        cfg: { gatewayAdmin: true },
+        cfg: { gatewayAdmin: true, obs: OBS_FIXTURE },
         output: '',
         stderrTail: '',
         window: WIN,
@@ -756,7 +757,7 @@ describe('orchestrator transient > HTTP 优先取数（logs/query，文件 fallb
     try {
       const r = await classifyWorkerCrashFromDisk({
         gwDir: dir,
-        cfg: { gatewayAdmin: true },
+        cfg: { gatewayAdmin: true, obs: OBS_FIXTURE },
         output: '429 too many requests', // 正则兜底证据
         stderrTail: '',
         window: WIN,
@@ -784,7 +785,7 @@ describe('orchestrator transient > HTTP 优先取数（logs/query，文件 fallb
     try {
       const r = await classifyWorkerCrashFromDisk({
         gwDir: path.join(os.tmpdir(), 'no-such-gwdir-harness'),
-        cfg: { gatewayAdmin: true },
+        cfg: { gatewayAdmin: true, obs: OBS_FIXTURE },
         output: '',
         stderrTail: '',
         window: WIN,
@@ -794,7 +795,7 @@ describe('orchestrator transient > HTTP 优先取数（logs/query，文件 fallb
       // backend 与窗口内全部实名都不匹配（claude-code 与 codex 船不同源）→ 零条目计入 → regex 兜底
       const r2 = await classifyWorkerCrashFromDisk({
         gwDir: path.join(os.tmpdir(), 'no-such-gwdir-harness'),
-        cfg: { gatewayAdmin: true },
+        cfg: { gatewayAdmin: true, obs: OBS_FIXTURE },
         output: '',
         stderrTail: '',
         window: WIN,

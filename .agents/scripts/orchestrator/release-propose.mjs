@@ -98,12 +98,16 @@ function cmpVersion(a, b) {
   return 0;
 }
 
-/** 提取 CHANGELOG「未发布」段（Keep a Changelog 格式：## [未发布] 到下一个 ## 之间）。
- *  留拍板（2026-12-05 dockmaster-hardcode-fixes 卡 2）：中文段头「未发布」是项目面文案
- *  （各项目 CHANGELOG 语言/段名各异，英文仓多写 Unreleased），通用化属产品决策——
- *  维持中文段头不动，是否归描述符键待船东拍板。 */
-export function extractUnreleased(changelogText) {
-  const m = /^## \[?未发布\]?[^\n]*$/m.exec(changelogText);
+/** 提取 CHANGELOG「未发布」段（Keep a Changelog 格式：## [段头] 到下一个 ## 之间）。
+ *  段头词由调用方传（workflow.json release.sectionLang，resolveRelease 归一；缺省「未发布」
+ *  中文段头 = 本仓历史行为，2026-12-05 卡 4 落键后英文仓配 "unreleased" 即接入）。
+ * @param {string} changelogText CHANGELOG 全文
+ * @param {string|null|undefined} [section] 段头词（null/undefined = 中文「未发布」缺省）
+ */
+export function extractUnreleased(changelogText, section = '未发布') {
+  const word = String(section ?? '未发布').trim() || '未发布';
+  const esc = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const m = new RegExp(`^## \\[?${esc}\\]?[^\\n]*$`, 'm').exec(changelogText);
   if (!m) return null;
   const rest = changelogText.slice(m.index + m[0].length);
   const next = /^## /m.exec(rest);
@@ -177,7 +181,7 @@ export function proposeRelease(repoRoot, opts = {}) {
 
   const changelogPath = path.join(repoRoot, 'CHANGELOG.md');
   const changelog = fs.existsSync(changelogPath) ? fs.readFileSync(changelogPath, 'utf8') : '';
-  const unreleased = extractUnreleased(changelog);
+  const unreleased = extractUnreleased(changelog, cfg.release?.sectionLang);
 
   // 产品/基建分类：semver 信号与 CHANGELOG 草稿只认产品侧（用户决策 2026-10-29）；
   // 基建提交仍进盘点清单备查（查漏查杂需要全量），但标明不进 CHANGELOG。

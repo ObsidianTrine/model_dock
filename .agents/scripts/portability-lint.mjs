@@ -1,10 +1,13 @@
 // portability-lint.mjs — 引擎可移植性门禁（descriptor v2，2026-12-05）。
-// 背景：Dockmaster 引擎（.agents/ 工具链）要能在非 ModelDock 项目（Python/C++/混合栈）
+// 背景：Dockmaster 引擎（.agents/ 工具链）要能在非宿主项目（Python/C++/混合栈）
 // 落地，项目专属数据（端口红线/路径形态/账本位置/审查红线文本）只许住在各项目自己的
 // workflow.json——引擎代码里出现这些字面量 = 新项目静默带入别人的红线或静默失效。
 // 机制：engine-manifest.json 的 portabilityLint 节声明扫描面与禁入模式；本脚本扫描
 // 计数，与 .agents/portability-baseline.json 基线核对（eslint-baseline 同款棘轮：
 // 多于基线 = 违规红；少于基线 = 通过并提示下调基线）。--update-baseline 写回当前计数。
+// 豁免：portabilityLint.allowlist 登记「永久兼容承诺」串（如旧项目名 env hatch、历史
+// 安装的计划任务名）——扫描前先按 allowlist 抹除命中（等长占位防跨词拼出新命中），
+// 豁免不计入基线；登记即在 manifest 里声明了承诺与理由，删豁免 = 重新接受棘轮计数。
 // 禁入模式里不含 npm/通用词——node 语言档案本身是引擎合法缺省（缺省归 layout.mjs/
 // profiles.mjs 收口），红线只盯「项目专属」字面量。
 // 零第三方依赖（.agents/ 工具链红线）。
@@ -55,6 +58,10 @@ function walkMjs(dir, out = []) {
  */
 export function lintEngine(repoRoot = REPO_ROOT, manifest = loadManifest(repoRoot)) {
   const { scope, bannedPatterns } = manifest.portabilityLint;
+  // 永久兼容承诺豁免表：统一补全局旗标（replace 需要全量抹除）；条目非法（无 pattern）直接丢弃。
+  const allowlist = (manifest.portabilityLint.allowlist ?? [])
+    .filter((a) => a && typeof a.pattern === 'string' && a.pattern)
+    .map((a) => ({ ...a, re: new RegExp(a.pattern, (a.flags || '').includes('g') ? a.flags : `${a.flags || ''}g`) }));
   const files = [];
   for (const rel of scope) {
     const abs = path.join(repoRoot, rel);
@@ -68,8 +75,10 @@ export function lintEngine(repoRoot = REPO_ROOT, manifest = loadManifest(repoRoo
   for (const f of files) {
     const lines = fs.readFileSync(f, 'utf8').split('\n');
     lines.forEach((line, i) => {
+      // 永久兼容承诺先行抹除（等长占位，防抹除后跨词拼出新命中），再跑禁入模式计数
+      const scanned = allowlist.reduce((t, a) => t.replace(a.re, (m) => '·'.repeat(m.length)), line);
       for (const { id, re } of compiled) {
-        const m = re.exec(line);
+        const m = re.exec(scanned);
         if (m) {
           totals[id] += 1;
           hits.push({ file: path.relative(repoRoot, f).replace(/\\/g, '/'), pattern: id, line: i + 1, text: line.trim().slice(0, 160) });
