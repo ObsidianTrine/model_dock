@@ -204,14 +204,21 @@ export function resetUsageTodayForTest(): void {
   todayTracker = null
 }
 
-/** 操作审计：环形缓冲（页面日志表可见）+ 按天 JSONL 落盘 audit-日期.jsonl（不含密钥明文） */
-export function logAudit(rt: GatewayRuntime, entry: AuditEntry): void {
-  pushRing(rt, entry)
+/** 审计落盘（audit-<date>.jsonl，不含密钥明文）。rt-less：CLI / 同步引擎等无 GatewayRuntime
+ *  上下文的密钥收口审计（config/secrets.ts）经此写入，与 logAudit 同一 JSONL 形状、同一保留
+ *  口径。审计失败不影响操作本身。 */
+export function appendAuditLog(entry: AuditEntry): void {
   try {
     appendLog(`audit-${entry.ts.slice(0, 10)}.jsonl`, JSON.stringify(entry) + '\n')
   } catch {
     /* 审计失败不影响操作本身 */
   }
+}
+
+/** 操作审计：环形缓冲（页面日志表可见）+ 按天 JSONL 落盘 audit-日期.jsonl（不含密钥明文） */
+export function logAudit(rt: GatewayRuntime, entry: AuditEntry): void {
+  pushRing(rt, entry)
+  appendAuditLog(entry)
 }
 
 let eventRingSink: ((entry: EventEntry) => void) | null = null

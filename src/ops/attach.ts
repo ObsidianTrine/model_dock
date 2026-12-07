@@ -199,8 +199,12 @@ async function directAttachValues(cfg: Config, profileName: string): Promise<Non
     )
   }
   // keys 池感知（审计 F2）：池 provider 切直连取池内首把可读 key——只读 key_ref 会漏掉池、
-  // 拿池外旧密钥或对池 provider 误报「Key 不可读」（池存在时转发热路径同样不走 key_ref）
-  const key = await getFirstProviderSecret(provider)
+  // 拿池外旧密钥或对池 provider 误报「Key 不可读」（池存在时转发热路径同样不走 key_ref）。
+  // purpose 记读取审计：这里是明文出口（key 会写进客户端配置文件），泄露可追溯
+  const key = await getFirstProviderSecret(provider, {
+    purpose: { zh: 'attach 直连下发客户端配置', en: 'attach direct-mode write into client config' },
+    via: 'attach',
+  })
   if (!key) {
     const keyDesc = provider.keys?.length
       ? t('keys 池 {n} 把全部不可读', 'all {n} pool keys unreadable', { n: provider.keys.length })

@@ -5,6 +5,13 @@
 
 This file records ModelDock's version history. The format follows [Keep a Changelog](https://keepachangelog.com/en-US/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- **Every API key operation is now audited, so leaks are traceable**: each key write, delete, and any read where the plaintext leaves ModelDock (direct-mode attach writing client configs, multi-machine sync export, etc.) lands in the operations audit log (`logs/audit-*.jsonl`) — when, which key (only a fingerprint code is recorded, **never the plaintext**), what for, and whether it came from the CLI or the background. Routine forwarding reads are not recorded (high-frequency and meaningless for leak detection); sync export records each unique key once instead of flooding the log. If a key leak is suspected, look it up by fingerprint to see when it was written and through which path it was read out.
+- **Plaintext reveal and command-line key input are now guarded**: the console's edit-service 👁 button asks for confirmation before showing the saved key in plaintext (and the reveal itself is audited); `modeldock provider set-key --key <literal>` prints a leak warning (a literal key lands in shell history and the process list) and suggests `--key -` (stdin) or `--key-env` (environment variable) instead.
+
 ## [1.9.1] - 2026-12-03
 
 The "My Services" toolbar gets a full overhaul and multi-machine sync gains link health; unit input in the model table; a round of console interaction fixes.
