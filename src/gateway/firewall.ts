@@ -13,7 +13,9 @@ const execFileP = promisify(execFile)
  *  越权面不可接受 → 一律 'unknown'（前端隐藏警示与按钮）。
  *  查询（netsh show / Get-NetFirewall*）不需管理员；写入经 PowerShell Start-Process -Verb RunAs
  *  弹一次 UAC（用户点确认即写规则，取消视为未放行）。查询全走 async execFile——网关事件循环
- *  不被子进程阻塞（spawnSync 会在转发热路径上卡 1-3s，禁止）。 */
+ *  不被子进程阻塞（spawnSync 会在转发热路径上卡 1-3s，禁止）。execFile 一律带 windowsHide：
+ *  网关守护进程被 spawnDaemonAndWait 以 detached+windowsHide 拉起、自身无控制台，console 子进程
+ *  不隐藏会当场弹黑控制台窗（2026-12 Windows 刷新控制台页面闪窗实证）。 */
 
 export const FIREWALL_RULE_NAME = 'ModelDock (LAN)'
 
@@ -71,7 +73,7 @@ async function checkFirewallStatus(): Promise<FirewallStatus> {
   // promisified execFile：退出码 0 → resolve（结果无 status 字段，显式按 0 判）；非 0 → reject
   // （退出码在 err.code，ENOENT 等基建故障在 err.code 为字符串）
   try {
-    const show = await execFileP('netsh.exe', netshShowArgs(FIREWALL_RULE_NAME), { timeout: 10_000 })
+    const show = await execFileP('netsh.exe', netshShowArgs(FIREWALL_RULE_NAME), { timeout: 10_000, windowsHide: true })
     if (showOutputIndicatesRule(0, show.stdout ?? '', FIREWALL_RULE_NAME)) return 'ok'
   } catch (e) {
     const err = e as { code?: unknown; stdout?: unknown }
@@ -81,7 +83,7 @@ async function checkFirewallStatus(): Promise<FirewallStatus> {
   // 自有规则缺失 → 广谱查（PowerShell 缺失/受限按「无」处理：宁可多弹一次 UAC 也不漏放行）
   // execFile resolve 即退出码 0（存在任一放行规则）
   try {
-    await execFileP('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', psAnyAllowScript(process.execPath)], { timeout: 15_000 })
+    await execFileP('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', psAnyAllowScript(process.execPath)], { timeout: 15_000, windowsHide: true })
     return 'ok'
   } catch {
     /* 工具不可用/非零退出：按「无规则」走 missing */
@@ -96,7 +98,7 @@ export async function firewallFix(): Promise<FirewallFixResult> {
   if (!firewallApplies()) return { ok: false, status: 'unknown', message: t('仅 Windows 安装版支持一键放行', 'One-click allow is only available on a Windows install') }
   const script = psElevateAllowScript(FIREWALL_RULE_NAME, process.execPath)
   try {
-    await execFileP('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', script], { timeout: 120_000 })
+    await execFileP('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', script], { timeout: 120_000, windowsHide: true })
   } catch (e) {
     const err = e as { code?: unknown; killed?: boolean }
     if (err.killed) {

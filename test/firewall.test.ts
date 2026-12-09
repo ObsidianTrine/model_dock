@@ -61,6 +61,18 @@ describe('Windows 防火墙放行（firewall.ts 纯函数）', () => {
     expect(code).toMatch(/find "' \+ FirewallRuleName \+ '" >nul/) // FirewallRuleExists 管道匹配形态
   })
 
+  // 2026-12 Windows 刷新控制台页面闪黑窗根因防线：网关守护进程被 spawnDaemonAndWait 以
+  // detached+windowsHide 拉起、自身无控制台，console 子进程 spawn 不带 windowsHide 会当场
+  // 弹黑控制台窗（刷新页 loadLanStatus→GET /lan→firewallStatus 的 netsh 查询即闪窗源）。
+  // 一键放行的 powershell 同理要藏宿主窗；UAC 确认窗仍会出现（Start-Process -Verb RunAs，预期交互）。
+  it('firewall.ts 全部 execFileP 调用带 windowsHide:true（守护进程无控制台，不藏则闪黑窗）', () => {
+    const src = fs.readFileSync(path.resolve(process.cwd(), 'src', 'gateway', 'firewall.ts'), 'utf8')
+    const code = src.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '')
+    const calls = code.match(/execFileP\((?:[^()]|\([^()]*\))*\)/g) ?? []
+    expect(calls.length).toBeGreaterThan(0)
+    for (const call of calls) expect(call).toContain('windowsHide: true')
+  })
+
   // 真实闭环（win-only）：GitHub windows runner 以管理员运行——netsh add→show→delete 临时命名规则，
   // 验证 argv 构造（libuv 引号）与 netsh 语法在真机成立。用独立 scratch 规则名，绝不碰生产规则名。
   const itWin = it.runIf(process.platform === 'win32')
