@@ -53,6 +53,8 @@ interface UsagePayload {
       by_model?: Record<string, number>
     }
     unpriced_models?: string[]
+    /** 家族匹配计价的模型（查询名 → 目录 id，牌价估算口径）；缺省 = 无（cost=0 或无命中） */
+    estimated_models?: Record<string, string>
   }
 }
 
@@ -169,8 +171,20 @@ function renderUsageView(j: UsagePayload): void {
   var body = '<div class="row"><button class="btn small" id="usageBack"' + (isAll ? ' hidden' : '') + '>' + esc(t('返回全部服务', 'All services')) + '</button>' + usageTabsHtml() + '</div>' +
     usageRowsHtml(rows, isAll ? t('服务', 'Service') : t('模型', 'Model'), isAll) +
     '<p class="help">' + esc(t('成本按百万 token 牌价估算，实际以服务商账单为准。', 'Cost is estimated from per-million-token list prices; vendor bills are authoritative.')) +
-    (usageWin !== 'today' ? esc(t('窗口受请求日志保留期限制，超期日志已清理。', 'Windows are limited by the request-log retention period; expired day files are pruned.')) : '') +
-    (u.unpriced_models && u.unpriced_models.length ? esc(t('未匹配单价（按 $0 计）：', 'No price matched (counted as $0): ')) + esc(u.unpriced_models.join(', ')) : '') + '</p>'
+    (usageWin !== 'today' ? esc(t('窗口受请求日志保留期限制，超期日志已清理。', 'Windows are limited by the request-log retention period; expired day files are pruned.')) : '')
+  // 家族匹配透明标注 + unpriced 修复指引（pricing-family-match）：估算了什么、按谁的牌价，一目了然；
+  // 查不到价的给出补价路径（pricing.json 热生效，5s 回验窗）
+  var estMap = (u && u.estimated_models) || {}
+  var estKeys = Object.keys(estMap)
+  if (estKeys.length) {
+    body += esc(t('按家族牌价估算：', 'Estimated from family list prices: ')) +
+      esc(estKeys.map(function (m) { return m + '→' + estMap[m] }).join(', '))
+  }
+  if (u.unpriced_models && u.unpriced_models.length) {
+    body += esc(t('未匹配单价（按 $0 计）：', 'No price matched (counted as $0): ')) + esc(u.unpriced_models.join(', ')) +
+      esc(t('可在 ~/.modeldock/pricing.json 为该模型补价（USD/百万 token）。', 'Add prices in ~/.modeldock/pricing.json (USD per M tokens).'))
+  }
+  body += '</p>'
   usageM.body.innerHTML = body
   var back = document.getElementById('usageBack')
   if (back) back.onclick = function () { openUsageModal(null) }

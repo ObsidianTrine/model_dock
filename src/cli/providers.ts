@@ -10,7 +10,7 @@ import { resolveModelMeta } from '../providers/resolve.js'
 import { refreshCatalog } from '../providers/catalog.js'
 import { endpointRisks } from '../gateway/relay.js'
 import { resolveModelFallback } from '../ops/service.js'
-import { lookupPrice } from '../gateway/pricing.js'
+import { lookupPriceExact } from '../gateway/pricing.js'
 import { exitWithError, exitWithThrown } from './shared.js'
 import { displayPath, modelCatalogCachePath, secretsPath } from '../util/paths.js'
 import { buildProbePlan, makeRelayProbeTransport, probeConfigView, runProbeSuite } from '../gateway/probe/engine.js'
@@ -435,7 +435,8 @@ function modelFallbackCtx(
 ): import('../ops/service.js').ModelFallbackCtx {
   return {
     models,
-    lookupPrice: (m: string) => lookupPrice(providerId, m),
+    // 闸门走精确链（lookupPriceExact）：跨档决策不吃家族匹配的估算价，查不到就报错让补 pricing.json
+    lookupPrice: (m: string) => lookupPriceExact(providerId, m),
   }
 }
 

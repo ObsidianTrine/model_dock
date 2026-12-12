@@ -439,7 +439,7 @@ describe('pricing-lookup 与 usage 端点（E2E，admin 门内）', () => {
       try {
         const noAuth = await request(port, '/_modeldock/pricing-lookup', { 'content-type': 'application/json' }, JSON.stringify({ models: ['glm-4.6'] }))
         expect(noAuth.status).toBe(401) // admin 门内
-        const r = await request(port, '/_modeldock/pricing-lookup', { 'x-modeldock-admin': 'admin-token-cost', 'content-type': 'application/json' }, JSON.stringify({ models: ['glm-4.6', { provider: 'ark', model: 'glm-4.6' }, 'no-such-model'] }))
+        const r = await request(port, '/_modeldock/pricing-lookup', { 'x-modeldock-admin': 'admin-token-cost', 'content-type': 'application/json' }, JSON.stringify({ models: ['glm-4.6', { provider: 'ark', model: 'glm-4.6' }, 'no-such-model', 'hs-deepseek-flash-latest'] }))
         expect(r.status).toBe(200)
         const j = JSON.parse(r.body)
         expect(j.ok).toBe(true)
@@ -447,6 +447,10 @@ describe('pricing-lookup 与 usage 端点（E2E，admin 门内）', () => {
         expect(j.prices['glm-4.6']).toMatchObject({ input: base.input, output: base.output })
         expect(j.prices['ark/glm-4.6']).toMatchObject({ input: base.input, output: base.output })
         expect(j.missing).toEqual(['no-such-model'])
+        // 家族匹配：私有别名落目录基名牌价，source/matched_id 透明（快照有 deepseek-flash，不断言具体价防漂移）
+        expect(j.prices['hs-deepseek-flash-latest']).toMatchObject({ source: 'family' })
+        expect(j.prices['hs-deepseek-flash-latest'].matched_id).toBeTruthy()
+        expect(j.prices['hs-deepseek-flash-latest'].input).toBeGreaterThan(0)
         const bad = await request(port, '/_modeldock/pricing-lookup', { 'x-modeldock-admin': 'admin-token-cost', 'content-type': 'application/json' }, JSON.stringify({}))
         expect(bad.status).toBe(400)
       } finally {
@@ -497,13 +501,33 @@ describe('pricing-lookup 与 usage 端点（E2E，admin 门内）', () => {
         const r2 = JSON.parse((await request(port, `/_modeldock/usage?date=${today}&cost=0`, admin)).body)
         expect(r2.usage.cost).toBeNull()
 
+        // 家族匹配透明化（hs-私有别名）：cost 按基名牌价估算，estimated_models 附查询名→目录 id
+        logRequest(rt, {
+          ts: `${today}T10:05:00.000+08:00`,
+          harness: 'c',
+          profile: 'p',
+          provider: 'hundsun',
+          model: 'hs-deepseek-flash-latest',
+          path: '/v1/messages',
+          status: 200,
+          ms: 20,
+          usage: { input_tokens: 1_000_000, output_tokens: 0, cache_read_tokens: 0, cache_creation_tokens: 0 },
+        } as LogEntry)
+        await drainAppendStreams()
+        const r4 = JSON.parse((await request(port, `/_modeldock/usage?date=${today}`, admin)).body)
+        expect(r4.usage.unpriced_models).toEqual([]) // 不再进 unpriced
+        expect(r4.usage.estimated_models['hs-deepseek-flash-latest']).toBeTruthy() // 命中的目录 id
+        expect(r4.usage.cost.total).toBeGreaterThan(expectCost(1, 0.1)) // 家族价已计入（> 仅 glm 那笔）
+
         // 覆盖文件非法：error 浮出（不阻断聚合）
         fs.mkdirSync(path.join(process.env.MODELRDOCK_FAKE_HOME!, '.modeldock'), { recursive: true })
         fs.writeFileSync(path.join(process.env.MODELRDOCK_FAKE_HOME!, '.modeldock', 'pricing.json'), '{oops')
         clearPricingMemo()
         const r3 = JSON.parse((await request(port, `/_modeldock/usage?date=${today}`, admin)).body)
         expect(r3.pricing_error).toBeTruthy()
-        expect(r3.usage.cost.total).toBeCloseTo(expectCost(1, 0.1), 10) // 目录价兜底照算
+        // 目录价兜底照算：glm 那笔 + hs 家族价那笔（家族匹配不依赖 pricing.json）
+        const famPrice = lookupPrice(undefined, 'hs-deepseek-flash-latest')!
+        expect(r3.usage.cost.total).toBeCloseTo(expectCost(1, 0.1) + famPrice.input, 10)
       } finally {
         server.closeAllConnections?.()
         server.close()
