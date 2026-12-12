@@ -184,6 +184,11 @@ export const UI_JS_APP = `  function load() {
     if (u.unpriced_models && u.unpriced_models.length) {
       tip += ' · ' + t('未匹配单价（按 $0 计）：', 'No price matched (counted as $0): ') + u.unpriced_models.join(', ')
     }
+    // 家族匹配透明标注（pricing-family-match）：cost 已计价但单价来自家族牌价（hs-别名 → deepseek-flash）
+    if (u.estimated_models && Object.keys(u.estimated_models).length) {
+      tip += ' · ' + t('按家族牌价估算：', 'Estimated from family list prices: ') +
+        Object.keys(u.estimated_models).map(function (m) { return m + '→' + u.estimated_models[m] }).join(', ')
+    }
     return ' <button type="button" class="pill dim" id="usageTodayPill" title="' + esc(tip) + '">' + esc(t('今日 ', 'Today ') + fmtTok(tok) + cost) + '</button>'
   }
 
