@@ -47,7 +47,7 @@ jobs:
       - name: mac 腿占位（develop push 分级跳过，PR / push main / 巡检 / 手动才真跑）
         if: matrix.os == 'macos-latest' && github.event_name == 'push' && github.ref != 'refs/heads/main'
         run: echo 'mac 腿按触发分级跳过（见 job 头注）；占位保 required check 报告'
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: matrix.os != 'macos-latest' || github.event_name != 'push' || github.ref == 'refs/heads/main'
         with:
           node-version: ${{ matrix.node }}
@@ -108,7 +108,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -128,7 +128,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
@@ -159,7 +159,7 @@ jobs:
       VITEST_ISOLATE: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
@@ -211,7 +211,7 @@ jobs:
       - name: 变更未触达 .agents/**，跳过套件（占位绿）
         if: steps.filter.outputs.agents != 'true'
         run: echo '本次变更不涉及 .agents/** 或 test/orchestrator/**，工作流套件跳过'
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.filter.outputs.agents == 'true'
         with:
           node-version: 24
