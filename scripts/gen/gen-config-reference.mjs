@@ -301,7 +301,8 @@ const SECTIONS = [
 
 // ---------------------------------------------------------------- 文档渲染
 
-const esc = (s) => s.replace(/\|/g, '\\|')
+// markdown 表格单元格转义：escape 字符 `\` 本身先转义，否则文本中的 `\` 会吞掉后续 `\|` 的转义（CodeQL incomplete-sanitization）
+const esc = (s) => s.replace(/[\\|]/g, (c) => '\\' + c)
 
 function metaOf(leaf) {
   const m = METAS[leaf.path]

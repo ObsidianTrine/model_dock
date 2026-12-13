@@ -84,7 +84,8 @@ else add('fail', `CHANGELOG 缺 [${ver}] 版本段`, ((sec.stdout || '') + (sec.
 if (/^##\s*\[?未发布\]?/m.test(changelog)) add('fail', 'CHANGELOG 仍有「未发布」段', '按 release.md 步骤 1 归并进版本段')
 else add('pass', 'CHANGELOG 无「未发布」残留')
 
-if (new RegExp(`^\\[${ver}\\]:`, 'm').test(changelog)) add('pass', '版本链接表有对应行')
+// 行首前缀比对（不用 ver 插值构造 RegExp——CodeQL regex-injection；ver 已通过 /^\d+\.\d+\.\d+$/ 校验，startsWith 语义等价）
+if (changelog.split('\n').some((l) => l.startsWith(`[${ver}]:`))) add('pass', '版本链接表有对应行')
 else add('fail', `版本链接表缺 [${ver}]: 行`, `文末补一行：[${ver}]: https://github.com/ObsidianTrine/model_dock/releases/tag/${tag}`)
 
 // tag 占用
