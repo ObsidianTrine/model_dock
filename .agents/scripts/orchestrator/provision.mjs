@@ -1,6 +1,6 @@
 // provision.mjs — 每任务一次性凭据（ephemeral harness）编排侧接入（2026-11-08）。
-// 网关已交付 POST /_modeldock/harness/provision | /_modeldock/harness/revoke（admin 门内，
-// src/gateway/server.ts C14）：签发 runtime-only 临时 harness——TTL ≤24h、可选日限额、
+// 网关已交付 POST harness/provision | harness/revoke（admin 门内，端点经 obs.apiPrefix
+// 派生）：签发 runtime-only 临时 harness——TTL ≤24h、可选日限额、
 // 不落盘、token 明文只在签发响应出现一次、revoke 幂等（条目不在册也返回 ok）。
 // 本模块提供：provisionTaskHarness / revokeTaskHarness（admin 请求封装）+ 两个纯函数
 // （findUnrevokedHarnessId 接管路径找陈账、applyEphemeralToken 凭据并入 env patch）。
@@ -11,6 +11,8 @@
 // 单请求超时 ≤3s，与编排侧既有 admin 调用口径一致（tiers.mjs / supply.mjs 同款）。
 // 零第三方依赖（.agents/ 工具链红线）。
 
+
+
 /** provision / revoke 单请求超时（AGENTS 硬性约束 ≤3s）。 */
 export const PROVISION_TIMEOUT_MS = 3000;
 
@@ -18,9 +20,9 @@ export const PROVISION_TIMEOUT_MS = 3000;
 const TTL_MAX_MINUTES = 24 * 60;
 
 /**
- * 签发一次性 harness。ga = resolveGatewayAdmin(cfg) 的结果（{ base, adminToken }），
+ * 签发一次性 harness。ga = resolveGatewayAdmin(cfg) 的结果（{ base, adminToken, obs }），
  * 请求体不传 id 时网关自动生成 eph-<随机>。
- * @param {{ base: string, adminToken: string }} ga admin 地址与令牌（resolveGatewayAdmin 产物）
+ * @param {{ base: string, adminToken: string, obs?: { apiPrefix?: string, adminHeader?: string, homeDir?: string|null, homeEnvs?: string[] } | null }} ga admin 地址/令牌/寻址契约（resolveGatewayAdmin 产物）
  * @param {{ taskId?: string, ttlHours?: number, maxDailyTokens?: number, timeoutMs?: number }} opts
  *   taskId    确定性 id 的原料（`orch-<taskId>`，非法字符归一为 `-`）——网关审计与 Web 控制台
  *             可直接看出凭据归属；已被占用（上次 revoke 失败的残留）时自动降级为不传 id
@@ -32,8 +34,9 @@ const TTL_MAX_MINUTES = 24 * 60;
  */
 export async function provisionTaskHarness(ga, opts = {}) {
   const { taskId, ttlHours, maxDailyTokens, timeoutMs = PROVISION_TIMEOUT_MS } = opts ?? {};
-  if (!ga || !/^https?:\/\//.test(String(ga.base ?? '')) || !ga.adminToken) {
-    return { ok: false, reason: 'admin 未配置（gatewayAdmin 未开启或未发现网关）' };
+  const { apiPrefix: provApiPrefix, adminHeader: provAdminHeader } = ga?.obs ?? {};
+  if (!ga || !/^https?:\/\//.test(String(ga.base ?? '')) || !ga.adminToken || !provApiPrefix || !provAdminHeader) {
+    return { ok: false, reason: 'admin 未配置（gatewayAdmin 未开启、obs 契约缺席或未发现网关）' };
   }
   const body = {};
   if (Number.isFinite(ttlHours) && ttlHours > 0) body.ttl_minutes = Math.min(ttlHours, 24) * 60;
@@ -43,9 +46,9 @@ export async function provisionTaskHarness(ga, opts = {}) {
   const taskIdSafe = typeof taskId === 'string' ? taskId.trim().replace(/[^a-zA-Z0-9._-]/g, '-').replace(/^[-.]+/, '').slice(0, 59) : '';
   if (taskIdSafe) body.id = `orch-${taskIdSafe}`;
   const attempt = async (payload) => {
-    const res = await fetch(`${String(ga.base).replace(/\/+$/, '')}/_modeldock/harness/provision`, {
+    const res = await fetch(`${String(ga.base).replace(/\/+$/, '')}${provApiPrefix}/harness/provision`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-modeldock-admin': ga.adminToken },
+      headers: { 'content-type': 'application/json', [provAdminHeader]: ga.adminToken },
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(timeoutMs),
     });
@@ -84,14 +87,15 @@ export async function provisionTaskHarness(ga, opts = {}) {
  *   revoked = 网关确答「在册条目被摘除」；false = 本来就不在册（幂等放行）。
  */
 export async function revokeTaskHarness(ga, harnessId, { timeoutMs = PROVISION_TIMEOUT_MS } = {}) {
-  if (!ga || !/^https?:\/\//.test(String(ga.base ?? '')) || !ga.adminToken) {
-    return { ok: false, reason: 'admin 未配置（gatewayAdmin 未开启或未发现网关）' };
+  const { apiPrefix: rvkApiPrefix, adminHeader: rvkAdminHeader } = ga?.obs ?? {};
+  if (!ga || !/^https?:\/\//.test(String(ga.base ?? '')) || !ga.adminToken || !rvkApiPrefix || !rvkAdminHeader) {
+    return { ok: false, reason: 'admin 未配置（gatewayAdmin 未开启、obs 契约缺席或未发现网关）' };
   }
   if (!harnessId) return { ok: true, revoked: false }; // 无凭据可吊销 = 幂等成功
   try {
-    const res = await fetch(`${String(ga.base).replace(/\/+$/, '')}/_modeldock/harness/revoke`, {
+    const res = await fetch(`${String(ga.base).replace(/\/+$/, '')}${rvkApiPrefix}/harness/revoke`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-modeldock-admin': ga.adminToken },
+      headers: { 'content-type': 'application/json', [rvkAdminHeader]: ga.adminToken },
       body: JSON.stringify({ id: harnessId }),
       signal: AbortSignal.timeout(timeoutMs),
     });
@@ -125,7 +129,7 @@ export function findUnrevokedHarnessId(events) {
 
 /**
  * 一次性凭据并入 worker/reviewer 的 env patch（复用 tierEnvPatch 同形通道）：
- * 只替换 ANTHROPIC_AUTH_TOKEN，不注 base_url——接入目标仍由 ModelDock attach 写好的
+ * 只替换 ANTHROPIC_AUTH_TOKEN，不注 base_url——接入目标仍由网关 attach 写好的
  * 客户端配置文件决定，编排器不越权。provision 失败/无 token 时原样返回（fail-open）。
  */
 export function applyEphemeralToken(envPatch, provision) {

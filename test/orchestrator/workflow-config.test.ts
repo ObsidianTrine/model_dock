@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { displayProjectName, expandHome, isNpmFamily, loadWorkflowConfig, releaseHatches, resolveTestCmd, workflowConfigPath } from '../../.agents/scripts/workflow-config.mjs'
+import { displayProjectName, expandHome, gatewayDisplayName, isNpmFamily, loadWorkflowConfig, releaseHatches, resolveTestCmd, workflowConfigPath } from '../../.agents/scripts/workflow-config.mjs'
 
 describe('workflow-config > 脚本锚定（hook 场景）', () => {
   it('无 repoRoot 参数 → 读 .agents 自身仓库的 workflow.json（本仓库已配置红线）', () => {
@@ -682,6 +682,117 @@ describe('workflow-config > 本仓 workflow.json 文件卫生', () => {
     expect(raw.length).toBeGreaterThan(0)
     expect(raw.subarray(-1).toString('utf8')).toBe('\n')
     expect(raw.subarray(-2).toString('utf8')).not.toBe('\n\n')
+  })
+})
+
+describe('workflow-config > obs（网关观测适配器契约，卡 4 可移植收口）+ release.sectionLang', () => {
+  function fixture2(workflow: Record<string, unknown>): string {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wfcfg-obs-'))
+    fs.mkdirSync(path.join(dir, '.agents'), { recursive: true })
+    fs.writeFileSync(path.join(dir, '.agents', 'workflow.json'), JSON.stringify(workflow))
+    return dir
+  }
+
+  it('键缺失 = 观测全关（apiPrefix/adminHeader/homeDir null、homeEnvs 空、displayName null）', () => {
+    const dir = fixture2({ baseBranch: 'main' })
+    try {
+      const cfg = loadWorkflowConfig(dir)
+      expect(cfg.obs).toEqual({ apiPrefix: null, adminHeader: null, homeDir: null, homeEnvs: [], displayName: null })
+      expect(gatewayDisplayName(cfg)).toBe('网关') // 文案通称，不点名任何产品
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('全形配置逐字段生效；displayName 进文案（消费者 #0 形态）', () => {
+    const dir = fixture2({
+      obs: { apiPrefix: '/_gw', adminHeader: 'x-gw-admin', homeDir: '.mygw', homeEnvs: ['MYGW_FAKE_HOME', 'MYGW_HOME'], displayName: 'MyGW' },
+    })
+    try {
+      const cfg = loadWorkflowConfig(dir)
+      expect(cfg.obs).toEqual({ apiPrefix: '/_gw', adminHeader: 'x-gw-admin', homeDir: '.mygw', homeEnvs: ['MYGW_FAKE_HOME', 'MYGW_HOME'], displayName: 'MyGW' })
+      expect(gatewayDisplayName(cfg)).toBe('MyGW')
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('apiPrefix 尾斜杠归一；非法值逐字段 warn + 回落未配置（不拖垮其他字段）', () => {
+    const dir = fixture2({ obs: { apiPrefix: '/_gw/', adminHeader: 'has space', homeDir: 'a/b', homeEnvs: 'nope', displayName: '' } })
+    try {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      try {
+        const cfg = loadWorkflowConfig(dir)
+        expect(cfg.obs).toEqual({ apiPrefix: '/_gw', adminHeader: null, homeDir: null, homeEnvs: [], displayName: null })
+        expect(warn).toHaveBeenCalledTimes(4) // adminHeader/homeDir/homeEnvs/displayName 各一条
+        expect(warn.mock.calls.map((c) => String(c[0]))).toEqual(expect.arrayContaining([
+          expect.stringContaining('obs.adminHeader'),
+          expect.stringContaining('obs.homeDir'),
+          expect.stringContaining('obs.homeEnvs'),
+          expect.stringContaining('obs.displayName'),
+        ]))
+      } finally {
+        warn.mockRestore()
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('obs 整节非法（字符串/数组）→ warn + 全关；homeEnvs 剔除非法条目保留合法项', () => {
+    const dir = fixture2({ obs: 'gateway' })
+    const dir2 = fixture2({ obs: { homeEnvs: ['OK_ENV', 'bad name'] } })
+    try {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      try {
+        expect(loadWorkflowConfig(dir).obs.apiPrefix).toBeNull()
+        expect(warn).toHaveBeenCalledTimes(1)
+        const cfg2 = loadWorkflowConfig(dir2)
+        expect(cfg2.obs.homeEnvs).toEqual(['OK_ENV'])
+        expect(warn.mock.calls.map((c) => String(c[0])).some((t) => t.includes('obs.homeEnvs'))).toBe(true)
+      } finally {
+        warn.mockRestore()
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+      fs.rmSync(dir2, { recursive: true, force: true })
+    }
+  })
+
+  it('release.sectionLang：缺省/en/unreleased/字面词；非法值 warn 回落中文缺省', () => {
+    const dir = fixture2({})
+    const dir2 = fixture2({ release: { sectionLang: 'en' } })
+    const dir3 = fixture2({ release: { sectionLang: '未发布' } })
+    const dir4 = fixture2({ release: { sectionLang: ' forthcoming ' } })
+    const dir5 = fixture2({ release: { sectionLang: 42 } })
+    const dirs = [dir, dir2, dir3, dir4, dir5]
+    try {
+      expect(loadWorkflowConfig(dir).release.sectionLang).toBeNull() // 缺省 = 中文段头现状
+      expect(loadWorkflowConfig(dir2).release.sectionLang).toBe('unreleased')
+      expect(loadWorkflowConfig(dir3).release.sectionLang).toBeNull() // 'zh' 同缺省
+      expect(loadWorkflowConfig(dir4).release.sectionLang).toBe('forthcoming') // 字面段头词
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      try {
+        expect(loadWorkflowConfig(dir5).release.sectionLang).toBeNull()
+        expect(warn).toHaveBeenCalledTimes(1)
+      } finally {
+        warn.mockRestore()
+      }
+    } finally {
+      for (const d of dirs) fs.rmSync(d, { recursive: true, force: true })
+    }
+  })
+
+  it('本仓（消费者 #0）：obs 与生产 workflow.json 同形、displayName=ModelDock', () => {
+    const cfg = loadWorkflowConfig()
+    expect(cfg.obs).toEqual({
+      apiPrefix: '/_modeldock',
+      adminHeader: 'x-modeldock-admin',
+      homeDir: '.modeldock',
+      homeEnvs: ['MODELRDOCK_FAKE_HOME', 'MODELRDOCK_HOME'],
+      displayName: 'ModelDock',
+    })
+    expect(gatewayDisplayName(cfg)).toBe('ModelDock')
   })
 })
 

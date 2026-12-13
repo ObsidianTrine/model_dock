@@ -105,17 +105,18 @@ export function resetUpdateProxyCacheForTest(): void {
   cached = null
 }
 
+// execFile 一律带 windowsHide：宿主进程（网关守护/托盘）无控制台，console 子进程不隐藏会闪黑窗（firewall.ts 同因）
 async function detectSystemProxy(): Promise<string | null> {
   try {
     if (process.platform === 'darwin') {
-      const { stdout } = await execFileP('scutil', ['--proxy'], { timeout: 5000 })
+      const { stdout } = await execFileP('scutil', ['--proxy'], { timeout: 5000, windowsHide: true })
       return parseScutilProxy(stdout)
     }
     if (process.platform === 'win32') {
       const key = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings'
       const [en, sv] = await Promise.all([
-        execFileP('reg', ['query', key, '/v', 'ProxyEnable'], { timeout: 5000 }),
-        execFileP('reg', ['query', key, '/v', 'ProxyServer'], { timeout: 5000 }).catch(() => ({ stdout: '' })),
+        execFileP('reg', ['query', key, '/v', 'ProxyEnable'], { timeout: 5000, windowsHide: true }),
+        execFileP('reg', ['query', key, '/v', 'ProxyServer'], { timeout: 5000, windowsHide: true }).catch(() => ({ stdout: '' })),
       ])
       if (!parseRegProxyEnabled(en.stdout)) return null
       const value = parseRegProxyServer(sv.stdout)

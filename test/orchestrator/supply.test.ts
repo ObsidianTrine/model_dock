@@ -26,7 +26,7 @@ import {
   startMeasuredFuelPoller,
 } from '../../.agents/scripts/orchestrator/supply.mjs'
 import { appendEvent, readEvents } from '../../.agents/scripts/orchestrator/events.mjs'
-import { eventsOf, mkRepo, runOrch, cardText } from './helpers.js'
+import { eventsOf, mkRepo, runOrch, cardText, OBS_FIXTURE } from './helpers.js'
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -155,7 +155,7 @@ describe('supply > probeProviderCapacity（mock 网关）', () => {
   it('观测面开启 + 全链路可观测：capacity=min(max_concurrency, healthy)，provider/observed 如实', async () => {
     const gw = await startMockGateway({ provider: 'glm', maxConcurrency: 4, keypool: { glm: { total: 3, healthy: 3 } } })
     try {
-      const r = await probeProviderCapacity({ token: 'tok', tier: 'ahead-2', base: `http://127.0.0.1:${gw.port}`, adminToken: 'admin-test', optIn: true })
+      const r = await probeProviderCapacity({ token: 'tok', tier: 'ahead-2', base: `http://127.0.0.1:${gw.port}`, adminToken: 'admin-test', optIn: true, obs: OBS_FIXTURE })
       expect(r.capacity).toBe(3)
       expect(r.observed).toBe(true)
       expect(r.provider).toBe('glm')
@@ -174,7 +174,7 @@ describe('supply > probeProviderCapacity（mock 网关）', () => {
       concurrency: { glm: { in_flight: 4, queued: 2, limit: 4 } },
     })
     try {
-      const r = await probeProviderCapacity({ token: 'tok', tier: 'ahead-2', base: `http://127.0.0.1:${gw.port}`, adminToken: 'admin-test', optIn: true })
+      const r = await probeProviderCapacity({ token: 'tok', tier: 'ahead-2', base: `http://127.0.0.1:${gw.port}`, adminToken: 'admin-test', optIn: true, obs: OBS_FIXTURE })
       expect(r.capacity).toBe(3) // 硬判定语义零变化
       expect(r.waterline).toEqual({ in_flight: 4, queued: 2, limit: 4 })
       expect((r as { saturation_advisory?: { level: string } }).saturation_advisory?.level).toBe('saturated')
@@ -188,7 +188,7 @@ describe('supply > probeProviderCapacity（mock 网关）', () => {
       concurrency: { glm: { in_flight: 1, queued: 3, limit: 4 } },
     })
     try {
-      const r2 = await probeProviderCapacity({ token: 'tok', tier: 'ahead-2', base: `http://127.0.0.1:${gw2.port}`, adminToken: 'admin-test', optIn: true })
+      const r2 = await probeProviderCapacity({ token: 'tok', tier: 'ahead-2', base: `http://127.0.0.1:${gw2.port}`, adminToken: 'admin-test', optIn: true, obs: OBS_FIXTURE })
       expect(r2.capacity).toBe(3)
       expect((r2 as { saturation_advisory?: { level: string } }).saturation_advisory?.level).toBe('queued')
     } finally {
@@ -199,7 +199,7 @@ describe('supply > probeProviderCapacity（mock 网关）', () => {
   it('并发水位 advisory 回落：concurrency 段缺席（旧网关）或目标 provider 缺席（=空闲）→ waterline null 无 advisory', async () => {
     const gwOld = await startMockGateway({ provider: 'glm', maxConcurrency: 4, keypool: { glm: { total: 3, healthy: 3 } } })
     try {
-      const r = await probeProviderCapacity({ token: 'tok', tier: 'ahead-2', base: `http://127.0.0.1:${gwOld.port}`, adminToken: 'admin-test', optIn: true })
+      const r = await probeProviderCapacity({ token: 'tok', tier: 'ahead-2', base: `http://127.0.0.1:${gwOld.port}`, adminToken: 'admin-test', optIn: true, obs: OBS_FIXTURE })
       expect((r as { waterline?: unknown }).waterline).toBeNull()
       expect((r as { saturation_advisory?: unknown }).saturation_advisory).toBeUndefined()
     } finally {
@@ -212,7 +212,7 @@ describe('supply > probeProviderCapacity（mock 网关）', () => {
       concurrency: { other: { in_flight: 4, queued: 1, limit: 4 } }, // glm 缺席 = 空闲，勿当故障
     })
     try {
-      const r2 = await probeProviderCapacity({ token: 'tok', tier: 'ahead-2', base: `http://127.0.0.1:${gwIdle.port}`, adminToken: 'admin-test', optIn: true })
+      const r2 = await probeProviderCapacity({ token: 'tok', tier: 'ahead-2', base: `http://127.0.0.1:${gwIdle.port}`, adminToken: 'admin-test', optIn: true, obs: OBS_FIXTURE })
       expect((r2 as { waterline?: unknown }).waterline).toBeNull()
       expect((r2 as { saturation_advisory?: unknown }).saturation_advisory).toBeUndefined()
     } finally {
@@ -221,7 +221,7 @@ describe('supply > probeProviderCapacity（mock 网关）', () => {
   })
 
   it('观测面开启 + 网关不可达：capacity=1（fail-open：只是不扩容，不抛错不阻断）', async () => {
-    const r = await probeProviderCapacity({ token: 'tok', tier: 'ahead-2', base: 'http://127.0.0.1:1', adminToken: 'admin-test', optIn: true, timeoutMs: 300 })
+    const r = await probeProviderCapacity({ token: 'tok', tier: 'ahead-2', base: 'http://127.0.0.1:1', adminToken: 'admin-test', optIn: true, obs: OBS_FIXTURE, timeoutMs: 300 })
     expect(r.capacity).toBe(1)
     expect(r.observed).toBe(false)
   })
@@ -229,7 +229,7 @@ describe('supply > probeProviderCapacity（mock 网关）', () => {
   it('观测面开启 + 无 tier token：capacity=1（字段缺失口径）', async () => {
     const gw = await startMockGateway({ provider: 'glm', maxConcurrency: 4, keypool: { glm: { total: 3, healthy: 3 } } })
     try {
-      const r = await probeProviderCapacity({ token: null, tier: null, base: `http://127.0.0.1:${gw.port}`, adminToken: 'admin-test', optIn: true })
+      const r = await probeProviderCapacity({ token: null, tier: null, base: `http://127.0.0.1:${gw.port}`, adminToken: 'admin-test', optIn: true, obs: OBS_FIXTURE })
       expect(r.capacity).toBe(1)
       expect(r.observed).toBe(false)
     } finally {
@@ -240,7 +240,7 @@ describe('supply > probeProviderCapacity（mock 网关）', () => {
   it('未解锁（max_concurrency=1）→ capacity=1；config/metrics 缺 provider → capacity=1', async () => {
     const gw = await startMockGateway({ provider: 'glm', maxConcurrency: 1, keypool: { glm: { total: 3, healthy: 3 } } })
     try {
-      const locked = await probeProviderCapacity({ token: 'tok', tier: 'ahead-2', base: `http://127.0.0.1:${gw.port}`, adminToken: 'admin-test', optIn: true })
+      const locked = await probeProviderCapacity({ token: 'tok', tier: 'ahead-2', base: `http://127.0.0.1:${gw.port}`, adminToken: 'admin-test', optIn: true, obs: OBS_FIXTURE })
       expect(locked.capacity).toBe(1)
       expect(locked.observed).toBe(true)
       expect(locked.reason).toContain('未解锁')
@@ -249,7 +249,7 @@ describe('supply > probeProviderCapacity（mock 网关）', () => {
     }
     const gw2 = await startMockGateway({ provider: 'other', maxConcurrency: 4, keypool: {} })
     try {
-      const missing = await probeProviderCapacity({ token: 'tok', tier: 'ahead-2', base: `http://127.0.0.1:${gw2.port}`, adminToken: 'admin-test', optIn: true })
+      const missing = await probeProviderCapacity({ token: 'tok', tier: 'ahead-2', base: `http://127.0.0.1:${gw2.port}`, adminToken: 'admin-test', optIn: true, obs: OBS_FIXTURE })
       expect(missing.capacity).toBe(1)
       expect(missing.observed).toBe(true)
     } finally {
@@ -271,14 +271,14 @@ describe('supply > 实测油量（harness-usage）', () => {
   it('fetchHarnessBillable：mock 端点取值；401/不可达 → null（fail-open 静默）', async () => {
     const gw = await startMockGateway({ usage: { worker: { day_billable_tokens: 456, day_tokens: 999 } } })
     try {
-      const ok = await fetchHarnessBillable({ base: `http://127.0.0.1:${gw.port}`, adminToken: 'admin-test', harness: 'worker' })
+      const ok = await fetchHarnessBillable({ base: `http://127.0.0.1:${gw.port}`, adminToken: 'admin-test', obs: OBS_FIXTURE, harness: 'worker' })
       expect(ok).toBe(456)
-      const bad = await fetchHarnessBillable({ base: `http://127.0.0.1:${gw.port}`, adminToken: 'wrong', harness: 'worker' })
+      const bad = await fetchHarnessBillable({ base: `http://127.0.0.1:${gw.port}`, adminToken: 'wrong', obs: OBS_FIXTURE, harness: 'worker' })
       expect(bad).toBeNull()
     } finally {
       gw.close()
     }
-    const dead = await fetchHarnessBillable({ base: 'http://127.0.0.1:1', adminToken: 'admin-test', harness: 'worker', timeoutMs: 300 })
+    const dead = await fetchHarnessBillable({ base: 'http://127.0.0.1:1', adminToken: 'admin-test', obs: OBS_FIXTURE, harness: 'worker', timeoutMs: 300 })
     expect(dead).toBeNull()
   })
 
@@ -286,7 +286,7 @@ describe('supply > 实测油量（harness-usage）', () => {
     const b = new Budget({ meta: { budget: { max_tokens: 100_000, max_wall_minutes: 10 } } })
     // 不启动形态：无 harness / gatewayAdmin 未开 → active=false 零副作用（base 指死端口证明未触达）
     expect(startMeasuredFuelPoller({ budget: b, cfg: {}, harness: 'worker' }).active).toBe(false)
-    expect(startMeasuredFuelPoller({ budget: b, cfg: { gatewayAdmin: true }, harness: null }).active).toBe(false)
+    expect(startMeasuredFuelPoller({ budget: b, cfg: { gatewayAdmin: true, obs: OBS_FIXTURE }, harness: null }).active).toBe(false)
 
     const gw = await startMockGateway({ usage: { worker: { day_billable_tokens: 3_000_000 } } })
     // resolveGatewayAdmin 走 ORCH_GATEWAY_* env（gateway.json 不在测试环境）：注入 + **测试内立即还原**——
@@ -298,7 +298,7 @@ describe('supply > 实测油量（harness-usage）', () => {
       process.env[k] = k === 'ORCH_GATEWAY_BASE' ? `http://127.0.0.1:${gw.port}` : 'admin-test'
     }
     try {
-      const p = startMeasuredFuelPoller({ budget: b, cfg: { gatewayAdmin: true }, harness: 'worker', intervalMs: 30 })
+      const p = startMeasuredFuelPoller({ budget: b, cfg: { gatewayAdmin: true, obs: OBS_FIXTURE }, harness: 'worker', intervalMs: 30 })
       expect(p.active).toBe(true)
       await new Promise((r) => setTimeout(r, 400))
       p.stop()
@@ -336,7 +336,7 @@ describe('supply > 实测油量（harness-usage）', () => {
     try {
       const p = startMeasuredFuelPoller({
         budget: b,
-        cfg: { gatewayAdmin: true },
+        cfg: { gatewayAdmin: true, obs: OBS_FIXTURE },
         harness: 'worker',
         intervalMs: 25,
         nowFn: () => now,
@@ -443,7 +443,7 @@ describe('supply > 一次性凭据临期预警（harness_expiry_warning）', () 
     let now = T0
     const warns: Array<Record<string, unknown>> = []
     try {
-      const p = startMeasuredFuelPoller({ budget: b, cfg: { gatewayAdmin: true }, harness: 'worker', intervalMs: 30, onExpiryWarning: (x: unknown) => warns.push(x as Record<string, unknown>), nowFn: () => now })
+      const p = startMeasuredFuelPoller({ budget: b, cfg: { gatewayAdmin: true, obs: OBS_FIXTURE }, harness: 'worker', intervalMs: 30, onExpiryWarning: (x: unknown) => warns.push(x as Record<string, unknown>), nowFn: () => now })
       expect(p.active).toBe(true)
       await new Promise((r) => setTimeout(r, 300))
       expect(warns).toHaveLength(0) // 未临期：安静
@@ -493,7 +493,7 @@ describe('supply > 一次性凭据临期续命（harness_renewed，orch-ephemera
     }
   }
 
-  const GA = (port: number) => ({ base: `http://127.0.0.1:${port}`, adminToken: 'admin-test' })
+  const GA = (port: number) => ({ base: `http://127.0.0.1:${port}`, adminToken: 'admin-test', obs: OBS_FIXTURE })
 
   it('renewTaskHarness 成功：POST body {harnessId, ttl_minutes}（键名与 provision/revoke 的 id 不同，船 9 契约）+ admin 头；响应映射 id/expiresAt/ttlMinutes', async () => {
     const gw = await startRenewMock((url, body) => {
@@ -523,7 +523,7 @@ describe('supply > 一次性凭据临期续命（harness_renewed，orch-ephemera
       expect(await renewTaskHarness(GA(gw410.port), 'orch-t', 240)).toMatchObject({ ok: false, reason: expect.stringContaining('410') })
       expect(await renewTaskHarness(GA(gw500.port), 'orch-t', 240)).toMatchObject({ ok: false, reason: expect.stringContaining('500') })
       expect(await renewTaskHarness(GA(gwBad.port), 'orch-t', 240)).toMatchObject({ ok: false })
-      const dead = await renewTaskHarness({ base: 'http://127.0.0.1:1', adminToken: 'x' }, 'orch-t', 240, { timeoutMs: 300 })
+      const dead = await renewTaskHarness({ base: 'http://127.0.0.1:1', adminToken: 'x', obs: OBS_FIXTURE }, 'orch-t', 240, { timeoutMs: 300 })
       expect(dead).toMatchObject({ ok: false, reason: expect.stringContaining('不可达') })
     } finally {
       for (const g of [gw401, gw404, gw410, gw500, gwBad]) g.close()
@@ -664,7 +664,7 @@ describe('supply > 一次性凭据临期续命（harness_renewed，orch-ephemera
         appendEvent: (type: string, fields: Record<string, unknown>) => events.push({ type, ...fields }),
         log: () => {},
       })
-      const p = startMeasuredFuelPoller({ budget: b, cfg: { gatewayAdmin: true }, harness: 'worker', intervalMs: 25, onExpiryWarning: renew, nowFn: () => now })
+      const p = startMeasuredFuelPoller({ budget: b, cfg: { gatewayAdmin: true, obs: OBS_FIXTURE }, harness: 'worker', intervalMs: 25, onExpiryWarning: renew, nowFn: () => now })
       expect(p.active).toBe(true)
       await new Promise((r) => setTimeout(r, 200)) // 首采锚定 E1：剩余 40min ≥ 阈值 8min → 安静
       now = T0 + 33 * MIN // 剩余 7min < 8min → 警#1 → 续期 → E2 = now+60min = T0+93min

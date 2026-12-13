@@ -12,7 +12,7 @@
 // 不放松也不误伤。
 //
 // 实测账（2026-11 A4）：zcode 无逐 turn 自报（会话结束才一次性回填），自报账对运行中的
-// token 预算近乎失效。supply.mjs 每 60s 轮询 /_modeldock/harness-usage 的
+// token 预算近乎失效。supply.mjs 每 60s 轮询 harness-usage 端点（obs 契约派生）的
 // day_billable_tokens（网关实测可计费口径）经 accountMeasured 入账：判定基线取
 // max(自报, 实测增量)——实测只让熔断更准（更早/更真实），字段缺失（旧网关）时自报账照旧兜底。
 

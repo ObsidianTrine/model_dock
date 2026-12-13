@@ -49,7 +49,7 @@ finish 自动完成：rebase 到最新基准分支（有冲突时脚本提示你
 
 - **并发安全**：合并在主仓库检出上进行，finish 全程持有 `.agents/worktrees/.finish.lock` 串行化——多个 agent 同时 finish，后到者**有界等待**持锁者（轮询 2.5s，默认上限 300s，`FINISH_LOCK_WAIT_SECONDS` 可调、设 0 恢复立即失败），等待期间持锁者退出则自动接管；超时才提示重跑。陈锁（属主进程已死）同样自动接管，无需手动清理。
 
-- **编排器撞窗防护**（2026-11-22 三连红事故修复）：编排器在 5–9 分钟套件窗口内做卡片流转/worktree 清理，会撞宿主仓 host-guard 哨兵（fail-closed 必红）。两道防线：①**预检快失败**——门禁开跑前扫描活跃编排器任务锁（`.agents/orchestrator/.run-<task-id>.lock`，按心跳判活），命中即秒级拒绝并给三个出路（等静默后重跑 / 纯文档改动 `--skip-test` / 强行 `AGENTS_ALLOW_COLLISION_WINDOW=1`）；②**marker 等待重试**——host-guard 归因命中时会在 worktree 落 marker（`node_modules/.orch-collision.flag`），finish 门禁红时读到新鲜 marker（15min 内）→ 每 30s 复扫任务锁等编排器静默（上限 10min；轮询间隔 `FINISH_COLLISION_POLL_MS` 可调，仅供测试收缩，生产不必设）→ 自动重跑门禁一次；重跑仍红且 marker 再现则带归因摘要 die、不再重试；无 marker / marker 陈旧则按真失败照常 die。等待静默是异步的，持锁心跳不停；等待结束与 rebase 之后都会复查 finish 锁仍属自己，已被其他 finish 接管则报「锁已易主」退出、不合并（等接管者完成后重跑 finish）。
+- **编排器撞窗防护**（2026-11-22 三连红事故修复）：编排器在 5–9 分钟套件窗口内做卡片流转/worktree 清理，会撞宿主仓 host-guard 哨兵（fail-closed 必红）。两道防线：①**预检快失败**——门禁开跑前扫描活跃编排器任务锁（`.agents/orchestrator/.run-<task-id>.lock`，按心跳判活），命中即秒级拒绝并给三个出路（等静默后重跑 / 纯文档改动 `--skip-test` / 强行 `AGENTS_ALLOW_COLLISION_WINDOW=1`）；②**marker 等待重试**——host-guard 归因命中时会在 worktree 落 marker（`.agents/orchestrator/.orch-collision.flag`），finish 门禁红时读到新鲜 marker（15min 内）→ 每 30s 复扫任务锁等编排器静默（上限 10min；轮询间隔 `FINISH_COLLISION_POLL_MS` 可调，仅供测试收缩，生产不必设）→ 自动重跑门禁一次；重跑仍红且 marker 再现则带归因摘要 die、不再重试；无 marker / marker 陈旧则按真失败照常 die。等待静默是异步的，持锁心跳不停；等待结束与 rebase 之后都会复查 finish 锁仍属自己，已被其他 finish 接管则报「锁已易主」退出、不合并（等接管者完成后重跑 finish）。
 
 - rebase 冲突：在 worktree 内解决 → `git add -A && git rebase --continue` → 重新跑 finish。
 - finish 里的验证失败：回 worktree 修复 → 提交 → 重跑 finish。
@@ -123,8 +123,8 @@ mkdir -p .claude && cp <模板项目>/.claude/settings.json .claude/
 ```json
 {
   "baseBranch": "develop",
-  "setupCmd": "npm ci --prefer-offline",
-  "testCmd": "cmake --build build && ctest --test-dir build --output-on-failure"
+  "setupCmd": "cmake -S . -B build",
+  "testCmd": ["cmake --build build", "ctest --test-dir build --output-on-failure"]
 }
 ```
 
@@ -148,6 +148,35 @@ mkdir -p .claude && cp <模板项目>/.claude/settings.json .claude/
     ```
   - 其他语言单命令示例：Rust `cargo test --all`、Python `pytest`。
 - 文件缺失 = 无基准分支配置（回落 develop→当前分支）且 finish 跳过验证。**建议始终提交此文件**，团队成员行为才一致。
+
+### 可移植描述符键（descriptor v2）：把「项目形状」写进 workflow.json
+
+引擎代码零项目专属假设：语言生态 / 目录形状 / 红线数据全部归配置。node-ts 之外的仓库把下列键配进 `.agents/workflow.json` 即接入，**全部可选、缺省回落 node-ts 历史形态**（老项目零配置零行为变化）：
+
+| 键 | 作用 | 缺省 |
+|----|------|------|
+| `layout` | 项目布局 `{ codeRoots?, testRoots?, docRoots?, codeExts?, commentSyntax? }`：代码/测试/文档根前缀、代码扩展名、行注释形态——巡检信号收集、验收锚点、分级白名单共用的分类判据 | `src/` · `test/` · `docs/` · TS/JS 族 · `//` |
+| `onboardingDocs` | prompt 系统层注入的仓库约定文档清单；文件缺失降级为 reviewNotes 摘要，**不崩**（无 AGENTS.md 的仓库 run/intent/propose/research 照常可跑） | `["AGENTS.md"]` |
+| `knownIssuesDoc` | 已知问题账本路径：planner/propose 的「已修条目禁出卡」红线与巡检信号的数据源 | 未配 = 不注入、不巡检 |
+| `productPaths` | 发版提案的「产品面」路径前缀（release-propose 据此区分产品/基建提交、定 semver 档位） | `[]` = 全部按产品面计（保守，宁多勿漏人工收口） |
+| `pushReviewNotes` | push 审查纪律的项目专属条目（数组）；配置后**整组替换**通用纪律——项目对自己的 push 审查口径负全责 | `[]` = 只留通用纪律 |
+| `securityScan` | 巡检安全审计信号源 `{ cmd?, format?: "npm-audit" \| "pip-audit" }` | `npm audit --json`（非 npm 环境自动跳过留痕） |
+| `ci` | CI 信号源 `{ workflowName? }`：scan 巡检按它匹配主干失败 run | `"test"` |
+
+Python 项目示例（src-layout + pytest + pip-audit）：
+
+```json
+{
+  "layout": { "testRoots": ["tests/"], "codeExts": [".py"], "commentSyntax": ["#"] },
+  "knownIssuesDoc": "docs/known-issues.md",
+  "securityScan": { "cmd": "pip-audit -f json", "format": "pip-audit" },
+  "ci": { "workflowName": "ci" }
+}
+```
+
+**agent-init 探测链**：`node .agents/scripts/agent-init.mjs` 交互初始化时按仓库形态给 `testCmd` / `setupCmd` 缺省值，不止 node——`pyproject.toml` / `setup.py` 在场 → testCmd 缺省 `pytest`、setupCmd 缺省 `uv sync`；`CMakeLists.txt` 在场 → testCmd 缺省 `["cmake --build build", "ctest --test-dir build --output-on-failure"]`（build-then-test 数组：ctest 只跑 build/ 已有产物，跳过 build 会拿陈旧产物误报；setupCmd 缺省 `cmake -S . -B build`、buildCmd 缺省 `cmake --build build`）；`meson.build` 在场 → testCmd 缺省 `meson test -C build`（自带按需重建，单条即可）、setupCmd `meson setup build`、buildCmd `meson compile -C build`；node 仓库照旧按 package-lock / pnpm-lock 等给 npm 系缺省。`--defaults` 非交互模式下**无探测结果时 testCmd 留空并在输出里提示手补**（不臆造命令，门禁命令必须项目自己确认）。
+
+**portability-lint 棘轮**：引擎代码（`.agents/scripts/`、`.agents/hooks/`）不得新增项目专属字面量（项目名 / 受保护端口 / 特定文档路径等——项目数据只许住 workflow.json）。`.agents/engine-manifest.json` 声明扫描面与禁用模式，`.agents/portability-baseline.json` 登记存量计数，**只降不升**：新增违规即红（`portability-lint.test.ts`），修复后 `node .agents/scripts/portability-lint.mjs --update-baseline` 下调基线。移植到新项目时对拷贝后的树重生成一份基线即可起步。
 
 ### 拷贝后需要手工调整的内容
 

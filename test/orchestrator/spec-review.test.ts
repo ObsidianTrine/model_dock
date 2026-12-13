@@ -113,8 +113,11 @@ describe('runSpecL0Checks', () => {
     expect(l0.checks.find((c: { name: string }) => c.name === 'files_hint 存在')?.detail).toContain('src/no-such-dir/ghost.ts')
   })
 
-  it('红线关键词命中收集 + TBD 计数（命中≠违规，待 L2 裁决）', () => {
+  it('红线关键词命中收集 + TBD 计数（命中≠违规，待 L2 裁决；项目面数据——端口/home 目录名——经 workflow.json 注入）', () => {
     const root = tmpRoot()
+    // 红线模式的项目面数据源：protectedPorts + obs.homeDir（descriptor v2 归键，卡 4）
+    fs.mkdirSync(path.join(root, '.agents'), { recursive: true })
+    fs.writeFileSync(path.join(root, '.agents', 'workflow.json'), JSON.stringify({ protectedPorts: ['8687', '8890'], obs: { homeDir: '.modeldock' } }))
     const id = fixtureSpec(root, {
       design: '# 技术设计\n\n绝不触碰 8687 生产端口；网关地址不得写死 ~/.modeldock。\n\n## 方案\n\n细节待定。',
     })

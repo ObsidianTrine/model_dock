@@ -6,22 +6,53 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { toIsoLocal } from './events.mjs';
 import { splitAcceptanceItems } from './queue.mjs';
+import { loadWorkflowConfig } from '../workflow-config.mjs';
 
 /** worker 结束前必须产出的契约块标记（fenced code block 的语言名）。 */
 export const RESULT_MARKER = 'agents-result';
 
 /**
+ * 系统层仓库约定文档（workflow.json onboardingDocs，缺省 ["AGENTS.md"]）。
+ * 可移植红线（2026-12-05 缺陷修复）：此前 8 处裸读 AGENTS.md 无守卫，无该文件的仓库
+ * run/intent/propose/spec/research 全线 ENOENT——现在文档缺失时降级为红线摘要，绝不崩。
+ * 返回 { label, body }：单文档直出全文（与历史逐字节一致）；多文档按 `## <文档名>` 分节；
+ * 全缺 → 降级文案 + reviewNotes 红线（配置驱动的 fail-open 兜底）。
+ */
+function sysLayer(repoRoot) {
+  const cfg = loadWorkflowConfig(repoRoot);
+  const docs = Array.isArray(cfg.onboardingDocs) && cfg.onboardingDocs.length ? cfg.onboardingDocs : ['AGENTS.md'];
+  const found = [];
+  for (const name of docs) {
+    try {
+      found.push({ name, text: fs.readFileSync(path.join(repoRoot, name), 'utf8') });
+    } catch {
+      /* 缺失/不可读：跳过，走降级文案 */
+    }
+  }
+  const label = found.length ? found.map((d) => d.name).join(' + ') : docs.join(' + ');
+  if (found.length === 1 && found[0].name === 'AGENTS.md') return { label, body: found[0].text };
+  if (found.length) return { label, body: found.map((d) => `## ${d.name}\n\n${d.text}`).join('\n\n') };
+  const notes = String(cfg.reviewNotes ?? '').trim();
+  return {
+    label,
+    body: `（本仓库未提供约定文档（onboardingDocs：${docs.join('、')}）。先读 README 与任务卡背景了解项目；硬红线${notes ? `：${notes}` : '（reviewNotes 未配置）：只做任务卡范围内的事，验收标准全绿才算完成'}。）`,
+  };
+}
+
+/**
  * 组装 worker prompt（五层结构，docs 5.5）。
  * @param {object} card loadCard 的返回值 { meta, body }
- * @param {object} ctx { repoRoot, worktreePath, playbooksDir }
+ * @param {{ repoRoot: string, worktreePath?: string, playbooksDir: string, buildCmd?: string | null }} ctx
+ *   buildCmd = workflow.json 构建门禁命令（2026-12-05 可移植注入：非 npm 项目不再看到 npm 字面；
+ *   null/缺省 = 通用描述）。
  */
 export function buildWorkerPrompt(card, ctx) {
   const { meta, body } = card;
   const parts = [];
 
-  // [系统层] AGENTS.md 全文
-  const agentsMd = path.join(ctx.repoRoot, 'AGENTS.md');
-  parts.push(`# 系统层：仓库约定（AGENTS.md，必须全文遵守）\n\n${fs.readFileSync(agentsMd, 'utf8')}`);
+  // [系统层] 仓库约定文档全文（onboardingDocs，缺省 AGENTS.md；缺失降级不崩——可移植红线）
+  const sys = sysLayer(ctx.repoRoot);
+  parts.push(`# 系统层：仓库约定（${sys.label}，必须全文遵守）\n\n${sys.body}`);
 
   // [流程层] 任务卡 workflows 命中的 playbook 全文
   for (const name of meta.workflows) {
@@ -55,11 +86,15 @@ export function buildWorkerPrompt(card, ctx) {
   // worker 被权限拒绝后换形态重试 15+ 次并派子代理同拒，烧穿预算零产出）。
   // 第 0 条复诵协议（closed-loop repeat-back）：接收方用自己的话复述指令，发送方
   // 核对一致后放行——把「理解错方向」拦在开工前，而不是烧完预算才发现。
-  parts.push(
+  // 构建命令经 ctx.buildCmd 注入（workflow.json buildCmd，2026-12-05 可移植收口：
+  // 非 npm 项目不再看到 npm 字面）——缺省回落通用描述（无 build 门禁的项目语义更准）。
+  const buildStep = ctx?.buildCmd
+    ? `\`${ctx.buildCmd}\`（或验收标准指定的构建/类型检查命令）`
+    : '构建/类型检查命令（以验收标准与仓库约定指定的为准；项目未配置 buildCmd 时以测试门禁为准）';  parts.push(
     `# 结束纪律（必须遵守）\n\n` +
       `0. 开工第一件事：把托运单**复诵**进 NOTES.md——目的地（目标）、交货标准（验收标准）、禁航区（红线）、航次计划各一行。船长（编排器）与验船师会核对复诵与执行是否一致；复诵即承诺。\n` +
       `0.5. 任务理解回执（先理解后干活，防「主体偷换」）：把需求分解为四要素——主体（做的是什么东西/谁）、动作（对它做什么）、载体（在什么上面做）、验收外观（做成什么样算对），并与任务层背景里的原始需求原文逐字对照。主体不是常识实体、或与认知冲突、或卡面与原文矛盾时：先停下查证，结论连同来源写进 NOTES.md；查证失败按第 4 条报 status: stuck 要信息——禁止猜一个占位主体硬干到底。卡面查证资料只是起点：开工前独立检索核验主体典型特征（含「哪些明显不属于它」），矛盾以调研为准并上报——先调研，后动工。换主体/换皮任务做**残留盘点**三分类（主体固有保留或修正 / 无冲突活动配件可留 / 旧主体遗留特征清除，「可保留」授权不豁免主体一致性）与**关联内容全量过滤**（标题/文案/aria/注释同步更新，grep 旧主体名归零）。造型/视觉任务验收=**可测量指标**（比例/尺寸/色值/官方形象），形容词不算；可渲染的必须渲染对照。以上检查的机器清单随卡下发时：交付前必须跑 \`node <repoRoot>/.agents/scripts/ship-selfcheck.mjs <清单路径>\`，输出全绿并原文贴进报告才算完成，先修再报——检查动作以脚本为准，本条只管意图。所有未逐字采纳的假设列清单写 NOTES.md：可带假设，不许带未申报的假设。\n` +
-      `1. 报告 done 之前，亲自跑一遍测试命令（见验收标准）确认全绿；代码类改动再跑 \`npm run build\`（或验收标准指定的构建/类型检查命令）确认编译通过——orchestrator 会机器复核，自报与实测不符时以实测为准。\n` +
+      `1. 报告 done 之前，亲自跑一遍测试命令（见验收标准）确认全绿；代码类改动再跑 ${buildStep} 确认编译通过——orchestrator 会机器复核，自报与实测不符时以实测为准。\n` +
       `2. 收尾现场干净：本卡全部改动已在 worktree 内 git add + git commit，NOTES.md 已更新。\n` +
       `3. 只做本卡范围内的事（对照验收标准与预期改动范围）：不顺手重构、不修无关问题——越界改动会被门禁打回。\n` +
       `4. 权限拒绝熔断：同一条 shell 命令被权限系统拒绝满 2 次，立即停止重试（不要换写法绕过、不要派子代理），\n` +
@@ -103,7 +138,7 @@ export function buildPromptFileRefBody({ promptPath, card, ctx, originalChars = 
   return (
     `# 任务层：本次任务（${meta.id}，类型 ${meta.type}）\n\n` +
     `你的完整任务简报已由编排器写入文件（${originalChars} 字符）：\n${promptPath}\n\n` +
-    `**开工第一件事：先用 Read 工具读完该文件全文并逐条遵守**——它包含仓库约定（AGENTS.md）、\n` +
+    `**开工第一件事：先用 Read 工具读完该文件全文并逐条遵守**——它包含仓库约定（onboarding 文档）、\n` +
     `playbook 流程层、结束纪律与本契约的完整版；该文件是只读输入，不要修改它。与本摘要冲突时以全文为准。\n\n` +
     (ctx?.worktreePath
       ? `你的工作目录（worktree）是：${ctx.worktreePath}\n` +
@@ -445,23 +480,37 @@ export function parseResultBlock(text) {
 /** Planner 输出契约的 fenced block 标记。 */
 export const CARD_MARKER = 'agents-card';
 
-/** 账本状态红线（planner/propose 共用）：已修条目禁止出卡，口径同 scanKnownIssues 的
- *  跳过列（☑/已修/已闭环/已合并/暂缓）——2026-11-09 sail 规划轮曾为已修的 PERF-01/XPLAT-01
- *  产出过期卡，LLM 只读了级别列没核状态列。序号由注入点自行编排（两个 prompt 列表长度不同）。 */
-const LEDGER_FIXED_RULE =
-  `docs/ops/known-issues.md 是已知问题账本：条目状态列含 ☑ / 已修 / 已闭环 / 已合并 / 暂缓 的一律视为已解决，禁止为其出卡；` +
-  `引用账本条目作证据前必须先核对状态列，只允许引用未修条目；\n`;
+/** 账本状态红线（planner/propose 共用）：knownIssuesDoc 配置才注入（2026-12-05 可移植
+ *  归键：账本路径从引擎字面改为 workflow.json 键——无账本项目该条缺席、后续条目顺延
+ *  重编号）；配置在时口径与 scanKnownIssues 的跳过列（☑/已修/已闭环/已合并/暂缓）同源
+ *  ——2026-11-09 sail 规划轮曾为已修的 PERF-01/XPLAT-01 产出过期卡，LLM 只读了级别列
+ *  没核状态列。序号由 numberedHardReqs 统一编排（两个 prompt 列表长度不同）。 */
+function ledgerRule(repoRoot) {
+  const cfg = loadWorkflowConfig(repoRoot);
+  if (!cfg.knownIssuesDoc) return '';
+  return `${cfg.knownIssuesDoc} 是已知问题账本：条目状态列含 ☑ / 已修 / 已闭环 / 已合并 / 暂缓 的一律视为已解决，禁止为其出卡；` +
+    `引用账本条目作证据前必须先核对状态列，只允许引用未修条目；\n`;
+}
+
+/** 硬性要求编号清单：head + ledger（可缺席）+ tail 连续编号。ledger 在场时与历史字节
+ *  一致（planner 第 6 位 / propose 第 9 位）；缺席时后续条目顺延重编号。 */
+function numberedHardReqs(head, ledger, tail) {
+  const items = [...head];
+  if (ledger) items.push(ledger);
+  items.push(...tail);
+  return items.map((t, i) => `${i + 1}. ${t}`).join('');
+}
 
 /**
  * 组装 planner prompt：只读会话（Read/Glob/Grep）探索仓库，把意图编译成任务卡。
  * 意图文本先经 sanitize 消毒（人给的一句话也可能引用了仓库外的不可信内容）。
  */
 export function buildPlannerPrompt(intentText, repoRoot) {
-  const agentsMd = fs.readFileSync(path.join(repoRoot, 'AGENTS.md'), 'utf8');
+  const agentsMd = sysLayer(repoRoot);
   const clean = sanitizeIntent(intentText);
   const fence = '```';
   return (
-    `# 系统层：仓库约定（AGENTS.md，必须遵守其中的工程约定与红线）\n\n${agentsMd}\n\n` +
+    `# 系统层：仓库约定（${agentsMd.label}，必须遵守其中的工程约定与红线）\n\n${agentsMd.body}\n\n` +
     `# 任务：把下面的意图编译成一张可执行的任务卡\n\n` +
     `用户意图：${clean}\n\n` +
     `你可以用 Read/Glob/Grep 探索本仓库（当前目录就是仓库根）来了解现状：定位相关代码、\n` +
@@ -484,15 +533,20 @@ export function buildPlannerPrompt(intentText, repoRoot) {
     `\n# 目标\n<意图的去歧义重述：改什么、为什么>\n\n# 验收标准\n<必须可机器检查>\n\n# 航次计划\n<3-6 个检查点，每个检查点一句话「做什么 + 怎么验证」；末尾一行「备选路线：若 X 不通则 Y」>\n\n# 背景\n<第一行逐字粘贴用户原始需求（不转述、不扩写——worker 理解回执与验船师保真度审查都以它为基准），随后才是探索到的现状与线索；主体是产品/领域专名而非常识实体时，先查证并写明结论与来源，查不到就明写「主体待查证」——不许带着模糊主体编卡>\n` +
     `${fence}\n\n` +
     `硬性要求：\n` +
-    `1. gate 固定写 L3（合并级别由系统按实际改动分级裁决，不由你决定）；\n` +
-    `2. 验收标准必须可机器检查：除测试全绿（workflow.json testCmd）外，给出**具体行为断言**（哪个函数/端点/文案应当怎样），\n` +
-    `   禁止空洞标准；造型/视觉类任务写可测量指标（比例/尺寸/色值）并注明参考图来源，「像/美观」不算验收标准；\n` +
-    `3. files_hint 写真实范围（你确认过的路径），越准越好；写裸 glob（如 src/presets/**），不要用反引号或引号包住；\n` +
-    `4. created_by 固定写 planner；\n` +
-    `5. 卡必须含「# 航次计划」段：3-6 个检查点，每个检查点一句话写清「做什么 + 怎么验证」，末尾一行「备选路线：若 X 不通则 Y」；\n` +
-    `6. ${LEDGER_FIXED_RULE}` +
-    `7. 背景段第一行必须是用户原始需求逐字原文（上面模板已注明）——缺原文的卡视为不合格；\n` +
-    `8. 围栏外只允许一句话概述，不要输出其他内容。\n`
+    numberedHardReqs(
+      [
+        `gate 固定写 L3（合并级别由系统按实际改动分级裁决，不由你决定）；\n`,
+        `验收标准必须可机器检查：除测试全绿（workflow.json testCmd）外，给出**具体行为断言**（哪个函数/端点/文案应当怎样），\n   禁止空洞标准；造型/视觉类任务写可测量指标（比例/尺寸/色值）并注明参考图来源，「像/美观」不算验收标准；\n`,
+        `files_hint 写真实范围（你确认过的路径），越准越好；写裸 glob（如 src/presets/**），不要用反引号或引号包住；\n`,
+        `created_by 固定写 planner；\n`,
+        `卡必须含「# 航次计划」段：3-6 个检查点，每个检查点一句话写清「做什么 + 怎么验证」，末尾一行「备选路线：若 X 不通则 Y」；\n`,
+      ],
+      ledgerRule(repoRoot),
+      [
+        `背景段第一行必须是用户原始需求逐字原文（上面模板已注明）——缺原文的卡视为不合格；\n`,
+        `围栏外只允许一句话概述，不要输出其他内容。\n`,
+      ],
+    )
   );
 }
 
@@ -527,13 +581,13 @@ export function parseCardBlock(text) {
  *   插在队列现状之后、产出契约之前；未传 = 不出现该段，prompt 与历史逐字节一致（回归红线）。
  */
 export function buildProposePrompt({ goals, signals, queueSummary, maxCards, repoRoot, fleetFeedback }) {
-  const agentsMd = fs.readFileSync(path.join(repoRoot, 'AGENTS.md'), 'utf8');
+  const agentsMd = sysLayer(repoRoot);
   const fence = '```';
   const fleetSection = fleetFeedback
     ? `## 舰队反馈（近 7 天运行度量：以下全部是数据事实，供决策参考，无硬性指令）\n${fleetFeedback}\n\n`
     : '';
   return (
-    `# 系统层：仓库约定（AGENTS.md，必须遵守其中的工程约定与红线）\n\n${agentsMd}\n\n` +
+    `# 系统层：仓库约定（${agentsMd.label}，必须遵守其中的工程约定与红线）\n\n${agentsMd.body}\n\n` +
     `# 任务：项目需求综合（autopilot 提案）\n\n` +
     `你是这个仓库的需求规划者。下面给出项目目标面、当前巡检信号与队列现状；请先用 Read/Glob/Grep ` +
     `探索本仓库（当前目录就是仓库根）确认现状，再产出**至多 ${maxCards} 张**高质量、可独立执行的任务卡。\n\n` +
@@ -567,17 +621,23 @@ export function buildProposePrompt({ goals, signals, queueSummary, maxCards, rep
     `\n# 目标\n<做什么、为什么；引用目标面条目或巡检信号来源>\n\n# 验收标准\n<必须可机器检查：具体行为断言>\n\n# 航次计划\n<3-6 个检查点，每个检查点一句话「做什么 + 怎么验证」；末尾一行「备选路线：若 X 不通则 Y」>\n\n# 背景\n<第一行逐字粘贴本卡对齐的目标面条目或巡检信号原文（保真度对照基准），随后是探索到的现状与线索>\n` +
     `${fence}\n\n` +
     `硬性要求：\n` +
-    `1. 验收标准必须可机器检查（哪个函数/端点/命令/文案应当怎样），禁止只有「测试全绿」这类空洞标准；造型/视觉类任务写可测量指标（比例/尺寸/色值）并注明参考图来源，「像/美观」不算验收标准；\n` +
-    `2. files_hint 写真实范围（你确认过的路径），写裸 glob，不要用反引号或引号包住；\n` +
-    `3. created_by 固定 planner、gate 固定 L3；\n` +
-    `4. feature 卡 frontmatter 必带 research 行（引用既有 brief id 或写 todo）——feature 不直接进队列，走 research → spec → 人工审设计 → spec build 管线；\n` +
-    `5. score 四因子只取 1/2/3 档并在 evidence 里给出依据（量化给调度定序用，宁缺毋滥：证据不足就整体省略 score/evidence）；\n` +
-    `6. 深化巡检信号里的既有卡时用**同 id**（提案落盘同 id 覆盖=升级），不要另起新 id 造成重复；\n` +
-    `7. 价值说不清或验收写不具体 → 宁可不出这张卡；\n` +
-    `8. 卡必须含「# 航次计划」段：3-6 个检查点，每个检查点一句话写清「做什么 + 怎么验证」，末尾一行「备选路线：若 X 不通则 Y」；\n` +
-    `9. ${LEDGER_FIXED_RULE}` +
-    `10. 背景段第一行必须是所对齐目标面/信号条目的逐字原文（上面模板已注明）；\n` +
-    `11. 围栏外只允许一句话概述，不要输出其他内容。\n`
+    numberedHardReqs(
+      [
+        `验收标准必须可机器检查（哪个函数/端点/命令/文案应当怎样），禁止只有「测试全绿」这类空洞标准；造型/视觉类任务写可测量指标（比例/尺寸/色值）并注明参考图来源，「像/美观」不算验收标准；\n`,
+        `files_hint 写真实范围（你确认过的路径），写裸 glob，不要用反引号或引号包住；\n`,
+        `created_by 固定 planner、gate 固定 L3；\n`,
+        `feature 卡 frontmatter 必带 research 行（引用既有 brief id 或写 todo）——feature 不直接进队列，走 research → spec → 人工审设计 → spec build 管线；\n`,
+        `score 四因子只取 1/2/3 档并在 evidence 里给出依据（量化给调度定序用，宁缺毋滥：证据不足就整体省略 score/evidence）；\n`,
+        `深化巡检信号里的既有卡时用**同 id**（提案落盘同 id 覆盖=升级），不要另起新 id 造成重复；\n`,
+        `价值说不清或验收写不具体 → 宁可不出这张卡；\n`,
+        `卡必须含「# 航次计划」段：3-6 个检查点，每个检查点一句话写清「做什么 + 怎么验证」，末尾一行「备选路线：若 X 不通则 Y」；\n`,
+      ],
+      ledgerRule(repoRoot),
+      [
+        `背景段第一行必须是所对齐目标面/信号条目的逐字原文（上面模板已注明）；\n`,
+        `围栏外只允许一句话概述，不要输出其他内容。\n`,
+      ],
+    )
   );
 }
 
@@ -620,14 +680,14 @@ function parseMarkerBlock(text, marker) {
  *   任务卡钉死契约逐字一致，不得改动）；false/缺省 = prompt 与历史逐字节一致（回归红线）。
  */
 export function buildSpecPrompt(intentText, repoRoot, redlines = '', brief = '', industrialDesign = false) {
-  const agentsMd = fs.readFileSync(path.join(repoRoot, 'AGENTS.md'), 'utf8');
+  const agentsMd = sysLayer(repoRoot);
   const clean = sanitizeIntent(intentText);
   const fence = '```';
   const briefSection = brief
     ? `## 调研结论（research brief 已产出，设计须以此为据；与其冲突时在「取舍」段说明理由）\n\n${String(brief).trim()}\n\n`
     : '';
   return (
-    `# 系统层：仓库约定（AGENTS.md，必须遵守其中的工程约定与红线）\n\n${agentsMd}\n\n` +
+    `# 系统层：仓库约定（${agentsMd.label}，必须遵守其中的工程约定与红线）\n\n${agentsMd.body}\n\n` +
     `# 任务：把下面的意图编译成规格三件套（requirements → design → tasks）\n\n` +
     `用户意图：${clean}\n\n` +
     `你可以用 Read/Glob/Grep 探索本仓库（当前目录就是仓库根）来了解现状：定位相关模块、\n` +
@@ -720,11 +780,11 @@ export const DIMS_SPLIT_MARKER = 'agents-dims';
  * 解析在 research.mjs parseDimsPlan（容忍围栏包裹，不足 2 维调用方降级单 brief）。
  */
 export function buildResearchDimsPrompt(goalText, repoRoot) {
-  const agentsMd = fs.readFileSync(path.join(repoRoot, 'AGENTS.md'), 'utf8');
+  const agentsMd = sysLayer(repoRoot);
   const clean = sanitizeIntent(goalText);
   const fence = '```';
   return (
-    `# 系统层：仓库约定（AGENTS.md，必须遵守其中的工程约定与红线）\n\n${agentsMd}\n\n` +
+    `# 系统层：仓库约定（${agentsMd.label}，必须遵守其中的工程约定与红线）\n\n${agentsMd.body}\n\n` +
     `# 任务：为下面的提案目标拆分调研维度（research auto-dim 规划）\n\n` +
     `提案目标：${clean}\n\n` +
     `你可以用 Read/Glob/Grep 快速了解本仓库语境（当前目录就是仓库根），判断该目标值得从哪些互补角度调研。\n` +
@@ -751,11 +811,11 @@ export function buildResearchDimsPrompt(goalText, repoRoot) {
  * ≈今天（未来/陈旧拒收）+ 一手来源优先、关键结论双源交叉。
  */
 export function buildResearchPrompt(questionText, repoRoot, { goalsText = '', minCitations = 1, today = toIsoLocal().slice(0, 10) } = {}) {
-  const agentsMd = fs.readFileSync(path.join(repoRoot, 'AGENTS.md'), 'utf8');
+  const agentsMd = sysLayer(repoRoot);
   const clean = sanitizeIntent(questionText);
   const fence = '```';
   return (
-    `# 系统层：仓库约定（AGENTS.md，必须遵守其中的工程约定与红线）\n\n${agentsMd}\n\n` +
+    `# 系统层：仓库约定（${agentsMd.label}，必须遵守其中的工程约定与红线）\n\n${agentsMd.body}\n\n` +
     `# 任务：把下面的问题调研清楚，产出一份带引用的调研结论（research brief）\n\n` +
     `今天是 ${today}——你输出的一切「当前/最新」都以它为准；你的训练知识可能过时，现状问题必须以本次检索结果为准。\n\n` +
     `调研问题：${clean}\n\n` +
@@ -794,12 +854,12 @@ export function buildResearchPrompt(questionText, repoRoot, { goalsText = '', mi
  * 只对给定材料判内部一致性，不给外部知识下结论（训练知识只用来标记「可疑冲突点」）。
  */
 export function buildVerifierPrompt(briefBody, sourcesBlocks, repoRoot, { today = toIsoLocal().slice(0, 10) } = {}) {
-  const agentsMd = fs.readFileSync(path.join(repoRoot, 'AGENTS.md'), 'utf8');
+  const agentsMd = sysLayer(repoRoot);
   const fence = '```';
   const CAP = 12_000;
   const sources = String(sourcesBlocks ?? '').slice(0, CAP * 4);
   return (
-    `# 系统层：仓库约定（AGENTS.md，必须遵守其中的工程约定与红线）\n\n${agentsMd}\n\n` +
+    `# 系统层：仓库约定（${agentsMd.label}，必须遵守其中的工程约定与红线）\n\n${agentsMd.body}\n\n` +
     `# 任务：复核一份调研 brief 的可信度（claim 级一致性审查）\n\n` +
     `今天是 ${today}。你没有联网工具——只依据下面给定的 brief 与来源快照判断，不给材料之外的事实下结论。\n` +
     `你的知识只用来标记「可疑冲突」（如 brief 所述与普遍认知明显矛盾处），标注为疑点而非定论。\n\n` +
@@ -855,7 +915,7 @@ export function buildVerbatimRetryPrompt(attempt, fabricatedCount) {
  * 官方源，产出 agents-arbitration JSON 契约块。maintains：upheld 才翻案，翻不了维持否决。
  */
 export function buildArbitrationPrompt(contradictedClaims, sourcesBlocks, repoRoot, { today = toIsoLocal().slice(0, 10) } = {}) {
-  const agentsMd = fs.readFileSync(path.join(repoRoot, 'AGENTS.md'), 'utf8');
+  const agentsMd = sysLayer(repoRoot);
   const fence = '```';
   const CAP = 12_000;
   const sources = String(sourcesBlocks ?? '').slice(0, CAP * 4);
@@ -863,7 +923,7 @@ export function buildArbitrationPrompt(contradictedClaims, sourcesBlocks, repoRo
     .map((c, i) => `${i + 1}. 「${c.claim}」\n   L2 矛盾理由：${c.note || '（未注明）'}`)
     .join('\n');
   return (
-    `# 系统层：仓库约定（AGENTS.md，必须遵守其中的工程约定与红线）\n\n${agentsMd}\n\n` +
+    `# 系统层：仓库约定（${agentsMd.label}，必须遵守其中的工程约定与红线）\n\n${agentsMd.body}\n\n` +
     `# 任务：仲裁 L2 复核判为 contradicted 的调研 claim（外部取证翻案/维持）\n\n` +
     `今天是 ${today}。你有联网检索工具（WebSearch / mcp__zsearch__web_search / WebFetch）。` +
     `逐条对下列被否决 claim 做外部取证，裁定矛盾是否成立。\n\n` +
@@ -954,20 +1014,33 @@ export function buildSpecReviewPrompt(specId, spec, l0, repoRoot, { today = toIs
 export const PUSHVERDICT_MARKER = 'agents-push-verdict';
 
 /**
- * 组装 push 审查 prompt：与 spec 审查同构（瘦 prompt + 纪律内嵌 + 单契约块），差异在
- * 纪律源——REVIEW.md 摘要直接烘焙进模板（审查目标仓未必有该文件，如测试夹具；REVIEW.md
- * 改动时需人工同步本摘要）。
+ * push 审查纪律：workflow.json pushReviewNotes 配置即**整组替换**（项目对自己的 push
+ * 审查口径负全责——2026-12-05 可移植归键：项目专属红线不再烘焙进引擎模板）；
+ * 未配置 = 通用纪律（只报真问题 / 不报风格类 / 文档与代码行为不一致算失败）+
+ * reviewNotes 红线位（配置了才出现）。repoRoot 缺省 null（无配置上下文）= 纯通用纪律。
  */
-export function buildPushReviewPrompt({ range, branch, commits, diff }) {
-  const fence = '```';
-  const discipline = [
+function pushDiscipline(repoRoot) {
+  const GENERIC = [
     '只报有把握的真问题：每条给 文件+行号 证据，不许按名字猜；先自行验证（读文件确认行号与代码属实）再报。',
     '风格/诊断/清理类不报；不是本批提交引入的问题不报；同类问题一次说全（标明「同类还有 N 处」）。',
-    '一票否决红线（出现即 P0）：测试或默认配置出现 8687/8890 端口；硬编码 ~/.modeldock；绕过 atomicWrite() 写盘；使用 import.meta.url；引入 native addon；src/cli.ts 三路分发被破坏。',
-    '重点区域失败形态：网关转发（src/gateway/）——密钥或 token 出现在日志/错误消息、流式中断处理缺失、句柄泄漏；配置与密钥（src/config/）——静默丢用户数据、secrets 明文外泄或权限过宽；适配器（src/adapters/）——写坏客户端配置文件、detach 冲掉用户改动；测试（test/）——vitest 跨文件 mock 雷、监听 8687/8890、平台差异无分支（路径分隔符/权限位/进程树）、写死 /tmp 或盘符。',
-    '文档与代码行为不一致（「它撒谎」）同样算失败。',
-    '跳过生成物与锁文件：src/gateway/ui-minified.ts、src/providers/catalog-snapshot.generated.ts、dist/、release/、coverage/、package-lock.json。',
-  ].map((s) => `- ${s}`).join('\n');
+  ];
+  if (!repoRoot) return [...GENERIC, '文档与代码行为不一致（「它撒谎」）同样算失败。'];
+  const cfg = loadWorkflowConfig(repoRoot);
+  if (cfg.pushReviewNotes?.length) return cfg.pushReviewNotes;
+  const out = [...GENERIC];
+  const notes = String(cfg.reviewNotes ?? '').trim();
+  if (notes) out.push(`一票否决红线（出现即 P0）：${notes}。`);
+  out.push('文档与代码行为不一致（「它撒谎」）同样算失败。');
+  return out;
+}
+
+/**
+ * 组装 push 审查 prompt：与 spec 审查同构（瘦 prompt + 纪律内嵌 + 单契约块），差异在
+ * 纪律源——workflow.json pushReviewNotes（项目配置）> 通用纪律兜底。
+ */
+export function buildPushReviewPrompt({ range, branch, commits, diff, repoRoot = null }) {
+  const fence = '```';
+  const discipline = pushDiscipline(repoRoot).map((s) => `- ${s}`).join('\n');
   return (
     `# 任务：push 前整体审查（push review gate）\n\n` +
     `这批提交即将上远程。你是审查船：只读，不修改任何文件，不跑 git 写操作或测试。\n` +

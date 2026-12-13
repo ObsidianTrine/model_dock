@@ -154,7 +154,7 @@ function specProgress(repoRoot) {
 /**
  * 通知标题（标题分诊）：【<项目名>】<emoji 计数摘要>——✅合并数 · ⏸待批数 · ⛔阻塞数
  * （blocked 与 failed 都计）· 📄事件数（前三类之外的余量；纯 normal 批即全部事件），
- * 只列非零项，如 【ModelDock】✅2 · ⏸1；纯 normal 无动作批 = 【ModelDock】📄3 事件。
+ * 只列非零项，如 【MyApp】✅2 · ⏸1；纯 normal 无动作批 = 【MyApp】📄3 事件。
  * ev 为聚合后事件（flushDigest 传 aggregateDigest(items)；无 taskId 的 attention 兜底计
  * 入 📄——标题计数恒非空，真实批次 attention 必带 state，不触发该兜底）。
  */

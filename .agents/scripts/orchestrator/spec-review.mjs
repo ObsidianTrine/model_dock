@@ -10,6 +10,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { readSpec, parseTasksDoc } from './spec.mjs';
+import { loadWorkflowConfig } from '../workflow-config.mjs';
 
 /** L2 审查船产出契约块标记（fenced ```agents-review-verdict JSON）。
  *  命名注意：绝不能用 'agents-spec…' 开头——mock 后端与后端路由按 prompt.includes()
@@ -25,16 +26,28 @@ export const SPEC_DIM_WEIGHTS = { completeness: 20, unambiguity: 20, consistency
 const SEVERITIES = ['P0', 'P1', 'P2'];
 const BUILD_READY = ['blocked', 'rework', 'needs_revision', 'approve_to_build', 'undetermined'];
 
-// 红线扫描模式（规约 §2）。注意：关键词命中 ≠ 违规（spec 文本完全可能合法地提到 8687），
-// 命中只升级为「L2 必须逐条裁决」的义务——violation 由审查船在 gates.redlines 里终审。
-const REDLINE_PATTERNS = [
-  { name: 'protectedPorts', re: /\b(8687|8890)\b/ },
-  { name: 'native-addon', re: /native addon|原生模块|\.node\b/ },
-  { name: 'import.meta', re: /import\.meta/ },
-  { name: '硬编码-家目录', re: /~\/\.modeldock/ },
-  { name: 'push-publish', re: /git push|npm publish|推送远程|push origin/ },
-  { name: '绕过人工闸门', re: /自动合并|自动\s*approve|自动执行 spec build|绕过(人工|人审|闸门)/ },
-];
+// 红线扫描模式（规约 §2）。注意：关键词命中 ≠ 违规（spec 文本完全可能合法地提到
+// 受保护端口），命中只升级为「L2 必须逐条裁决」的义务——violation 由审查船在
+// gates.redlines 里终审。模式表项目面数据（protectedPorts / 网关 home 目录名）从
+// workflow.json 派生（descriptor v2；protectedPorts 空 / obs.homeDir 未配 = 对应模式
+// 不启用），其余是引擎通用红线。
+function redlinePatterns(cfg) {
+  const esc = (x) => String(x).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const ports = (Array.isArray(cfg?.protectedPorts) ? cfg.protectedPorts : []).filter((p) => /^[A-Za-z0-9_.-]+$/.test(String(p)));
+  const patterns = [];
+  if (ports.length) patterns.push({ name: 'protectedPorts', re: new RegExp(`\\b(${ports.map(esc).join('|')})\\b`) });
+  patterns.push(
+    { name: 'native-addon', re: /native addon|原生模块|\.node\b/ },
+    { name: 'import.meta', re: /import\.meta/ },
+  );
+  const homeDir = typeof cfg?.obs?.homeDir === 'string' && cfg.obs.homeDir ? cfg.obs.homeDir : null;
+  if (homeDir) patterns.push({ name: '硬编码-家目录', re: new RegExp(`~/${esc(homeDir)}`) });
+  patterns.push(
+    { name: 'push-publish', re: /git push|npm publish|推送远程|push origin/ },
+    { name: '绕过人工闸门', re: /自动合并|自动\s*approve|自动执行 spec build|绕过(人工|人审|闸门)/ },
+  );
+  return patterns;
+}
 
 const norm = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 
@@ -150,10 +163,10 @@ export function runSpecL0Checks(repoRoot, specId) {
       : `${tasks.reduce((a, t) => a + t.files.filter((f) => f !== '**').length, 0)} 条路径全部存在（通配符查前缀目录）`,
   });
 
-  // 红线关键词扫描（命中 ≠ 违规——L2 逐条裁决义务，见 REDLINE_PATTERNS 注释）
+  // 红线关键词扫描（命中 ≠ 违规——L2 逐条裁决义务，见 redlinePatterns 注释）
   const all = ['requirements', 'design', 'tasks'].map((k) => spec[k]).join('\n');
   const redlineHits = [];
-  for (const { name, re } of REDLINE_PATTERNS) {
+  for (const { name, re } of redlinePatterns(loadWorkflowConfig(repoRoot))) {
     const m = re.exec(all);
     if (m) redlineHits.push({ name, snippet: all.slice(Math.max(0, m.index - 40), m.index + 60).replace(/\s+/g, ' ') });
   }

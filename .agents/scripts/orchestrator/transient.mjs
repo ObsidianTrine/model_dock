@@ -7,7 +7,7 @@
 //
 // 结构化信号优先（2026-11 定）：stderr 正则认的是上游错误**文案**，上游改措辞即失明。
 // 网关请求日志每请求记 status/err/reason/cause/usage——结构化且权威。取数 HTTP 优先
-// （admin 可得走 /_modeldock/logs/query 明细端点，2026-11-09 切换），文件直读
+// （admin 可得走 logs/query 明细端点（obs.apiPrefix 派生），2026-11-09 切换），文件直读
 // （gateway-YYYY-MM-DD.jsonl，weather.mjs 同款读取模式）降为 fallback（网关离线/旧
 // 实例无端点仍工作）。worker 异常结束分类时先查会话时间窗内该 harness 的 429/5xx/quota
 // 记录：命中 → 按结构化类定性（transient + 命中摘要）；未命中或无网关数据（未配
@@ -31,6 +31,7 @@
 import { toIsoLocal } from './events.mjs';
 import { readGatewayLog } from './reconcile.mjs';
 import { resolveGatewayAdmin } from './tiers.mjs';
+import { gatewayDisplayName } from '../workflow-config.mjs';
 
 /** 瞬时故障签名：限流（429/rate limit/overloaded）与网络层错误（连接重置/超时/挂起）、
  *  zcode CLI 的 ERA 连接协商失败（2026-11-03 航行实证：negotiateEra 崩溃间歇性发生、
@@ -59,7 +60,7 @@ export function isTransientWorkerFailure(output, stderrTail = '') {
 }
 
 // ---------------------------------------------------------------------------
-// cause 精读（2026-11 A1）：网关日志 cause 字段参与集（枚举全集见 src/gateway/state/types.ts
+// cause 精读（2026-11 A1）：网关日志 cause 字段参与集（枚举全集见网关侧日志类型契约
 // LogEntry.cause——未列出的 cause 不参与精读，该条仍按状态码计数走既有路径）。
 // ---------------------------------------------------------------------------
 
@@ -70,15 +71,20 @@ export const CRASH_CAUSE_DECISIVE = new Set(['proto_endpoint_missing', 'unauthor
 /** 瞬时增强 cause：仍可退避重试，但事件/理由带更准的归因与（可得时的）重试窗口。 */
 export const CRASH_CAUSE_TRANSIENT = new Set(['quota', 'key_cooldown', 'key_pool_empty']);
 
-/** cause 缺 hint 时的兜底建议（旧版网关不写 hint 也要可操作）。 */
-const CAUSE_FALLBACK_HINT = {
-  proto_endpoint_missing: '该模型走此 provider 缺少对应协议端点——请在 ModelDock 换 provider 或补端点',
-  unauthorized: '请用 modeldock status 核对该 harness 的 token，并更新客户端配置的 key',
-  quota: '上游额度受限——建议在 ModelDock 换 provider 或等额度恢复',
-  key_cooldown: 'key 池冷却中，稍后自动恢复；也可在 ModelDock 补充可用 key',
-  key_pool_empty: '请在 ModelDock 补充可用 key 或换 provider',
-  model_mismatch: '请求模型不被候选服务支持——换模型，或检查 profile.default_model 是否为候选服务支持的模型',
-};
+/** cause 缺 hint 时的兜底建议（旧版网关不写 hint 也要可操作）。gw = 网关展示名
+ *  （obs.displayName，缺省「网关」通称）——兜底文案是网关面建议，随适配器命名。 */
+function causeFallbackHint(cause, gw) {
+  const name = gw || '网关';
+  switch (cause) {
+    case 'proto_endpoint_missing': return `该模型走此 provider 缺少对应协议端点——请在 ${name} 换 provider 或补端点`;
+    case 'unauthorized': return `该 harness 的 token 被网关拒绝——请核对 token（${name} 的 status 命令或控制台）并更新客户端配置的 key`;
+    case 'quota': return `上游额度受限——建议在 ${name} 换 provider 或等额度恢复`;
+    case 'key_cooldown': return `key 池冷却中，稍后自动恢复；也可在 ${name} 补充可用 key`;
+    case 'key_pool_empty': return `请在 ${name} 补充可用 key 或换 provider`;
+    case 'model_mismatch': return '请求模型不被候选服务支持——换模型，或检查 profile.default_model 是否为候选服务支持的模型';
+    default: return '';
+  }
+}
 
 /** keypool remaining_ms 推导重试窗口的钳制范围：下限避开 0ms 自旋，上限 10min（再长该人工决策）。 */
 export const RETRY_WINDOW_MIN_MS = 1_000;
@@ -91,9 +97,9 @@ export function clampRetryWindowMs(ms) {
 
 /** cause 组的人类可读理由（blocked 理由 / worker_retry 事件 signature 用）：
  *  可操作报错 = cause 短码 + 计数 + hint（网关 hint 优先，缺席用兜底）。 */
-function causeGroupReason(group, backend) {
+function causeGroupReason(group, backend, gw) {
   const cause = group[0].cause;
-  const hint = group.find((g) => g.hint)?.hint || CAUSE_FALLBACK_HINT[cause] || '';
+  const hint = group.find((g) => g.hint)?.hint || causeFallbackHint(cause, gw);
   const head = `网关归因 ${cause}×${group.length}`;
   if (cause === 'unauthorized') {
     const tk = group.find((g) => g.tokenHint)?.tokenHint ?? '';
@@ -180,6 +186,8 @@ export function readGatewayWindowEntries(gwDir, { startMs, endMs } = {}) {
  * @param {string} [p.backend] 执行船（harness 匹配用，如 zcode-headless）
  * @param {number|null} [p.keypoolRemainingMs] metrics keypool 最早可用 key 的剩余冷却 ms
  *        （classifyWorkerCrashFromDisk 注入；null = 不可得，key 池类 cause 不带 retryMs）
+ * @param {string|null} [p.gatewayName] 网关展示名（obs.displayName；缺省「网关」通称）——
+ *        cause 兜底 hint 文案点名网关用
  * @returns {{transient: boolean, source: 'gateway'|'regex', hits?: number, reason?: string,
  *          decisive?: boolean, cause?: string, hint?: string, tokenHint?: string,
  *          switchProvider?: boolean, retryMs?: number}}
@@ -190,7 +198,7 @@ export function readGatewayWindowEntries(gwDir, { startMs, endMs } = {}) {
  *          quota 命中带 switchProvider 信号；key 池类 cause 且
  *          keypoolRemainingMs 可得时带 retryMs（已钳制 [1s, 10min]）
  */
-export function classifyWorkerCrash({ output = '', stderrTail = '', entries = null, window = null, backend = '', keypoolRemainingMs = null } = {}) {
+export function classifyWorkerCrash({ output = '', stderrTail = '', entries = null, window = null, backend = '', keypoolRemainingMs = null, gatewayName = null } = {}) {
   // 404 model 类死亡签名（stderr 权威面，优先于网关日志窗口）：垂死进程自己的死因申报最直接。
   // 结构化面在此场景识别不到——旧网关 404 条目 cause=upstream_4xx 不参与精读；新网关链尾透传
   // 404（无剩余候选）不读体、不打 model_mismatch cause；窗口里的 429/quota 条目可能只是同会话
@@ -262,7 +270,7 @@ export function classifyWorkerCrash({ output = '', stderrTail = '', entries = nu
         // switchProvider 族标记：model_mismatch 的出路同 quota（换），但 decisive 不重试，
         // 标记仅作归因元数据（建议随 reason 带给人工）
         ...(decisive.cause === 'model_mismatch' ? { switchProvider: true } : {}),
-        reason: causeGroupReason(group, backend),
+        reason: causeGroupReason(group, backend, gatewayName),
       };
     }
     // 瞬时增强 cause：quota（建议换 provider）/ key_cooldown / key_pool_empty（keypool 余量
@@ -276,11 +284,11 @@ export function classifyWorkerCrash({ output = '', stderrTail = '', entries = nu
       const primary = causeHits[0].cause;
       const anyQuota = byCause.has('quota');
       const keypoolish = primary === 'key_cooldown' || primary === 'key_pool_empty';
-      let reason = causeGroupReason(byCause.get(primary), backend);
+      let reason = causeGroupReason(byCause.get(primary), backend, gatewayName);
       if (byCause.size > 1) {
         for (const [cause, group] of byCause) {
           if (cause === primary) continue;
-          reason += `；${causeGroupReason(group, backend)}`;
+          reason += `；${causeGroupReason(group, backend, gatewayName)}`;
         }
       }
       if (statusHits.length) reason += `；另有无 cause 标注的状态码命中 ${statusTally()}`;
@@ -324,8 +332,8 @@ async function fetchKeypoolRemainingMs(cfg, { timeoutMs = 3000 } = {}) {
   const adm = resolveGatewayAdmin(cfg);
   if (!adm) return null;
   try {
-    const res = await fetch(`${adm.base}/_modeldock/metrics`, {
-      headers: { 'x-modeldock-admin': adm.adminToken },
+    const res = await fetch(`${adm.base}${adm.obs.apiPrefix}/metrics`, {
+      headers: { [adm.obs.adminHeader]: adm.adminToken },
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) return null;
@@ -336,7 +344,7 @@ async function fetchKeypoolRemainingMs(cfg, { timeoutMs = 3000 } = {}) {
 }
 
 // ---------------------------------------------------------------------------
-// HTTP 优先取数（2026-11-09）：/_modeldock/logs/query 明细端点（gateway-orch-apis 交付，
+// HTTP 优先取数（2026-11-09）：logs/query 明细端点（网关交付，
 // from/to 与 /usage 完全同口径——同一 usageQuery 解析）
 // ---------------------------------------------------------------------------
 
@@ -364,8 +372,8 @@ export async function fetchGatewayWindowEntries(cfg, { startMs, endMs, timeoutMs
   q.set('to', new Date(Math.max(startMs, endMs)).toISOString());
   q.set('limit', '500');
   try {
-    const res = await fetch(`${adm.base}/_modeldock/logs/query?${q}`, {
-      headers: { 'x-modeldock-admin': adm.adminToken },
+    const res = await fetch(`${adm.base}${adm.obs.apiPrefix}/logs/query?${q}`, {
+      headers: { [adm.obs.adminHeader]: adm.adminToken },
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) return null;
@@ -382,11 +390,12 @@ export async function fetchGatewayWindowEntries(cfg, { startMs, endMs, timeoutMs
  * orchestrator 派发点的接线用它；entries 可注入便于单测。异步（A1）：窗口内确有 key 池类
  * cause 时问一次 metrics 拿 keypool 余量推导重试窗口——admin 不可得/网关不可达 → null，
  * 用调用方既有退避；正常路径（无 key 池 cause）零网络开销。
- * 取数 HTTP 优先（2026-11-09 切换）：admin 可得 → 一次 /_modeldock/logs/query 窗口查询
+ * 取数 HTTP 优先（2026-11-09 切换）：admin 可得 → 一次 logs/query 窗口查询
  * （分类要逐条明细 status/cause/hint/harness/ts，聚合端点 /usage 给不了）；HTTP 面缺席
- * （未配 gatewayAdmin / 网关离线 / 旧实例无端点）→ 落回 gwDir 文件直读（gwDir 缺失 →
- * null 的既有语义不变），两路不混用。签名向后兼容：cfg 缺省时 resolveGatewayAdmin 恒
- * null，行为与历史文件直读逐字节一致；纯函数 classifyWorkerCrash 与 cause 精读零改动。
+ * （未配 gatewayAdmin / obs 契约缺席 / 网关离线 / 旧实例无端点）→ 落回 gwDir 文件直读
+ * （gwDir 缺失 → null 的既有语义不变），两路不混用。签名向后兼容：cfg 缺省时
+ * resolveGatewayAdmin 恒 null，行为与历史文件直读逐字节一致；纯函数 classifyWorkerCrash
+ * 与 cause 精读零改动。
  */
 export async function classifyWorkerCrashFromDisk({ gwDir, cfg = null, output = '', stderrTail = '', window = null, backend = '', keypoolTimeoutMs = 3000 } = {}) {
   let entries = window ? await fetchGatewayWindowEntries(cfg, window) : null;
@@ -395,5 +404,5 @@ export async function classifyWorkerCrashFromDisk({ gwDir, cfg = null, output = 
   if (cfg && entries?.some((e) => e && (e.cause === 'key_cooldown' || e.cause === 'key_pool_empty'))) {
     keypoolRemainingMs = await fetchKeypoolRemainingMs(cfg, { timeoutMs: keypoolTimeoutMs });
   }
-  return classifyWorkerCrash({ output, stderrTail, entries, window, backend, keypoolRemainingMs });
+  return classifyWorkerCrash({ output, stderrTail, entries, window, backend, keypoolRemainingMs, gatewayName: cfg ? gatewayDisplayName(cfg) : null });
 }

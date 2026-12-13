@@ -15,7 +15,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { AddressInfo } from 'node:net'
 import { fakeHome } from '../helpers.js'
-import { cardText, eventsOf, mkRepo, readCard, runOrch } from './helpers.js'
+import { cardText, eventsOf, mkRepo, readCard, runOrch, OBS_FIXTURE } from './helpers.js'
 import {
   countUpstreamStorm,
   fetchSeaSnapshot,
@@ -193,7 +193,7 @@ describe('weather > 并发水位 advisory（2026-11 concurrency signal，纯增�
     })
     setGatewayEnv(m.url)
     try {
-      const snap = await fetchSeaSnapshot({ gatewayAdmin: true }, { now: 1_000, timeoutMs: 2000 })
+      const snap = await fetchSeaSnapshot({ gatewayAdmin: true, obs: OBS_FIXTURE }, { now: 1_000, timeoutMs: 2000 })
       expect(snap.mode).toBe('ok')
       expect((snap as { storm: boolean }).storm).toBe(true) // 权威风暴位照旧（advisory 零依赖）
       expect((snap as { concurrency: unknown }).concurrency).toEqual({ queued_providers: 1, max_in_flight_ratio: 0.25 })
@@ -207,7 +207,7 @@ describe('weather > 并发水位 advisory（2026-11 concurrency signal，纯增�
     const m = await mockMetrics({ payload: METRICS_PAYLOAD }) // METRICS_PAYLOAD 无 concurrency
     setGatewayEnv(m.url)
     try {
-      const snap = await fetchSeaSnapshot({ gatewayAdmin: true }, { now: 1_000, timeoutMs: 2000 })
+      const snap = await fetchSeaSnapshot({ gatewayAdmin: true, obs: OBS_FIXTURE }, { now: 1_000, timeoutMs: 2000 })
       expect(snap.mode).toBe('ok')
       expect((snap as { concurrency: unknown }).concurrency).toBeNull()
     } finally {
@@ -222,7 +222,7 @@ describe('weather > fetchSeaSnapshot（async，gatewayAdmin 门控 + 节流缓�
     const m = await mockMetrics({ payload: METRICS_PAYLOAD })
     setGatewayEnv(m.url)
     try {
-      const cfg = { gatewayAdmin: true }
+      const cfg = { gatewayAdmin: true, obs: OBS_FIXTURE }
       const first = await fetchSeaSnapshot(cfg, { now: 1_000, timeoutMs: 2000 })
       expect(first.mode).toBe('ok')
       expect((first as { storm: boolean }).storm).toBe(true)
@@ -285,7 +285,7 @@ describe('weather > countUpstreamStorm 同步桥（gwDir 同目录 gateway.json 
     try {
       const logs = mkModeldock(root, { port: m.port, admin_token: 'mock-admin' })
       writeGwEntry(logs, 0, 429) // 日志里另有 1 条：metrics 可得时不应被计入
-      const n = countUpstreamStorm(logs, { windowMs: 15 * 60_000 })
+      const n = countUpstreamStorm(logs, { windowMs: 15 * 60_000, obs: OBS_FIXTURE })
       expect(n).toBe(10) // count429_60m(8) + countQuota_60m(2)
     } finally {
       m.close()
@@ -301,9 +301,9 @@ describe('weather > countUpstreamStorm 同步桥（gwDir 同目录 gateway.json 
       writeGwEntry(logs, 0, 429)
       writeGwEntry(logs, 60_000, 402)
       const t0 = Date.now()
-      expect(countUpstreamStorm(logs, { windowMs: 15 * 60_000 })).toBe(2)
+      expect(countUpstreamStorm(logs, { windowMs: 15 * 60_000, obs: OBS_FIXTURE })).toBe(2)
       expect(Date.now() - t0).toBeLessThan(10_000) // 失败路径不吃满超时
-      expect(countUpstreamStorm(logs, { windowMs: 15 * 60_000 })).toBe(2) // 负缓存内第二次：仍日志计数
+      expect(countUpstreamStorm(logs, { windowMs: 15 * 60_000, obs: OBS_FIXTURE })).toBe(2) // 负缓存内第二次：仍日志计数
     } finally {
       fs.rmSync(root, { recursive: true, force: true })
     }
@@ -315,7 +315,7 @@ describe('weather > countUpstreamStorm 同步桥（gwDir 同目录 gateway.json 
       const logs = mkModeldock(root) // 只建日志目录
       writeGwEntry(logs, 0, 429)
       writeGwEntry(logs, 20 * 60_000, 429) // 15 分钟窗外
-      expect(countUpstreamStorm(logs, { windowMs: 15 * 60_000 })).toBe(1)
+      expect(countUpstreamStorm(logs, { windowMs: 15 * 60_000, obs: OBS_FIXTURE })).toBe(1)
       expect(countUpstreamStorm(null, { windowMs: 15 * 60_000 })).toBe(0)
     } finally {
       fs.rmSync(root, { recursive: true, force: true })
@@ -344,7 +344,7 @@ describe('weather > countUpstreamStorm /usage 聚合中间层（A3：metrics 不
       const logs = mkModeldock(root, { port: m.port, admin_token: 'mock-admin' })
       writeGwEntry(logs, 0, 429) // 文件里的风暴信号：端点可得时不应被计入
       writeGwEntry(logs, 60_000, 402)
-      expect(countUpstreamStorm(logs, { windowMs: 15 * 60_000 })).toBe(4) // by_status 429×3 + 402×1
+      expect(countUpstreamStorm(logs, { windowMs: 15 * 60_000, obs: OBS_FIXTURE })).toBe(4) // by_status 429×3 + 402×1
     } finally {
       m.close()
       fs.rmSync(root, { recursive: true, force: true })
@@ -357,7 +357,7 @@ describe('weather > countUpstreamStorm /usage 聚合中间层（A3：metrics 不
     try {
       const logs = mkModeldock(root, { port: m.port, admin_token: 'mock-admin' })
       writeGwEntry(logs, 0, 429) // 文件里有 429，但端点（网关权威聚合）说没有
-      expect(countUpstreamStorm(logs, { windowMs: 15 * 60_000 })).toBe(0)
+      expect(countUpstreamStorm(logs, { windowMs: 15 * 60_000, obs: OBS_FIXTURE })).toBe(0)
     } finally {
       m.close()
       fs.rmSync(root, { recursive: true, force: true })

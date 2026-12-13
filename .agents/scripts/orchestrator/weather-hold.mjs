@@ -59,7 +59,7 @@ export function weatherHoldCount(repoRoot, cfg) {
   if (hold.upstream?.threshold != null) {
     const gwDir = gatewayLogsDir(cfg);
     const windowMinutes = hold.upstream.windowMinutes ?? 15;
-    const uCount = countUpstreamStorm(gwDir, { windowMs: windowMinutes * 60_000, now });
+    const uCount = countUpstreamStorm(gwDir, { windowMs: windowMinutes * 60_000, now, obs: cfg.obs ?? null });
     result.upstream = { count: uCount, threshold: hold.upstream.threshold, windowMinutes, observed: gwDir != null };
     if (shouldHold(uCount, hold.upstream.threshold)) result.held = true;
   }

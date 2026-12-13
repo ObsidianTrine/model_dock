@@ -7,9 +7,9 @@
 //     分文件（任务线保持单任务语义），格式与任务事件同构（ts/seq/type）。
 // 上游海况（countUpstreamStorm）：网关先于 worker 看到上游限流（任何 harness 的流量
 // 都经它转发）——窗口内 429/402 合计达阈值同样滞留，风暴中比 worker 重试信号更早收帆。
-// 上游海况数据面（2026-11-04，A1）：优先消费 /_modeldock/metrics 的权威海况
+// 上游海况数据面（2026-11-04，A1）：优先消费 metrics 端点（obs.apiPrefix 派生）的权威海况
 // （sea_state.storm + per-provider 滑窗错误分桶，5min 节流缓存）；metrics 不可得 →
-// /_modeldock/usage 聚合端点（A3，2026-11：by_status 的 429+402 计数，同步桥同款信任域
+// usage 聚合端点（A3，2026-11：by_status 的 429+402 计数，同步桥同款信任域
 // 与缓存）；端点也不可得 → 自动落回现有网关日志 429/402 扫描——观测失败绝不阻断派发
 //（fail-open）。
 // 零第三方依赖（.agents/ 工具链红线）。
@@ -19,7 +19,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { toIsoLocal } from './events.mjs';
 import { readGatewayLog } from './reconcile.mjs';
-import { resolveGatewayAdmin } from './tiers.mjs';
+import { obsAdminReady, resolveGatewayAdmin } from './tiers.mjs';
 
 /**
  * 统计各任务 events 里窗口期内的 worker_retry 事件数合计。
@@ -50,9 +50,9 @@ export function shouldHold(count, threshold) {
 }
 
 // ---------------------------------------------------------------------------
-// 上游海况数据面（2026-11-04，A1）：/_modeldock/metrics 消费
-// 数据源：sea_state（网关聚合风暴信号：meltdown_majority / rate_429_60m，判定常量见
-// src/gateway/state/sea.ts）+ providers[].errors 滑窗错误分桶（last_5m/last_60m）。
+// 上游海况数据面（2026-11-04，A1）：metrics 端点（obs.apiPrefix 派生）消费
+// 数据源：sea_state（网关聚合风暴信号：meltdown_majority / rate_429_60m，判定常量在
+// 网关侧 sea 状态模块）+ providers[].errors 滑窗错误分桶（last_5m/last_60m）。
 // 并发水位 advisory（2026-11 concurrency signal）：metrics.concurrency（per-provider
 // 实时 in_flight/queued/limit）汇总为 queued_providers + max_in_flight_ratio——排队出现
 // 早于 429，是比 sea_state 更早的风暴前兆；**只照亮不拦截**（storm 判定阈值与派发放行
@@ -105,8 +105,8 @@ const _num = (v) => (Number.isFinite(v) ? v : 0);
 
 /**
  * 并发水位 advisory（2026-11 concurrency signal，纯增量，不参与任何硬判定）：从
- * metrics.concurrency（per-provider 实时水位 { in_flight, queued, limit }，见
- * src/gateway/server.ts hMetrics）汇总出两个信号——
+ * metrics.concurrency（per-provider 实时水位 { in_flight, queued, limit }，网关侧
+ * metrics 端点投影）汇总出两个信号——
  *   queued_providers     正在排队的 provider 数（queued>0）：排队出现早于 429，是比
  *                        sea_state 更早的风暴前兆（供给闸只能判「允许几路」，看不到
  *                        「正在排多少」，本字段补这个盲区）
@@ -132,7 +132,7 @@ export function concurrencyAdvisoryFromMetrics(j) {
 }
 
 /**
- * 从 /_modeldock/metrics 响应提取海况快照（纯函数，字段缺失容错——旧版网关无 sea_state
+ * 从 metrics 端点响应提取海况快照（纯函数，字段缺失容错——旧版网关无 sea_state
  * 或 errors 分桶时各字段按「无数据」处理，不抛错）。
  * @returns {{ mode:'ok', at:number, storm:boolean, reasons:string[], meltdown:string[],
  *   meltdownCount:number, rate429_5m:number, total5m:number, count429_5m:number,
@@ -189,7 +189,9 @@ export async function fetchSeaSnapshot(cfg, { now = Date.now(), timeoutMs = 3000
     return {
       mode: 'unavailable',
       reason: cfg?.gatewayAdmin === true
-        ? '未发现网关（gateway.json 缺失或 ORCH_GATEWAY_* 未配置）'
+        ? obsAdminReady(cfg?.obs)
+          ? '未发现网关（gateway.json 缺失或 ORCH_GATEWAY_* 未配置）'
+          : 'obs 网关适配器未配置（apiPrefix/adminHeader）——admin 数据面关闭'
         : 'workflow.json 未开启 gatewayAdmin',
     };
   }
@@ -198,8 +200,8 @@ export async function fetchSeaSnapshot(cfg, { now = Date.now(), timeoutMs = 3000
   if (cached) return cached;
   let snap;
   try {
-    const res = await fetch(`${adm.base}/_modeldock/metrics`, {
-      headers: { 'x-modeldock-admin': adm.adminToken },
+    const res = await fetch(`${adm.base}${adm.obs.apiPrefix}/metrics`, {
+      headers: { [adm.obs.adminHeader]: adm.adminToken },
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) throw new Error(`网关返回 ${res.status}`);
@@ -213,7 +215,7 @@ export async function fetchSeaSnapshot(cfg, { now = Date.now(), timeoutMs = 3000
 
 /**
  * 同步桥的发现源（gwDir 同目录的 gateway.json 为唯一信任域）——它就是网关日志所在的
- * 同一 ModelDock 安装（<.modeldock>/logs ↔ <.modeldock>/gateway.json），测试 fixture
+ * 同一网关安装（<homeDir>/logs ↔ <homeDir>/gateway.json），测试 fixture
  * 不放该文件即零网络。有意不读 ORCH_GATEWAY_* env：无 cfg 的同步路径里 env 发现锚不住
  * 信任域。缺失/损坏/字段不完整 → null。
  */
@@ -229,17 +231,21 @@ function gwEndpointFromGwDir(gwDir) {
 
 /**
  * 同步桥（countUpstreamStorm 专用，因调度闸调用点为同步函数）：spawnSync node -e 取数
- * （Node ≥22 内置 fetch；admin token 经子进程 env 传递，不进 argv）。失败/超时/解析失败
- * → null（调用方落回日志扫描），并把负结果写共享缓存。
+ * （Node ≥22 内置 fetch；admin token 经子进程 env 传递，不进 argv）。obs 寻址契约缺席
+ * （apiPrefix/adminHeader 任一缺）→ 直接 null（落回日志扫描——授权与寻址齐备才触达）。
+ * 失败/超时/解析失败 → null（调用方落回日志扫描），并把负结果写共享缓存。
+ * @param {string|null} gwDir 网关日志目录（gwEndpointFromGwDir 信任域发现源）
+ * @param {{ apiPrefix?: string, adminHeader?: string } | null} obs 网关观测适配器契约
+ * @param {{ now?: number, timeoutMs?: number, okTtlMs?: number, negTtlMs?: number }} [opts]
  */
-function seaSnapshotSync(gwDir, { now = Date.now(), timeoutMs = SEA_SYNC_TIMEOUT_MS, okTtlMs = SEA_SNAPSHOT_TTL_MS, negTtlMs = SEA_SNAPSHOT_NEG_TTL_MS } = {}) {
+function seaSnapshotSync(gwDir, obs, { now = Date.now(), timeoutMs = SEA_SYNC_TIMEOUT_MS, okTtlMs = SEA_SNAPSHOT_TTL_MS, negTtlMs = SEA_SNAPSHOT_NEG_TTL_MS } = {}) {
   const ep = gwEndpointFromGwDir(gwDir);
-  if (!ep) return null;
+  if (!ep || !obs?.apiPrefix || !obs?.adminHeader) return null;
   const cached = seaCacheGet(ep.base, now, okTtlMs, negTtlMs);
   if (cached) return cached.mode === 'ok' ? cached : null;
   let snap = null;
   try {
-    const script = `fetch(${JSON.stringify(`${ep.base}/_modeldock/metrics`)},{headers:{'x-modeldock-admin':process.env.ORCH_SEA_ADMIN_TOKEN||''},signal:AbortSignal.timeout(${timeoutMs})})`
+    const script = `fetch(${JSON.stringify(`${ep.base}${obs.apiPrefix}/metrics`)},{headers:{${JSON.stringify(obs.adminHeader)}:process.env.ORCH_SEA_ADMIN_TOKEN||''},signal:AbortSignal.timeout(${timeoutMs})})`
       + `.then(r=>{if(!r.ok)throw new Error('status '+r.status);return r.json()})`
       + `.then(j=>process.stdout.write(JSON.stringify(j))).catch(()=>process.exit(1))`;
     const r = spawnSync(process.execPath, ['-e', script], {
@@ -256,22 +262,26 @@ function seaSnapshotSync(gwDir, { now = Date.now(), timeoutMs = SEA_SYNC_TIMEOUT
 
 /**
  * /usage 风暴计数同步桥（A3，countUpstreamStorm 专用）：metrics 不可得时的中间层——
- * GET /_modeldock/usage?from=&to=&cost=0 取 by_status 的 429+402 合计。by_status 键口径
- * 已核对 src/gateway/state/logs.ts createUsageAccumulator：只收失败条目、键 = 状态码原文
+ * GET <apiPrefix>/usage?from=&to=&cost=0 取 by_status 的 429+402 合计。by_status 键口径
+ * 已核对网关侧 usage 聚合实现：只收失败条目、键 = 状态码原文
  * （status 缺失计 'n/a'）——'429'/'402' 可精确区分，端点足以服务风暴闸。信任域与缓存
  * 策略同 seaSnapshotSync（gwDir 同目录 gateway.json；ok 5min / 负 60s；键加 |usage 命名
- * 空间与 metrics 快照隔离）。失败/超时/解析失败 → null（调用方落回日志文件扫描，fail-open）。
+ * 空间与 metrics 快照隔离）。obs 契约缺席 → null。失败/超时/解析失败 → null（调用方落回
+ * 日志文件扫描，fail-open）。
+ * @param {string|null} gwDir 网关日志目录
+ * @param {{ apiPrefix?: string, adminHeader?: string } | null} obs 网关观测适配器契约
+ * @param {{ now?: number, windowMs?: number, timeoutMs?: number, okTtlMs?: number, negTtlMs?: number }} [opts]
  */
-function usageStormSync(gwDir, { now = Date.now(), windowMs = 0, timeoutMs = SEA_SYNC_TIMEOUT_MS, okTtlMs = SEA_SNAPSHOT_TTL_MS, negTtlMs = SEA_SNAPSHOT_NEG_TTL_MS } = {}) {
+function usageStormSync(gwDir, obs, { now = Date.now(), windowMs = 0, timeoutMs = SEA_SYNC_TIMEOUT_MS, okTtlMs = SEA_SNAPSHOT_TTL_MS, negTtlMs = SEA_SNAPSHOT_NEG_TTL_MS } = {}) {
   const ep = gwEndpointFromGwDir(gwDir);
-  if (!ep) return null;
+  if (!ep || !obs?.apiPrefix || !obs?.adminHeader) return null;
   const key = `${ep.base}|usage`;
   const cached = seaCacheGet(key, now, okTtlMs, negTtlMs);
   if (cached) return cached.mode === 'ok' ? cached.storm : null;
   let count = null;
   try {
-    const url = `${ep.base}/_modeldock/usage?from=${encodeURIComponent(new Date(now - Math.max(0, windowMs)).toISOString())}&to=${encodeURIComponent(new Date(now).toISOString())}&cost=0`;
-    const script = `fetch(${JSON.stringify(url)},{headers:{'x-modeldock-admin':process.env.ORCH_SEA_ADMIN_TOKEN||''},signal:AbortSignal.timeout(${timeoutMs})})`
+    const url = `${ep.base}${obs.apiPrefix}/usage?from=${encodeURIComponent(new Date(now - Math.max(0, windowMs)).toISOString())}&to=${encodeURIComponent(new Date(now).toISOString())}&cost=0`;
+    const script = `fetch(${JSON.stringify(url)},{headers:{${JSON.stringify(obs.adminHeader)}:process.env.ORCH_SEA_ADMIN_TOKEN||''},signal:AbortSignal.timeout(${timeoutMs})})`
       + `.then(r=>{if(!r.ok)throw new Error('status '+r.status);return r.json()})`
       + `.then(j=>{const b=(j&&j.usage&&j.usage.by_status)||{};process.stdout.write(JSON.stringify((b['429']||0)+(b['402']||0)))}).catch(()=>process.exit(1))`;
     const r = spawnSync(process.execPath, ['-e', script], {
@@ -292,20 +302,24 @@ function usageStormSync(gwDir, { now = Date.now(), windowMs = 0, timeoutMs = SEA
 /**
  * 上游海况计数：优先 metrics 数据面（60 分钟窗口 429+quota 真实请求数——与日志扫描的
  * status 429/402 计数同语义，阈值可共用；sea_state.storm 的 60m 429 规则最低 6 次 429，
- * 阈值 ≤5 即可保证「网关判风暴 → 计数闸必触发」）；metrics 不可得 → /_modeldock/usage
+ * 阈值 ≤5 即可保证「网关判风暴 → 计数闸必触发」）；metrics 不可得 → usage
  * 聚合端点（A3：by_status['429']+['402']，按 windowMs 定 from/to）；端点也不可得（无
- * gateway.json / 网关挂了 / 超时）→ 落回网关日志窗口扫描（windowMs 生效，行为与历史
- * 版本一致，fail-open）。gwDir=null（未启用网关日志）恒 0。日文件按本地日期切分，
- * 读取范围按窗口跨午夜补足。
+ * gateway.json / obs 契约缺席 / 网关挂了 / 超时）→ 落回网关日志窗口扫描（windowMs 生效，
+ * 行为与历史版本一致，fail-open）。gwDir=null（未启用网关日志）恒 0。日文件按本地日期切分，
+ * 读取范围按窗口跨午夜补足。obs：网关观测适配器契约（workflow.json obs 键，调用方从
+ * cfg.obs 透传；缺席 = 同步桥数据面全关，直接日志扫描）。
+ * @param {string|null} gwDir 网关日志目录（null 恒 0）
+ * @param {{ windowMs?: number, now?: number, obs?: { apiPrefix?: string, adminHeader?: string } | null }} p
  */
-export function countUpstreamStorm(gwDir, { windowMs, now = Date.now() } = {}) {
+export function countUpstreamStorm(gwDir, { windowMs, now = Date.now(), obs = null } = {}) {
   if (!gwDir) return 0;
-  const snap = seaSnapshotSync(gwDir, { now });
+  const snap = seaSnapshotSync(gwDir, obs, { now });
   if (snap?.mode === 'ok') return snap.count429_60m + snap.countQuota_60m;
-  const usageCount = usageStormSync(gwDir, { now, windowMs });
+  const usageCount = usageStormSync(gwDir, obs, { now, windowMs });
   if (usageCount !== null) return usageCount;
   const dayMs = 86_400_000;
-  const dayCount = Math.ceil(windowMs / dayMs) + 1; // 跨本地午夜余量
+  const win = windowMs ?? 0; // JSDoc 可选（缺省 {} 兼容）：调用方恒传，未传按 0 窗（计数恒 0，与旧 NaN 短路等价无害）
+  const dayCount = Math.ceil(win / dayMs) + 1; // 跨本地午夜余量
   let count = 0;
   for (let i = 0; i < dayCount; i++) {
     const date = toIsoLocal(new Date(now - i * dayMs)).slice(0, 10);
@@ -314,7 +328,7 @@ export function countUpstreamStorm(gwDir, { windowMs, now = Date.now() } = {}) {
       const ts = Date.parse(entry.ts ?? '');
       if (!Number.isFinite(ts)) continue;
       const age = now - ts;
-      if (age >= 0 && age <= windowMs) count += 1;
+      if (age >= 0 && age <= win) count += 1;
     }
   }
   return count;

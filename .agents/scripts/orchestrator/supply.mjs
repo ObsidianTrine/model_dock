@@ -1,20 +1,23 @@
 // supply.mjs — 网关供给观测（A3 worker 并发供给闸 + A4 预算实测账，2026-11 B11/D17 同批）：
-//   ① provider 容量判定：tier token → /_modeldock/tier-validate 解析到 provider →
-//      /_modeldock/config 的 max_concurrency + /_modeldock/metrics 的 keypool 健康 → capacity。
+//   ① provider 容量判定：tier token → tier-validate 解析到 provider →
+//      config 端点的 max_concurrency + metrics 端点的 keypool 健康 → capacity
+//      （端点与凭据头由 obs 契约派生）。
 //      动机：GLM 上游并发≈2 就 429，编排器被迫 workers=1；网关侧已有解药
 //      （max_concurrency 信号量 + 多 key 池），编排器据此「有闸门的扩容」。
-//   ② harness 实测油量轮询：/_modeldock/harness-usage 的 day_billable_tokens（可计费口径，
+//   ② harness 实测油量轮询：harness-usage 端点的 day_billable_tokens（可计费口径，
 //      剔除缓存读）做 worker 运行中的低油量/熔断判定——zcode 无逐 turn 自报（会话结束才
 //      一次性回填），自报账对它近乎失效；实测账让它获得真实逐时段 token 预算。
 // fail-open 口径（AGENTS 硬性约束「网络观测一律 fail-open，绝不阻断派发/熔断误杀」）：
-//   - 观测面未开启（workflow.json gatewayAdmin 缺省 false）→ 完全不触达、不设闸
-//     （可移植工具链不默认读 ModelDock 状态，与 tiers.mjs 同一开启哲学）；
+//   - 观测面未开启（workflow.json gatewayAdmin 缺省 false 或 obs 契约缺席）→ 完全不触达、
+//     不设闸（可移植工具链不默认读网关状态，与 tiers.mjs 同一开启哲学）；
 //   - 观测面已开启但任一环节不可达/字段缺失 → capacity=1（回落单 worker 现状：只是不扩容，
 //     派发照常串行，绝不因观测失败中断 drain）；
 //   - 实测油量取不到 → null → 自报账照旧兜底（budget.mjs），绝不误杀。
 // 所有请求超时 ≤3s。零第三方依赖（.agents/ 工具链红线）。
 
 import { discoverGatewayState, resolveGatewayAdmin, validateTierViaGateway } from './tiers.mjs';
+
+
 
 /** 供给闸探测单请求超时（tier-validate / config / metrics 各自 ≤3s）。 */
 export const SUPPLY_PROBE_TIMEOUT_MS = 3000;
@@ -45,8 +48,8 @@ export function providerCapacityDecision({ maxConcurrency, keypoolTotal, keypool
 
 /**
  * provider 实时水位读数与饱和 advisory（纯函数，测试直连；2026-11 concurrency signal）：
- * entry = metrics.concurrency[providerId]（{ in_flight, queued, limit }，见
- * src/gateway/server.ts hMetrics）。返回 { waterline, saturation_advisory }：
+ * entry = metrics.concurrency[providerId]（{ in_flight, queued, limit }，网关侧 metrics
+ * 端点投影）。返回 { waterline, saturation_advisory }：
  *   waterline            实时读数原样（三字段齐全才给）；provider 在 concurrency 段缺席
  *                        = 空闲（网关口径：无流量且无在途不露出，缺席勿当故障）→ null
  *   saturation_advisory  饱和（in_flight>=limit 且 limit>0）或排队（queued>0）时给
@@ -85,31 +88,36 @@ export function providerWaterline(entry) {
  *   waterline            { in_flight, queued, limit } | null（concurrency 段可得且该 provider 在列时）
  *   saturation_advisory  { level, in_flight, queued, limit, message }（仅饱和/排队时存在）
  *   capacity / observed / reason 语义不变——advisory 不参与任何判定。
- *   capacity = Infinity  观测面未开启（gatewayAdmin ≠ true）——不设闸，行为与历史一致
+ *   capacity = Infinity  观测面未开启（gatewayAdmin ≠ true 或 obs 契约缺席）——不设闸，
+ *                        行为与历史一致
  *   capacity = 1         观测面已开启但未解锁 / 不可达 / 字段缺失（fail-safe：不盲目扩容）
  *   observed             是否拿到了权威容量判定（true 时 reason 说明依据）
- * @param {{ token?: string|null, tier?: string|null, base?: string, adminToken?: string, optIn?: boolean, timeoutMs?: number }} p
+ * @param {{ token?: string|null, tier?: string|null, base?: string, adminToken?: string, optIn?: boolean, obs?: { apiPrefix?: string, adminHeader?: string, homeDir?: string|null, homeEnvs?: string[] } | null, timeoutMs?: number }} p
  */
 export async function probeProviderCapacity(p = {}) {
-  const { token, tier, base, adminToken, optIn, timeoutMs = SUPPLY_PROBE_TIMEOUT_MS } = p;
+  const { token, tier, base, adminToken, optIn, obs, timeoutMs = SUPPLY_PROBE_TIMEOUT_MS } = p;
   if (optIn !== true) {
     return { capacity: Infinity, observed: false, reason: 'gatewayAdmin 未开启——不设供给闸（行为与历史一致）' };
+  }
+  // 可选链守卫（TS 可收窄 obs 非空）：授权与寻址齐备才触达
+  if (!obs?.apiPrefix || !obs?.adminHeader) {
+    return { capacity: Infinity, observed: false, reason: 'obs 网关适配器未配置（apiPrefix/adminHeader）——不设供给闸（行为与历史一致）' };
   }
   if (!token) {
     return { capacity: 1, observed: false, reason: '观测面已开启但无 tier token——无从判定 provider 容量，回落单 worker' };
   }
   // admin 地址解析序与 validateTierViaGateway 同：显式参数 > ORCH_GATEWAY_* env > gateway.json
-  // 同机发现——drainSupplyProbe 只传 optIn，base/admin 由这里自解（测试经 env 注入）。
+  // 同机发现——drainSupplyProbe 只传 optIn+obs，base/admin 由这里自解（测试经 env 注入）。
   let gwBase = base ?? process.env.ORCH_GATEWAY_BASE ?? '';
   let gwAdmin = adminToken ?? process.env.ORCH_GATEWAY_ADMIN_TOKEN ?? '';
   if ((!gwBase || !gwAdmin) && !base && !process.env.ORCH_GATEWAY_BASE) {
-    const d = discoverGatewayState();
+    const d = discoverGatewayState(obs);
     if (d) {
       gwBase = gwBase || `http://127.0.0.1:${d.port}`;
       gwAdmin = gwAdmin || d.adminToken;
     }
   }
-  const tv = await validateTierViaGateway({ token, tier: tier ?? undefined, base: gwBase || undefined, adminToken: gwAdmin || undefined, optIn: true, timeoutMs });
+  const tv = await validateTierViaGateway({ token, tier: tier ?? undefined, base: gwBase || undefined, adminToken: gwAdmin || undefined, optIn: true, obs, timeoutMs });
   if (tv.mode !== 'gateway' || !tv.ok) {
     return { capacity: 1, observed: false, reason: `tier 网关解析不可得（${tv.reason ?? 'unavailable'}）——回落单 worker（fail-open：仅不扩容，不阻断派发）` };
   }
@@ -117,7 +125,7 @@ export async function probeProviderCapacity(p = {}) {
   if (!provider) {
     return { capacity: 1, observed: false, reason: 'tier token 未解析到 provider——回落单 worker' };
   }
-  const [cfgView, metricsView] = await Promise.all([fetchAdminJson(`${gwBase}/_modeldock/config`, gwAdmin, timeoutMs), fetchAdminJson(`${gwBase}/_modeldock/metrics`, gwAdmin, timeoutMs)]);
+  const [cfgView, metricsView] = await Promise.all([fetchAdminJson(`${gwBase}${obs?.apiPrefix}/config`, obs?.adminHeader, gwAdmin, timeoutMs), fetchAdminJson(`${gwBase}${obs?.apiPrefix}/metrics`, obs?.adminHeader, gwAdmin, timeoutMs)]);
   if (!cfgView || !metricsView) {
     return { capacity: 1, observed: false, provider, reason: `config/metrics 查询失败（provider=${provider}）——回落单 worker（fail-open）` };
   }
@@ -146,10 +154,10 @@ export async function probeProviderCapacity(p = {}) {
 }
 
 /** admin GET 尽力而为：非 2xx / 超时 / 网络 / 解析失败一律 null（调用方回落，绝不抛出）。 */
-async function fetchAdminJson(url, adminToken, timeoutMs) {
-  if (!url || !/^https?:\/\//.test(url) || !adminToken) return null;
+async function fetchAdminJson(url, adminHeader, adminToken, timeoutMs) {
+  if (!url || !/^https?:\/\//.test(url) || !adminHeader || !adminToken) return null;
   try {
-    const res = await fetch(url, { headers: { 'x-modeldock-admin': adminToken }, signal: AbortSignal.timeout(timeoutMs) });
+    const res = await fetch(url, { headers: { [adminHeader]: adminToken }, signal: AbortSignal.timeout(timeoutMs) });
     if (!res.ok) return null;
     return await res.json();
   } catch {
@@ -228,30 +236,31 @@ export function createExpiryWatcher({ ttlShare = EXPIRY_WARN_TTL_SHARE, capMs = 
 export const RENEW_TIMEOUT_MS = 3000;
 
 /**
- * 续期一次性 harness（orch-ephemeral-renew-consume）：POST /_modeldock/harness/renew（船 9
- * 交付的网关端点，src/gateway/server.ts hRenewHarness）。请求体 { harnessId, ttl_minutes }——
+ * 续期一次性 harness（orch-ephemeral-renew-consume）：POST <apiPrefix>/harness/renew（网关
+ * 交付的续期端点）。请求体 { harnessId, ttl_minutes }——
  * body 键是 harnessId（与 provision/revoke 的 id 不同名，网关侧决策）；ttl_minutes 为正数分钟，
  * 网关只延不缩（新到期 = max(旧到期, now+ttl)，收敛 ≤1440min 硬顶；缩短请求 = 无效 no-op）。
  * 响应 200 { ok, id, expires_at, ttl_minutes }；400 非法传参 / 404 非在册临时条目（未知 id、
  * 持久 harness、已吊销或已清扫）/ 410 已过期（过期凭据不得复活）。
  * fail-open（provision.mjs 同口径）：admin 未配置 / 网关不可达 / 超时 / 非 2xx / 响应异常
  * 一律 { ok:false, reason } 返回，绝不抛出——调用方只落事件，续期失败不重试（重试风暴红线）。
- * @param {{ base: string, adminToken: string }} ga admin 地址与令牌（resolveGatewayAdmin 产物）
+ * @param {{ base?: string, adminToken?: string, obs?: { apiPrefix?: string|null, adminHeader?: string|null, homeDir?: string|null, homeEnvs?: string[]|null } | null }} ga admin 地址/令牌/寻址契约（resolveGatewayAdmin 产物）
  * @param {string} harnessId provision 响应返回的临时 harness id
  * @param {number} ttlMinutes 续期分钟数（与 provision ttlHours×60 同源；非法值直接 fail-open）
  * @returns { Promise<{ ok: true, id: string, expiresAt: string|null, ttlMinutes: number|null }
  *                  | { ok: false, reason: string }> }
  */
 export async function renewTaskHarness(ga, harnessId, ttlMinutes, { timeoutMs = RENEW_TIMEOUT_MS } = {}) {
-  if (!ga || !/^https?:\/\//.test(String(ga.base ?? '')) || !ga.adminToken) {
-    return { ok: false, reason: 'admin 未配置（gatewayAdmin 未开启或未发现网关）' };
+  const { apiPrefix: rnApiPrefix, adminHeader: rnAdminHeader } = ga?.obs ?? {};
+  if (!ga || !/^https?:\/\//.test(String(ga.base ?? '')) || !ga.adminToken || !rnApiPrefix || !rnAdminHeader) {
+    return { ok: false, reason: 'admin 未配置（gatewayAdmin 未开启、obs 契约缺席或未发现网关）' };
   }
   if (!harnessId) return { ok: false, reason: '缺少 harnessId（未签发一次性凭据，无可续期）' };
   if (!Number.isFinite(ttlMinutes) || ttlMinutes <= 0) return { ok: false, reason: 'ttl_minutes 未定（卡无生效 max_wall_minutes）——不续' };
   try {
-    const res = await fetch(`${String(ga.base).replace(/\/+$/, '')}/_modeldock/harness/renew`, {
+    const res = await fetch(`${String(ga.base).replace(/\/+$/, '')}${rnApiPrefix}/harness/renew`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-modeldock-admin': ga.adminToken },
+      headers: { 'content-type': 'application/json', [rnAdminHeader]: ga.adminToken },
       body: JSON.stringify({ harnessId, ttl_minutes: ttlMinutes }),
       signal: AbortSignal.timeout(timeoutMs),
     });
@@ -328,16 +337,19 @@ export function createExpiryRenewal({ ga, ttlMinutes, liveHarnessId, terminalSta
   };
 }
 
-/** 单次拉取 harness-usage 原始 payload：失败/字段缺失 → null（fail-open，静默）。 */
-async function fetchHarnessUsagePayload({ base, adminToken, timeoutMs }) {
-  if (!base || !adminToken) return null;
-  return fetchAdminJson(`${String(base).replace(/\/+$/, '')}/_modeldock/harness-usage`, adminToken, timeoutMs);
+/**
+ * 单次拉取 harness-usage 原始 payload：失败/字段缺失 → null（fail-open，静默）。
+ * @param {{ base?: string, adminToken?: string, obs?: { apiPrefix?: string, adminHeader?: string } | null, timeoutMs?: number }} p
+ */
+async function fetchHarnessUsagePayload({ base, adminToken, obs, timeoutMs }) {
+  if (!base || !adminToken || !obs?.apiPrefix || !obs?.adminHeader) return null;
+  return fetchAdminJson(`${String(base).replace(/\/+$/, '')}${obs.apiPrefix}/harness-usage`, obs.adminHeader, adminToken, timeoutMs);
 }
 
-/** 单次拉取实测油量：失败/字段缺失 → null（fail-open，静默）。 */
-export async function fetchHarnessBillable({ base, adminToken, harness, timeoutMs = MEASURED_FUEL_TIMEOUT_MS }) {
+/** 单次拉取实测油量：失败/字段缺失 → null（fail-open，静默）。obs = 网关观测适配器契约。 */
+export async function fetchHarnessBillable({ base, adminToken, obs, harness, timeoutMs = MEASURED_FUEL_TIMEOUT_MS }) {
   if (!harness) return null;
-  const payload = await fetchHarnessUsagePayload({ base, adminToken, timeoutMs });
+  const payload = await fetchHarnessUsagePayload({ base, adminToken, obs, timeoutMs });
   return payload ? harnessBillableFromUsage(payload, harness) : null;
 }
 
@@ -361,7 +373,7 @@ export function startMeasuredFuelPoller({ budget, cfg, harness, intervalMs = MEA
     inFlight = true;
     void (async () => {
       try {
-        const payload = await fetchHarnessUsagePayload({ base: adm.base, adminToken: adm.adminToken, timeoutMs: MEASURED_FUEL_TIMEOUT_MS });
+        const payload = await fetchHarnessUsagePayload({ base: adm.base, adminToken: adm.adminToken, obs: adm.obs, timeoutMs: MEASURED_FUEL_TIMEOUT_MS });
         if (!payload) return; // 不可达/旧网关字段缺失 → 静默（自报账兜底）
         const v = harnessBillableFromUsage(payload, harness);
         if (v != null) budget.accountMeasured(v); // null → 自报账兜底
@@ -380,6 +392,6 @@ export function startMeasuredFuelPoller({ budget, cfg, harness, intervalMs = MEA
     });
   }, intervalMs);
   timer.unref?.();
-  log(`⛽ 实测油量轮询已启动：harness=${harness} ← ${adm.base}/_modeldock/harness-usage（60s 节流，网关实测口径；取不到时自报账兜底${expiryWatcher ? '；一次性凭据临期预警已接线' : ''}）`);
+  log(`⛽ 实测油量轮询已启动：harness=${harness} ← ${adm.base}${adm.obs.apiPrefix}/harness-usage（60s 节流，网关实测口径；取不到时自报账兜底${expiryWatcher ? '；一次性凭据临期预警已接线' : ''}）`);
   return { active: true, stop: () => clearInterval(timer) };
 }

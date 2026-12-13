@@ -608,7 +608,7 @@ describe('orchestrator research > verify e2e（mock）', () => {
       fs.writeFileSync(path.join(srcDir, '1.txt'), 'url: https://a.com/rankings\n\n榜单页：DeepSeek V4.1 周下载 56.5T、份额 43.6%、GPT-6 与 Kimi K3.1 领跑')
       runOrch(repo.root, 'research verify verify-me --backend mock')
       const verdict = JSON.parse(fs.readFileSync(path.join(root, '.agents', 'orchestrator', 'research', 'verify-me', 'verdict.json'), 'utf8'))
-      expect(verdict.schema).toBe('modeldock.research.verdict/2')
+      expect(verdict.schema).toBe('dockmaster.research.verdict/2') // 引擎命名空间（卡 4 收归，宿主项目名出契约）
       expect(verdict.claims).toHaveLength(1)
       expect(verdict.claims[0].status).toBe('supported')
       expect(verdict.claims[0].by).toBe('l1') // L1 数字回查自动标注优先（确定性优先于 LLM 意见）

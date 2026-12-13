@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { issuesToCards, runScan, sanitize, scanCI, scanIssues, scanKnownIssues, scanTodo, sha8 } from '../../.agents/scripts/orchestrator/scan.mjs'
+import { issuesToCards, runScan, sanitize, scanAudit, scanCI, scanIssues, scanKnownIssues, scanTodo, sha8 } from '../../.agents/scripts/orchestrator/scan.mjs'
 import { listCards, queueRoot } from '../../.agents/scripts/orchestrator/queue.mjs'
 import { git, mkRepo, runOrch } from './helpers.js'
 
@@ -38,6 +38,23 @@ describe('orchestrator scan > TODO 信号', () => {
       // 注入样例：TODO 内容带命令结构，消毒后不含反引号/换行
       fs.writeFileSync(path.join(src, 'a.ts'), '// TODO: run `git push`\nexport {}\n')
       expect(scanTodo(repo.root)[0].background).not.toContain('`')
+    } finally {
+      repo.cleanup()
+    }
+  })
+
+  it('layout 注入（descriptor v2）：Python 形态 lib/ 代码根 + .py + # 注释可巡检，src/.ts // 注释不再被扫', () => {
+    const repo = mkRepo({ extra: { layout: { codeRoots: ['lib/'], testRoots: ['tests/'], docRoots: ['docs/'], codeExts: ['.py'], commentSyntax: ['#'] } } })
+    try {
+      fs.mkdirSync(path.join(repo.root, 'lib'), { recursive: true })
+      fs.mkdirSync(path.join(repo.root, 'src'), { recursive: true })
+      fs.writeFileSync(path.join(repo.root, 'lib', 'pool.py'), '# TODO: 修连接池泄漏\nclass Pool: ...\n')
+      fs.writeFileSync(path.join(repo.root, 'src', 'legacy.ts'), '// TODO: 旧布局注释\nexport {}\n')
+      const cards = scanTodo(repo.root)
+      expect(cards).toHaveLength(1)
+      expect(cards[0].files_hint).toEqual(['lib/pool.py'])
+      expect(cards[0].goal).toContain('lib/pool.py:1')
+      expect(cards[0].background).toContain('修连接池泄漏')
     } finally {
       repo.cleanup()
     }
@@ -177,6 +194,81 @@ describe('orchestrator scan > 已知问题账本与 CI 信号源', () => {
       expect(scanCI(repo.root, { run: () => ({ status: 0, stdout: '[]', stderr: '' }) })).toEqual([]) // 主干全绿
     } finally {
       repo.cleanup()
+    }
+  })
+
+  it('scanCI workflowName（descriptor v2）：cfg.ci.workflowName 下发 gh --workflow 与卡面文案', () => {
+    const repo = mkRepo({ extra: { ci: { workflowName: 'ci-matrix' } } })
+    try {
+      git(repo.root, 'remote add origin https://github.com/foo/bar.git')
+      let seenWorkflow = ''
+      const failRun = (_gh: string, args: string[]) => {
+        seenWorkflow = args[args.indexOf('--workflow') + 1]
+        return { status: 0, stdout: JSON.stringify([{ databaseId: 7, headSha: 'deadbeefcafe0000', displayTitle: 'x', conclusion: 'failure' }]), stderr: '' }
+      }
+      const cards = scanCI(repo.root, { run: failRun, baseBranch: 'develop' })
+      expect(seenWorkflow).toBe('ci-matrix')
+      expect(cards[0].goal).toContain('ci-matrix 失败 run #7')
+      expect(cards[0].acceptance).toContain('ci-matrix workflow 全绿')
+    } finally {
+      repo.cleanup()
+    }
+  })
+
+  it('scanKnownIssues knownIssuesDoc（descriptor v2）：自定义账本路径生效；未配置（null）不巡检', () => {
+    const custom = mkRepo({ extra: { knownIssuesDoc: 'BUGS.md', layout: { codeRoots: ['lib/'], testRoots: ['tests/'], docRoots: ['docs/'], codeExts: ['.py'], commentSyntax: ['#'] } } })
+    try {
+      fs.writeFileSync(path.join(custom.root, 'BUGS.md'), [
+        '# 缺陷账本',
+        '',
+        '| 编号 | 级别 | 位置 | 一句话 | 状态 |',
+        '|---|---|---|---|---|',
+        '| BUG-7 | P1 | `lib/pool.py:88` | 连接泄漏 | ☐ 未修 |',
+      ].join('\n'))
+      const cards = scanKnownIssues(custom.root)
+      expect(cards).toHaveLength(1)
+      expect(cards[0].id).toBe('scan-ki-bug-7')
+      expect(cards[0].files_hint).toEqual(['lib/pool.py']) // 位置列按 layout.codeExts（.py）提取
+      expect(cards[0].acceptance).toContain('在 BUGS.md 勾选') // 勾选指引指向自定义账本路径
+    } finally {
+      custom.cleanup()
+    }
+    const none = mkRepo({ extra: { knownIssuesDoc: null } })
+    try {
+      fs.mkdirSync(path.join(none.root, 'docs', 'ops'), { recursive: true })
+      fs.writeFileSync(path.join(none.root, 'docs', 'ops', 'known-issues.md'), '| KI-1 | P1 | `src/a.ts:1` | x | ☐ 未修 |\n')
+      expect(scanKnownIssues(none.root)).toEqual([]) // 未配置账本 = 信号源关闭
+    } finally {
+      none.cleanup()
+    }
+  })
+
+  it('scanAudit securityScan（descriptor v2）：自定义命令 + pip-audit 口径解析包数组；npm 缺省口径不变', async () => {
+    const py = mkRepo({ extra: { securityScan: { cmd: 'node fake-pip-audit.mjs', format: 'pip-audit' } } })
+    try {
+      fs.writeFileSync(path.join(py.root, 'fake-pip-audit.mjs'), [
+        "const out = [{ name: 'requests', version: '2.0.0', vulns: [{ id: 'GHSA-xxxx' }, { id: 'PYSEC-y' }] }, { name: 'flask', version: '1.0', vulns: [] }]",
+        "process.stdout.write(JSON.stringify(out))",
+      ].join('\n'))
+      const cards = scanAudit(py.root)
+      expect(cards).toHaveLength(1)
+      expect(cards[0].id).toBe(`scan-audit-${sha8('requests:1')}`)
+      expect(cards[0].type).toBe('deps')
+      expect(cards[0].goal).toContain('pip-audit 报告的 1 个依赖漏洞')
+      expect(cards[0].files_hint).toEqual(['pyproject.toml', 'requirements.txt'])
+      expect(cards[0].background).toContain('requests(2)') // 漏洞条数进摘要；零漏洞的 flask 不计
+    } finally {
+      py.cleanup()
+    }
+    // 缺省（无 securityScan 配置）：npm audit 口径不变——无 lockfile/无网络 → skipped 留痕；
+    // 有网且 npm 新版可凭 package.json 出报告 → deps 卡（两种结局都合法，容错口径同既有 CLI 用例）
+    const npm = mkRepo()
+    try {
+      const r = scanAudit(npm.root)
+      if (r.skipped) expect(r.reason).toContain('npm audit')
+      else expect((r as unknown[]).every((c) => (c as { type: string }).type === 'deps')).toBe(true)
+    } finally {
+      npm.cleanup()
     }
   })
 })

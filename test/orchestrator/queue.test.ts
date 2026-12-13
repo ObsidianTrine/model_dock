@@ -83,11 +83,19 @@ describe('orchestrator queue > 任务卡校验', () => {
     expect(checkAcceptanceQuality({ acceptance: '- 按 requirements 验收标准逐条自查' }).ok).toBe(true)
   })
 
+  it('验收标准 L0 校验：路径锚点扩展名随 cfg.layout（descriptor v2；历史锚点扩展名 py/go 零回归）', () => {
+    // .cpp 不在历史锚点扩展名内：未传 layout 拒、C++ 布局注入后过
+    expect(checkAcceptanceQuality({ acceptance: '- tests/main.cpp 覆盖该路径' }).ok).toBe(false)
+    expect(checkAcceptanceQuality({ acceptance: '- tests/main.cpp 覆盖该路径' }, {}, { codeExts: ['.cpp', '.hpp'] }).ok).toBe(true)
+    // 历史锚点扩展名（py/go）在缺省布局下保持可用（只放宽不收紧）
+    expect(checkAcceptanceQuality({ acceptance: '- tests/test_pool.py 覆盖该路径' }).ok).toBe(true)
+  })
+
   it('验收标准 L0 校验：空洞标准拒绝并给修复示例；空验收拒绝', () => {
     const bad = checkAcceptanceQuality({ acceptance: '- 通过\n- 完成' })
     expect(bad.ok).toBe(false)
     expect(String(bad.reason)).toContain('锚点')
-    expect(String(bad.hint)).toContain('npx vitest run')
+    expect(String(bad.hint)).toContain('pytest')
     expect(checkAcceptanceQuality({ acceptance: '' }).ok).toBe(false)
   })
 

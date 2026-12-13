@@ -26,6 +26,17 @@ export interface TestRepo {
   cleanup: () => void
 }
 
+/** 网关观测适配器契约夹具（卡 4 obs 键，与生产 workflow.json 同形）：进程内直调的 cfg
+ *  注入（fetchSeaSnapshot/probeProviderCapacity/provisionTaskHarness 等的 cfg/ga 参数）
+ *  与 mkRepo 的 workflow.json 都用它——消费者测试经配置注入解耦，零引擎缺省假设。 */
+export const OBS_FIXTURE = {
+  apiPrefix: '/_modeldock',
+  adminHeader: 'x-modeldock-admin',
+  homeDir: '.modeldock',
+  homeEnvs: ['MODELRDOCK_FAKE_HOME', 'MODELRDOCK_HOME'],
+  displayName: 'ModelDock',
+} as const
+
 // mkRepo 的 .agents/scripts 模板缓存（预研 B1，docs/archive/test-orch-inproc-presearch.md §六）：
 // B1 估全量套件 mkRepo 332 次 × cpSync ≈ 12s 花在从 WORKTREE_ROOT 反复读同一份源树上。
 // 改为每进程只从 WORKTREE_ROOT 构建一次模板目录（os.tmpdir() 下，按 WORKTREE_ROOT 键控的
@@ -53,8 +64,22 @@ function getScriptsTemplate(): string {
   return dir
 }
 
-/** 建一个最小可跑 orchestrator 的临时仓库：develop 分支 + 初始 commit。 */
-export function mkRepo(opts?: { testCmd?: string; uiCheckCmd?: string; workerBackend?: string; baseBranch?: string; extra?: Record<string, unknown> }): TestRepo {
+/** 建一个最小可跑 orchestrator 的临时仓库：develop 分支 + 初始 commit。
+ *  卡 3（dockmaster-fixture-matrix）扩展两个可选参（缺省行为不变，descriptor-v2 回归锚）：
+ *  - extraFiles：初始 commit 前种入项目形态文件（键 = POSIX 相对路径，内部 path.join 落盘，
+ *    三平台一致）——Python/C++ 等非 node 夹具的项目面（pyproject.toml、CMakeLists.txt…）
+ *    必须进初始 commit，闭环 run 建的 worktree 才带得走；
+ *  - omitPkgJson：不写 package.json（非 node 夹具）——项目名派生回落目录名、deps 兜底
+ *    无 package-lock 直接跳过，验证引擎对非 npm 仓库零假设。 */
+export function mkRepo(opts?: {
+  testCmd?: string
+  uiCheckCmd?: string
+  workerBackend?: string
+  baseBranch?: string
+  extra?: Record<string, unknown>
+  extraFiles?: Record<string, string>
+  omitPkgJson?: boolean
+}): TestRepo {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'orch-test-'))
   const g = (args: string) => git(root, args)
   const baseBranch = opts?.baseBranch ?? 'develop'
@@ -74,6 +99,16 @@ export function mkRepo(opts?: { testCmd?: string; uiCheckCmd?: string; workerBac
   const workflow: Record<string, unknown> = {
     baseBranch,
     testCmd: opts?.testCmd ?? 'node -e "process.exit(0)"',
+    // 账本红线（descriptor v2 归键，2026-12-05）：夹具与 ModelDock 生产同形——planner/
+    // propose prompt 的账本条目注入与 scanKnownIssues 信号都以 knownIssuesDoc 为数据源
+    knownIssuesDoc: 'docs/ops/known-issues.md',
+    // 网关观测适配器契约（卡 4 obs 键）：与生产 workflow.json 同形——E2E（runOrch 子进程）
+    // 的 admin 数据面 / 同步桥 / 网关日志 env 重定向都从这把钥匙取寻址；键缺失 = 观测全关
+    obs: OBS_FIXTURE,
+    // 产品面（descriptor v2 归键，2026-12-05 卡 2）：release-propose 的产品/基建分类以
+    // productPaths 为数据源，缺省 [] = 全部按产品面计（保守缺省）——夹具与生产同形，
+    // 否则「仅基建改动无可发内容」等分类断言失去意义
+    productPaths: ['src/', 'scripts/tray/', 'scripts/installer/', 'package.json', 'package-lock.json', 'sea-config.json'],
     // autoApprove（D6.5）夹具缺省关：生产缺省开（3 分钟超时自动批示），但集成测试的
     // awaiting-human 落位会拉起 detached sweep（睡满窗口后可能真的把卡合并掉）——
     // 不关会让既有测试出现 90s 级孤儿进程与中途卡片迁移。需要测超时委托的用例
@@ -90,8 +125,16 @@ export function mkRepo(opts?: { testCmd?: string; uiCheckCmd?: string; workerBac
     '# 测试仓库 AGENTS\n\n最小约定：路径走 paths、写盘走 atomicWrite、端口 8687/8890 红线。\n',
   )
   fs.writeFileSync(path.join(root, 'README.md'), '# 测试仓库\n')
-  // tsc_build 门禁跑 npm run build：给个空脚本
-  fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'orch-it', version: '0.0.0', scripts: { build: 'node -e "process.exit(0)"' } }))
+  // tsc_build 门禁跑 npm run build：给个空脚本（omitPkgJson = 非 node 夹具，不写）
+  if (!opts?.omitPkgJson) {
+    fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'orch-it', version: '0.0.0', scripts: { build: 'node -e "process.exit(0)"' } }))
+  }
+  // 项目形态文件（Python/C++ 夹具面）：初始 commit 前落盘，worktree 才带得走
+  for (const [rel, text] of Object.entries(opts?.extraFiles ?? {})) {
+    const abs = path.join(root, ...rel.split('/'))
+    fs.mkdirSync(path.dirname(abs), { recursive: true })
+    fs.writeFileSync(abs, text)
+  }
   // .agents/worktrees/ 与真实仓库的 .gitignore 对齐：漏了它，任何对主仓库的 add -A
   // 都会把 task worktree 当 embedded git repo 收进提交（gitlink），finish 的脏检查随即误报
   fs.writeFileSync(path.join(root, '.gitignore'), 'node_modules/\n.agents/worktrees/\n.agents/orchestrator/queue/\n.agents/orchestrator/logs/\n.agents/orchestrator/push-review/\n')

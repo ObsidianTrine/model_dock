@@ -13,6 +13,7 @@ import { PRESETS } from '../presets/data.js'
 import { autoRouteInfo, isMeltdown, parseFallbackEntry, type GatewayRuntime } from './state.js'
 import { resolveProbeModel } from './probe/engine.js'
 import { usageTodayView } from './state/logs.js'
+import { familyMatchedModels } from './pricing.js'
 import { probeCapabilityView, probeContextWindowView } from './probe/verdict.js'
 import { ensurePresetsLoaded, presetModels, presetsGenerationNow } from '../presets/data.js'
 import { markUiLeaving, markUiPing, pendingTrayLiteRequest, requestTrayLite, trayLiteActive } from './presence.js'
@@ -392,7 +393,8 @@ export async function hUsageLive(c: AdminCtx): Promise<void> {
     if (rt.config.providers[id]) ms[id] = h.lastMs ?? null
   }
   res.writeHead(200, { 'content-type': 'application/json' })
-  res.end(JSON.stringify({ ok: true, usageToday: usageTodayView(), ms }))
+  // 家族匹配 registry 传入：usageTodayView 内部按今日窗口 by_model 键过滤（pricing-family-match）
+  res.end(JSON.stringify({ ok: true, usageToday: usageTodayView(familyMatchedModels()), ms }))
   return
 }
 

@@ -31,6 +31,8 @@ NOTES.md
 # 调度器/任务互斥锁（运行态；陈锁自动接管，不人工清理）
 .agents/orchestrator/.scheduler-lock.json
 .agents/orchestrator/.run-*.lock
+# finish 撞窗预检 marker（host-guard 撞窗留痕，门禁自动等静默后清）
+.agents/orchestrator/.orch-collision.flag
 
 # 策略拦截审计（运行态）
 .agents/policy/audit.jsonl

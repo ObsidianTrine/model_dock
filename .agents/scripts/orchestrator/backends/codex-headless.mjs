@@ -24,7 +24,7 @@ import { quoteArgsForShell, shellCommandline } from '../spawn-shell.mjs';
 /**
  * 组装 codex exec 参数（纯函数，供单测断言）。prompt 用 '-' 占位（stdin 读入）。
  * web/readonly → read-only 沙箱；worker → workspace-write。model 可选（-m 显式点名，
- * 未指定时用 codex config.toml 缺省——路由模型由 ModelDock attach 烤入）。
+ * 未指定时用 codex config.toml 缺省——路由模型由网关 attach 烤入）。
  */
 export function buildCodexArgs({ readonly, web, model, lastMessageFile }) {
   const args = [

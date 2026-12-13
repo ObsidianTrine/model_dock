@@ -54,7 +54,7 @@ import { listDrafts, planGc, applyGc, supersedeForMerged, autoCleanDrafts, colle
 import { scanAutoFixAfterFailure, isScanCardId } from './orchestrator/scanfix.mjs';
 import { isAlive, killTree, orphanOwnership, processElapsedMs } from './orchestrator/kill-tree.mjs';
 import { classifyChange, hintsOverlap, hintsIntersectExact, hitsCoreOrRelease } from './policy.mjs';
-import { loadWorkflowConfig, displayProjectName, PROMPT_FILE_THRESHOLD_CHARS } from './workflow-config.mjs';
+import { loadWorkflowConfig, displayProjectName, gatewayDisplayName, PROMPT_FILE_THRESHOLD_CHARS } from './workflow-config.mjs';
 import { MEASURED_FUEL_POLL_MS, createExpiryRenewal, probeProviderCapacity, startMeasuredFuelPoller } from './orchestrator/supply.mjs';
 import { runScan } from './orchestrator/scan.mjs';
 import { installWorkspaceDeps as installWorkspaceDepsImpl } from './orchestrator/deps.mjs';
@@ -333,9 +333,10 @@ function ensureWorktree(repoRoot, taskId) {
 
 /**
  * worktree 依赖准备：见 orchestrator/deps.mjs（可注入 spawnFn 供单测）。
+ * setupCmd 经描述符下发（descriptor v2）：无 package-lock 的非 npm 项目按 setupCmd 兜底装依赖。
  */
-function installWorkspaceDeps(worktree, taskId) {
-  return installWorkspaceDepsImpl(worktree, taskId, { log, die });
+function installWorkspaceDeps(worktree, taskId, setupCmd = null) {
+  return installWorkspaceDepsImpl(worktree, taskId, { log, die, setupCmd });
 }
 
 // ---------------------------------------------------------------------------
@@ -537,12 +538,12 @@ export async function cmdRun(repoRoot, taskId, opts) {
   // null——实测轮询不启动，自报账兜底）。实测油量与离线对账靠它定位「这个 worker 的实测账」。
   let measuredHarness = null;
   if (tier?.token) {
-    gatewayVerdict = await validateTierViaGateway({ token: tier.token, tier: tier.name, base: tier.gatewayBase, optIn: tier.gatewayAdmin });
+    gatewayVerdict = await validateTierViaGateway({ token: tier.token, tier: tier.name, base: tier.gatewayBase, optIn: tier.gatewayAdmin, obs: cfg.obs });
     if (gatewayVerdict.mode === 'gateway' && gatewayVerdict.ok) measuredHarness = gatewayVerdict.harness ?? null;
     if (gatewayVerdict.mode === 'gateway' && gatewayVerdict.ok) {
       const tagged = tierTagNames(tier.name).flatMap((n) => gatewayVerdict.tierProfiles?.[n] ?? []);
       if (tagged.length && !tagged.includes(gatewayVerdict.profile)) {
-        die(`tier "${tier.name}" 权威校验失败：token（${tier.tokenEnv}）经网关解析到 profile "${gatewayVerdict.profile}"（tier=${gatewayVerdict.tierTag ?? '无标签'}），而 ${tierTagNames(tier.name).join('/')} 打标在 ${tagged.join(', ')}——重活会静默落到别档服务。\n修复：在 ModelDock 把该 token 所属 harness（${gatewayVerdict.harness}）钉定（route）到同 tier profile，或给当前 profile 补 tier 标签并热加载；确认无误可改卡去掉 tier 字段。`, 1);
+        die(`tier "${tier.name}" 权威校验失败：token（${tier.tokenEnv}）经网关解析到 profile "${gatewayVerdict.profile}"（tier=${gatewayVerdict.tierTag ?? '无标签'}），而 ${tierTagNames(tier.name).join('/')} 打标在 ${tagged.join(', ')}——重活会静默落到别档服务。\n修复：在 ${gatewayDisplayName(cfg)} 把该 token 所属 harness（${gatewayVerdict.harness}）钉定（route）到同 tier profile，或给当前 profile 补 tier 标签并热加载；确认无误可改卡去掉 tier 字段。`, 1);
       }
       log(`tier 网关校验：token → ${gatewayVerdict.harness} → profile "${gatewayVerdict.profile}"（provider=${gatewayVerdict.provider}，tier=${gatewayVerdict.tierTag ?? '无标签'}${tagged.length ? '' : '；该 tier 尚未在网关打标，跳过匹配判定'}）`);
       if (gatewayVerdict.provider && (effWorkerModel || effReviewModel)) {
@@ -550,7 +551,7 @@ export async function cmdRun(repoRoot, taskId, opts) {
         if (missing.length) log(`⚠ tier 模型校验：${missing.join(', ')} 不在服务 ${gatewayVerdict.provider} 目录——继续派发，留意网关模型报错`);
       }
     } else if (gatewayVerdict.mode === 'gateway') {
-      die(`tier "${tier.name}" 权威校验失败：tier token 未能在网关解析到路由（${gatewayVerdict.reason}）——tier 流量每笔请求都会 401，派发必烧。\n修复：核对 ${tier.tokenEnv} 指向的 token 是否仍存在于 ModelDock（harness 未删/未轮换），或改卡去掉 tier 字段走全局默认。`, 1);
+      die(`tier "${tier.name}" 权威校验失败：tier token 未能在网关解析到路由（${gatewayVerdict.reason}）——tier 流量每笔请求都会 401，派发必烧。\n修复：核对 ${tier.tokenEnv} 指向的 token 是否仍存在于 ${gatewayDisplayName(cfg)}（harness 未删/未轮换），或改卡去掉 tier 字段走全局默认。`, 1);
     }
   }
   appendEvent(qdir, 'tier_resolved', {
@@ -598,7 +599,7 @@ export async function cmdRun(repoRoot, taskId, opts) {
   }
 
   const worktree = ensureWorktree(repoRoot, taskId);
-  installWorkspaceDeps(worktree, taskId);
+  installWorkspaceDeps(worktree, taskId, cfg.setupCmd);
   copySpecArtifacts(repoRoot, worktree, meta);
   appendEvent(qdir, 'worktree_ready', { path: worktree, branch: `feature/${taskId}` });
 
@@ -626,6 +627,8 @@ export async function cmdRun(repoRoot, taskId, opts) {
     repoRoot,
     worktreePath: worktree,
     playbooksDir: path.join(repoRoot, '.agents', 'workflows'),
+    // 构建门禁命令注入 worker prompt 纪律层（2026-12-05 可移植收口：非 npm 项目不再看到 npm 字面）
+    buildCmd: cfg?.buildCmd ?? null,
   };
 
   // ---- 确定性偏航报警（xte = cross track error）：纯规则检查，与 LLM 看门狗互补。
@@ -667,7 +670,7 @@ export async function cmdRun(repoRoot, taskId, opts) {
 
   // ---- 每任务一次性凭据（ephemeral harness，provision.mjs，B16）：gatewayProvision: true
   // 且 admin 可得 → spawn 前向网关签发临时 harness，worker/reviewer 的 env patch 只换
-  // ANTHROPIC_AUTH_TOKEN（base_url 仍由 ModelDock attach 写好的客户端配置决定，不越权）。
+  // ANTHROPIC_AUTH_TOKEN（base_url 仍由网关 attach 写好的客户端配置决定，不越权）。
   // 所有失败形态 fail-open：回落 tier token / 全局默认，行为与未接入完全一致，仅留
   // harness_provision_failed 事件。凭据生命周期 = 本 run 进程的活跃会话窗口：
   //   ① 接管路径——上次 run（崩溃/被杀）签发未吊销的先 best-effort 吊销再签新的（幂等）；
@@ -1265,7 +1268,7 @@ export async function cmdRun(repoRoot, taskId, opts) {
 
       // 红线门禁：直接 failed，不可调试（未配置的红线在门禁内 skipped 返回，仍记 pass 事件）
       try {
-        const portResult = gatePortScan(worktree, baseBranch, cfg.protectedPorts);
+        const portResult = gatePortScan(worktree, baseBranch, cfg.protectedPorts, cfg.layout);
         appendEvent(qdir, 'gate_result', { gate: 'port_scan', result: 'pass', ...(portResult.skipped ? { skipped: true } : {}) });
       } catch (e) {
         if (!(e instanceof GateError)) throw e;
@@ -1972,8 +1975,8 @@ function cmdSubmit(repoRoot, cardFile) {
   if (!text) die(`任务卡文件不存在或为空：${cardFile}`);
   const { meta, body } = loadCard(text, path.basename(cardFile));
   // 验收标准 L0 校验（②）：空洞标准此前只能靠返工轮兜底——在提交口堵住。run 期不复查，
-  // 存量卡不回溯。校验失败附修复示例，人工改卡后重交。
-  const quality = checkAcceptanceQuality(body, meta);
+  // 存量卡不回溯。校验失败附修复示例，人工改卡后重交。路径锚点扩展名随项目布局（descriptor v2）
+  const quality = checkAcceptanceQuality(body, meta, loadWorkflowConfig(repoRoot).layout);
   if (!quality.ok) {
     die(`任务卡「验收标准」未过 L0 校验：${quality.reason}\n${quality.hint ?? ''}`);
   }
@@ -2367,7 +2370,7 @@ async function drainSupplyProbe(repoRoot, root, cfg) {
       }
     } catch { /* 解析失败卡由调度循环处理 */ }
   }
-  return probeProviderCapacity({ token, tier: tierName, optIn: cfg.gatewayAdmin === true });
+  return probeProviderCapacity({ token, tier: tierName, optIn: cfg.gatewayAdmin === true, obs: cfg.obs });
 }
 
 /**
@@ -2791,7 +2794,7 @@ function submitDraft(repoRoot, root, id, { gate } = {}) {
     const finalText = normalizeProposalText(text, { gate });
     const { meta, body } = loadCard(finalText, `${id}.md`);
     // 验收标准 L0 校验（②）：不过校验的提案留在 drafts 等人工修（与卡面校验同一失败归宿）
-    const quality = checkAcceptanceQuality(body, meta);
+    const quality = checkAcceptanceQuality(body, meta, loadWorkflowConfig(repoRoot).layout);
     if (!quality.ok) return { skipped: `${id} 验收标准未过 L0 校验（${quality.reason}），留在 drafts 等人工修` };
     fs.writeFileSync(cardPath(root, 'pending', meta.id), finalText);
     fs.rmSync(p, { force: true });
@@ -3115,7 +3118,7 @@ async function cmdIntent(repoRoot, opts) {
           // 验收标准 L0 校验（②）：intent 直提与 cmdSubmit 同一口径——planner 产出的
           // 空洞验收不再直进队列。die 退出（交互命令，报错即终，不走 planner 重试——
           // 校验器判定的事实喂回去也改不了意图本身）；--draft 路径维持落 drafts 等人工修。
-          const quality = checkAcceptanceQuality(body, meta);
+          const quality = checkAcceptanceQuality(body, meta, loadWorkflowConfig(repoRoot).layout);
           if (!quality.ok) {
             die(`Planner 卡「验收标准」未过 L0 校验：${quality.reason}\n${quality.hint ?? ''}\n可改用 --draft 落草稿人工修订验收标准后再 submit，或改进意图描述后重跑。`);
           }
@@ -3778,7 +3781,7 @@ async function cmdResearch(repoRoot, opts) {
   }
   // 完成事件飞书通知（缩范围：只推不做按钮——research 决策不是卡片 approve 能表达的动作）
   // 标题带项目名：飞书自定义关键词过滤按消息文本命中——标题不含项目名会被 19024 静默丢弃
-  //（2026-11-09 实测：关键词=ModelDock 的机器人把无关键词的调研通知整条吞掉）
+  //（2026-11-09 实测：关键词=项目名的机器人把无关键词的调研通知整条吞掉）
   try {
     if (cfg.research?.notify !== false) {
       const proj = displayProjectName(cfg.projectName ?? '');
@@ -3973,7 +3976,7 @@ async function researchSelftest(repoRoot, opts) {
       '',
       '依次执行（各自最多尝试一次，失败就如实报 fail）：',
       '1. 用 WebFetch 抓取 https://example.com ，确认拿到页面内容；',
-      '2. 用 WebSearch 搜索 modeldock gateway ，确认拿到搜索结果。',
+      '2. 用 WebSearch 搜索 ai api gateway ，确认拿到搜索结果。',
       '',
       '最后只输出以下三行，不要输出其他内容：',
       'WEBFETCH: ok 或 WEBFETCH: fail（附一句话原因）',
@@ -5052,6 +5055,7 @@ async function cmdSail(repoRoot, opts) {
   fs.mkdirSync(sailDir, { recursive: true });
   const voyage = {
     projectName: displayProjectName(cfg0.projectName ?? ''),
+    homeDir: cfg0.obs?.homeDir ?? null, // 网关 home 状态目录名（报告补价提示路径用，obs 契约）
     root: repoRoot,
     startedAtISO: new Date(startedAt).toISOString(),
     deadlineISO: new Date(deadline).toISOString(),

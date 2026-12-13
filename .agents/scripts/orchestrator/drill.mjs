@@ -60,7 +60,7 @@ export function runDrill(repoRoot, { log = () => {} } = {}) {
     fs.cpSync(path.join(repoRoot, '.agents', 'scripts'), path.join(port, '.agents', 'scripts'), { recursive: true });
     fs.writeFileSync(path.join(port, '.agents', 'workflow.json'), JSON.stringify({ baseBranch: 'develop', testCmd: 'node -e "process.exit(0)"' }));
     fs.writeFileSync(path.join(port, '.agents', 'workflows', 'feature-branch.md'), '# feature-branch（演习桩）\n\n演习占位 playbook。');
-    fs.writeFileSync(path.join(port, 'AGENTS.md'), '# 演习仓 AGENTS\n\n最小约定：端口 8687/8890 红线。\n');
+    fs.writeFileSync(path.join(port, 'AGENTS.md'), '# 演习仓 AGENTS\n\n最小约定：受保护端口红线。\n');
     fs.writeFileSync(path.join(port, 'package.json'), JSON.stringify({ name: 'drill-port', version: '0.0.0', scripts: { build: 'node -e "process.exit(0)"' } }));
     fs.writeFileSync(path.join(port, '.gitignore'), 'node_modules/\n.agents/worktrees/\n.agents/orchestrator/queue/\n.agents/orchestrator/logs/\n');
     g('add -A');

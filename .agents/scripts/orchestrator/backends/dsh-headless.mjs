@@ -18,7 +18,7 @@
 // 与 claude/codex 的差异（记录在 orch-loop.md 后端差异表）：
 //   prompt 走 stdin（`-` 占位），无 shell 命令行长度问题；无 --max-turns 旗标（wall/
 //   token 熔断杀进程树兜底）；**无 model 旗标**——模型跟随 attach 烤入的
-//   agent-default-model（modeldock provider + 船东 set-default 的模型），model 参数
+//   agent-default-model（网关 provider + 船东 set-default 的模型），model 参数
 //   接受但忽略（zcode 同款口径；点号别名不在 dsh catalog，擅自点名会请求期失败）。
 //   `--json` 为 NDCL 事件流：session→status/text/thinking/tool_call/tool_result→final
 //   （final.text=最终答案）；error 事件出现且无 final = 引擎层失败。usage 藏在

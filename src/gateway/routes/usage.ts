@@ -1,7 +1,7 @@
 import { localIsoTs } from '../../util/time.js'
 import { t } from '../../util/i18n.js'
 import { AdminCtx, jsonRequestBody, sendError } from '../admin-shared.js'
-import { gatewayPriceResolver, loadPricingOverrides, lookupPrice } from '../pricing.js'
+import { familyMatchedModels, gatewayPriceResolver, loadPricingOverrides, lookupPriceDetailed } from '../pricing.js'
 import { streamRequestLogDays, summarizeUsageDays, summarizeUsageDaysWithHours, type LogEntry, type RingEntry, type UsageHourBucket } from '../state.js'
 
 export async function hLogs(c: AdminCtx): Promise<void> {
@@ -122,9 +122,21 @@ export async function hUsage(c: AdminCtx): Promise<void> {
   if (harness) filter.harness = harness
   if (profile) filter.profile = profile
   if (provider) filter.provider = provider
+  // 家族匹配透明化（pricing-family-match）：聚合时 resolver 逐条过价，窗口内家族命中必然在册
+  // （familyMatchedModels 为进程生命周期超集），按 by_model 键求交即窗口内集合。附进 usage 对象
+  // （与 unpriced_models 同居），UI 据此标「按 X 牌价估算」；cost=0 路径无查价、恒空对象。
+  const estimatedModels: Record<string, string> = {}
+  if (withCost) {
+    const registry = familyMatchedModels()
+    for (const m of Object.keys(usage.by_model)) {
+      const hit = registry[m]
+      if (hit) estimatedModels[m] = hit
+    }
+  }
   res.writeHead(200, { 'content-type': 'application/json' })
   const pricingError = withCost ? loadPricingOverrides().error ?? null : null
-  res.end(JSON.stringify({ ok: true, days: parsed.days, filter: Object.keys(filter).length ? filter : null, pricing_error: pricingError, usage, ...(hours ? { hours } : {}) }))
+  const usageOut = Object.keys(estimatedModels).length ? { ...usage, estimated_models: estimatedModels } : usage
+  res.end(JSON.stringify({ ok: true, days: parsed.days, filter: Object.keys(filter).length ? filter : null, pricing_error: pricingError, usage: usageOut, ...(hours ? { hours } : {}) }))
   return
 }
 
@@ -184,7 +196,9 @@ export async function hLogsQuery(c: AdminCtx): Promise<void> {
 /** POST /_modeldock/pricing-lookup：批量查价（编排侧燃油账用，admin 门内）。
  *  请求体 { models: Array<string | { provider?: string; model: string }> }（≤500 条）；
  *  响应 { ok, currency:'usd', unit:'per_million_tokens', prices, missing, overrides_error }——
- *  prices 键与请求条目一一对应（带 provider 的键为 "provider/model"），查不到的进 missing（不猜价）。 */
+ *  prices 键与请求条目一一对应（带 provider 的键为 "provider/model"），查不到的进 missing（不猜价）。
+ *  price 条目带 source：'priced'（覆盖/目录精确）| 'family'（家族匹配估算）；family 附
+ *  matched_id = 命中的目录 id（编排侧可据此给估算标注）。 */
 export async function hPricingLookup(c: AdminCtx): Promise<void> {
   const { req, res } = c
   const b = await jsonRequestBody(req)
@@ -209,9 +223,16 @@ export async function hPricingLookup(c: AdminCtx): Promise<void> {
   const prices: Record<string, unknown> = {}
   const missing: string[] = []
   for (const e of entries) {
-    const price = lookupPrice(e.provider, e.model)
-    if (price) prices[e.key] = { ...price, source: 'priced' }
-    else missing.push(e.key)
+    const hit = lookupPriceDetailed(e.provider, e.model)
+    if (hit) {
+      prices[e.key] = {
+        ...hit.cost,
+        source: hit.via === 'family' ? 'family' : 'priced',
+        ...(hit.matchedId && hit.via === 'family' ? { matched_id: hit.matchedId } : {}),
+      }
+    } else {
+      missing.push(e.key)
+    }
   }
   res.writeHead(200, { 'content-type': 'application/json' })
   res.end(JSON.stringify({ ok: true, currency: 'usd', unit: 'per_million_tokens', prices, missing, overrides_error: error ?? null }))

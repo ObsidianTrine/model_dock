@@ -1,4 +1,9 @@
 import { PRESETS, ensurePresetsLoaded } from '../presets/data.js'
+import { baseModelIds } from './model-match.js'
+
+// 变体阶梯（baseModelIds）与其余家族匹配算式同居纯叶 ./model-match.ts（pricing 查价链共用同一套
+// 候选生成），此处转发保持既有导入面
+export { baseModelIds }
 
 export interface KnownMeta {
   context_window?: number
@@ -162,22 +167,7 @@ function visionByPrefix(id: string): boolean {
   return VISION_PREFIXES.some((pre) => id.startsWith(pre))
 }
 
-/** 归一化阶梯：deepseek-v4-flash-ga-260731 → ['deepseek-v4-flash-ga-260731','deepseek-v4-flash-260731','deepseek-v4-flash']
- *  平台日期后缀（-260731 / -20250429）与版本标签（-ga/-preview/-exp…）逐级剥离，供聚变体查表兜底 */
-export function baseModelIds(id: string): string[] {
-  const out = [id]
-  let s = id.trim()
-  for (;;) {
-    const next = s
-      .replace(/[-_](?:ga|preview|exp|instruct|thinking|reasoning|latest[-_]version|latest)(?![a-z0-9])/i, '')
-      .replace(/[-_]?\d{6}(?:\d{2})?$/, '')
-      .replace(/[-_]+$/, '')
-    if (next === s || !next) break
-    s = next
-    out.push(s)
-  }
-  return out
-}
+/** 归一化阶梯迁居纯叶 ./model-match.ts（4 位/ISO 日期戳与冒号变体扩充随迁），此处不再本地实现 */
 
 /** 按模型 id 查已知默认元数据；未收录返回 undefined。
  *  精确未命中时按 baseModelIds 逐级兜底（同一模型换代只改日期后缀时仍能补全）；仍无则按原始 id 前缀 /

@@ -20,6 +20,7 @@ import {
 import { toIsoLocal } from '../../.agents/scripts/orchestrator/events.mjs'
 import { loadWorkflowConfig } from '../../.agents/scripts/workflow-config.mjs'
 import { cardText, eventsOf, mkRepo, readCard, runOrch, tryOrch } from './helpers.js'
+import { OBS_FIXTURE } from './helpers.js'
 
 const DD_ON = { dynamicDispatch: { enabled: true, envelope: ['zcode-headless', 'claude-headless'] } }
 
@@ -211,7 +212,9 @@ describe('dynamic dispatch > seaWeather（海况装配）', () => {
       fs.mkdirSync(gwDir, { recursive: true })
       const date = toIsoLocal(new Date()).slice(0, 10)
       fs.writeFileSync(path.join(gwDir, `gateway-${date}.jsonl`), JSON.stringify({ ts: new Date().toISOString(), status: 429 }) + '\n')
-      const cfg = { weatherHold: { threshold: 9, windowMinutes: 60, upstream: { threshold: 1, windowMinutes: 15 } } }
+      // FAKE_HOME 重定向走 env 分支需要 obs.homeDir/homeEnvs（gatewayLogsDir 契约）；
+      // obs 同时交给 countUpstreamStorm 同步桥（无 gateway.json 兄弟文件 → 自动落回日志扫描）
+      const cfg = { weatherHold: { threshold: 9, windowMinutes: 60, upstream: { threshold: 1, windowMinutes: 15 } }, obs: OBS_FIXTURE }
       const prev = process.env.MODELRDOCK_FAKE_HOME
       process.env.MODELRDOCK_FAKE_HOME = fakeHome
       try {

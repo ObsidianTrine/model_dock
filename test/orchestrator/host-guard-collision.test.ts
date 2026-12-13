@@ -1,10 +1,11 @@
 // host-guard 撞窗归因单测（2026-11-22 深夜 finish 门禁产品套件三连红事故的修复配套）：
 // teardown 对账发现漂移时，按宿主仓活跃任务锁（.run-<id>.lock 心跳判活）分流——
-// 活跃锁 → 报错前置 [orchestrator-collision] 归因段 + 落 node_modules/.orch-collision.flag
-// marker（feature-branch finish 读它决定「等待重试」的机器契约）；陈锁/无锁 → 消息与
-// 行为维持现状、绝不写 marker。两种情况都照旧 throw（归因 ≠ 放行，fail-closed 不变）。
+// 活跃锁 → 报错前置 [orchestrator-collision] 归因段 + 落编排器运行态目录的
+// .orch-collision.flag marker（feature-branch finish 读它决定「等待重试」的机器契约）；
+// 陈锁/无锁 → 消息与行为维持现状、绝不写 marker。两种情况都照旧 throw（归因 ≠ 放行，
+// fail-closed 不变）。
 // 全程自造临时 git 仓（os.tmpdir + path.join），零宿主仓触达；锁文件直接伪造 JSON，
-// 不真起进程；marker 落点随 vitest cwd（worktree node_modules），前后必清防残留误判。
+// 不真起进程；marker 落点随 vitest cwd（worktree 编排器运行态目录），前后必清防残留误判。
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { execFileSync } from 'node:child_process'
@@ -14,7 +15,7 @@ import path from 'node:path'
 import { startHostGuard } from './host-guard.mjs'
 
 /** 与 host-guard.mjs writeCollisionMarker 同一路径契约（字面量不得改）。 */
-const MARKER = path.join(process.cwd(), 'node_modules', '.orch-collision.flag')
+const MARKER = path.join(process.cwd(), '.agents', 'orchestrator', '.orch-collision.flag')
 
 const GIT_READY = (() => {
   try {

@@ -3,7 +3,7 @@
 //   自报账：任务 events.jsonl 的 budget_snapshot（stream-json result 回填；第三方上游
 //           流式 usage 全 0 时运行中数值不可信，见 docs 5.10）；
 //   实测账：网关请求日志（gateway-YYYY-MM-DD.jsonl）的 usage 字段——网关转发层从上游
-//           响应旁路解析（src/gateway/usage.ts），网关只看得到经它转发的流量。
+//           响应旁路解析（网关转发层 usage 投影），网关只看得到经它转发的流量。
 // 对账 = 把任务事件时间窗（worker_spawned 首条 → merged/failed 尾条）投影到网关日志，
 // 汇总实测用量与自报用量对比。worker 走网关（吃狗粮）时两本账应该贴近；直连上游时实测账为 0。
 // 口径（2026-11 usage-cache-read-scope）：分歧率优先「可计费口径」（剔除缓存读，与 max_tokens
@@ -22,28 +22,33 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { STATES, cardPath, listCards, moveCard } from './queue.mjs';
 import { appendEvent, logDir, readEvents } from './events.mjs';
-import { resolveGatewayAdmin } from './tiers.mjs';
+import { obsAdminReady, resolveGatewayAdmin } from './tiers.mjs';
 import { loadWorkflowConfig } from '../workflow-config.mjs';
 
 /**
  * 网关日志目录解析序：
- *   1. MODELRDOCK_FAKE_HOME / MODELRDOCK_HOME 环境重定向（测试隔离/多实例，既有机制，优先）；
+ *   1. obs.homeEnvs 环境重定向（首个非空生效；测试隔离/多实例，既有机制，优先）+
+ *      obs.homeDir 目录名——obs 契约配置了才启用该分支；
  *   2. workflow.json gatewayLogDir（载入时已展开 ~/）——显式配置才启用对账；
  *   3. 都没有 → null（对账关闭。吃狗粮是走网关的项目才有的能力，其他项目缺省不可用）。
  */
 export function gatewayLogsDir(cfg) {
-  const envBase = process.env.MODELRDOCK_FAKE_HOME || process.env.MODELRDOCK_HOME;
-  if (envBase) return path.join(envBase, '.modeldock', 'logs');
-  return (cfg ?? loadWorkflowConfig()).gatewayLogDir || null;
+  const c = cfg ?? loadWorkflowConfig();
+  const obs = c?.obs;
+  const envBase = (Array.isArray(obs?.homeEnvs) ? obs.homeEnvs : [])
+    .map((n) => process.env[n])
+    .find((v) => typeof v === 'string' && v.trim());
+  if (envBase && obs?.homeDir) return path.join(envBase, obs.homeDir, 'logs');
+  return c.gatewayLogDir || null;
 }
 
 // ---------------------------------------------------------------------------
-// /_modeldock/usage 聚合取数助手（A3，2026-11）：编排侧对网关请求日志的取数从「直读
+// usage 聚合取数助手（A3，2026-11）：编排侧对网关请求日志的取数从「直读
 // jsonl」升级为「admin 可得时优先走聚合端点，文件直读降级为 fallback」——复用 tiers.mjs
-// resolveGatewayAdmin 的同一信任域与开启哲学（cfg.gatewayAdmin !== true 一律不触达，
+// resolveGatewayAdmin 的同一信任域与开启哲学（gatewayAdmin / obs 契约任一缺席不触达，
 // 与既有 admin 调用同款 ≤3s 超时）。fail-open：端点不可得/非 200/解析失败 → ok:false，
-// 调用方落回文件扫描（行为与历史一致）。summary 形状见 src/gateway/state/logs.ts 的
-// UsageSummary：requests/ok/failed/by_status（键 = String(status)，仅失败条目，缺失计
+// 调用方落回文件扫描（行为与历史一致）。summary 形状（UsageSummary 契约词表，网关侧
+// usage 聚合实现）：requests/ok/failed/by_status（键 = String(status)，仅失败条目，缺失计
 // 'n/a'）/by_provider|by_model（请求数，非 token）/latency/tokens{input,output,cache_read,
 // cache_creation}/billable_tokens（可计费口径求和：成功且有 usage 条目）/billable_partial
 // （窗口混入旧版网关日志 → true，求和只是可得部分）/cost/unpriced_models——注意
@@ -54,8 +59,8 @@ export function gatewayLogsDir(cfg) {
 const USAGE_TIMEOUT_MS = 3000;
 
 /**
- * 查询网关请求日志聚合（GET /_modeldock/usage?from=&to=&harness=&provider=&cost=）。
- * @param {object} cfg loadWorkflowConfig 结果（gatewayAdmin 门控）
+ * 查询网关请求日志聚合（GET <apiPrefix>/usage?from=&to=&harness=&provider=&cost=）。
+ * @param {{ gatewayAdmin?: boolean, obs?: { apiPrefix?: string|null, adminHeader?: string|null }, gatewayLogDir?: string|null }} cfg loadWorkflowConfig 结果（gatewayAdmin 门控 + obs 寻址）
  * @param {object} [p] fromMs/toMs 毫秒时间窗（缺省不设限）、harness/provider 精确过滤、
  *        withCost=true 时带网关侧成本聚合（cost=1，价目与 pricing-lookup 同源）、timeoutMs
  * @returns {Promise<{ ok: true, summary: object } | { ok: false, reason: string }>}
@@ -66,7 +71,9 @@ export async function fetchGatewayUsageSummary(cfg, { fromMs, toMs, harness = ''
     return {
       ok: false,
       reason: cfg?.gatewayAdmin === true
-        ? '未发现网关（gateway.json 缺失或 ORCH_GATEWAY_* 未配置）'
+        ? obsAdminReady(cfg?.obs)
+          ? '未发现网关（gateway.json 缺失或 ORCH_GATEWAY_* 未配置）'
+          : 'obs 网关适配器未配置（apiPrefix/adminHeader）——admin 数据面关闭'
         : 'workflow.json 未开启 gatewayAdmin',
     };
   }
@@ -77,8 +84,8 @@ export async function fetchGatewayUsageSummary(cfg, { fromMs, toMs, harness = ''
   if (provider) q.set('provider', String(provider));
   q.set('cost', withCost ? '1' : '0');
   try {
-    const res = await fetch(`${adm.base}/_modeldock/usage?${q}`, {
-      headers: { 'x-modeldock-admin': adm.adminToken },
+    const res = await fetch(`${adm.base}${adm.obs.apiPrefix}/usage?${q}`, {
+      headers: { [adm.obs.adminHeader]: adm.adminToken },
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) return { ok: false, reason: `网关返回 ${res.status}` };
@@ -118,8 +125,8 @@ export function readGatewayLog(dir, date) {
 }
 
 /**
- * 单任务对账：事件时间窗内的网关转发请求汇总（异步，A3——实测账优先走 /_modeldock/usage）。
- * 多天任务自动跨日期文件；MODELRDOCK_FAKE_HOME/HOME 重定向生效（测试隔离）。
+ * 单任务对账：事件时间窗内的网关转发请求汇总（异步，A3——实测账优先走 usage 聚合端点）。
+ * 多天任务自动跨日期文件；obs.homeEnvs 环境重定向生效（测试隔离）。
  */
 export async function reconcileTask(repoRoot, taskId, queueRootDir) {
   const logsRoot = path.join(repoRoot, '.agents', 'orchestrator', 'logs', taskId);
@@ -145,7 +152,7 @@ export async function reconcileTask(repoRoot, taskId, queueRootDir) {
   const gwDir = gatewayLogsDir(cfg);
   if (!gwDir) return { skipped: true, reason: '未启用网关对账（workflow.json gatewayLogDir 未配置）' };
 
-  // A3 闭环（2026-11-08 billable 聚合）：实测账优先走 /_modeldock/usage 聚合端点。
+  // A3 闭环（2026-11-08 billable 聚合）：实测账优先走 usage 聚合端点。
   // 端点已补 billable_tokens（条目级可计费口径求和——公式分协议形态，网关落盘前已算好，
   // 聚合只求和不重算）与 billable_partial（窗口混入旧版网关日志 → true）。两种口径的
   // HTTP 准入：
@@ -331,7 +338,7 @@ export async function reconcileTask(repoRoot, taskId, queueRootDir) {
  * events 复用调用方已读的事件流（archiveIncident 手里有一份，避免重复读盘）。
  * skipped=true 时带可操作 reason；未启用网关日志（gatewayLogsDir null）与对账同口径。
  * A3 注：保持网关日志文件直读——调查包要逐条明细（routeEvents 路由痕迹、lastFailure
- * 失败现场），/_modeldock/usage 聚合端点给不了；未来 /_modeldock/logs 明细端点落地后再切
+ * 失败现场），usage 聚合端点给不了；未来 logs 明细端点落地后再切
  * （与 transient.classifyWorkerCrash 同一取舍）。
  */
 export function upstreamSeaState(repoRoot, events) {

@@ -18,7 +18,7 @@
 // 所有非常规选择记 dispatch_selected { from, to, reason } 事件——永不静默红线。
 // 难度路由不需要网关（纯卡面信号）；逐船海况判读需要 gatewayAdmin 开启的观测快照，
 // 观测缺席不判恶劣（观测缺席 ≠ 风暴，与 fleet observe 同哲学）。
-// 权威海况（2026-11-04，A2）：全港风暴判定优先消费 /_modeldock/metrics 的 sea_state.storm
+// 权威海况（2026-11-04，A2）：全港风暴判定优先消费 metrics 端点（obs.apiPrefix 派生）的 sea_state.storm
 // + meltdown 清单（网关权威、比 worker 重试更早）；worker_retry 集中度与网关日志扫描
 // 保留为观测缺席时的回落。决策依据进 dispatch_selected reason（storm_sea_state）。
 // 派发预检（2026-11-04，A5）：worker 模型在上游服务目录缺席（model-availability 数据面，
@@ -39,6 +39,7 @@ import { normalizeTierName, resolveGatewayAdmin } from './tiers.mjs';
 import { queueRoot, moveCard } from './queue.mjs';
 import { precheckModelAvailability, resolveProviderViaTier } from './availability.mjs';
 import { SHIP_HARNESS } from './fleet.mjs';
+import { gatewayDisplayName } from '../workflow-config.mjs';
 import { hintsIntersectExact } from '../policy.mjs';
 import { claudeAvailable } from './backends/claude-headless.mjs';
 import { zcodeAvailable } from './backends/zcode-headless.mjs';
@@ -94,23 +95,25 @@ export function difficultyPref({ meta, tier, cfg } = {}) {
 
 /**
  * 单船海况判恶劣（纯函数）：该船对应 harness 客户端绕开狗粮（dogfood_bypass）或未经
- * ModelDock 接管（not_attached）→ 这艘船的燃油实测与 reconcile 对账失效，属「船况恶劣」。
+ * 网关接管（not_attached）→ 这艘船的燃油实测与 reconcile 对账失效，属「船况恶劣」。
  * 观测缺席（网关不可得 / gatewayAdmin 未开）不判恶劣。熔断（meltdown）不在此判：
  * 网关自动路由会避开熔断服务，包络内换船无益（同一网关），由 decideDispatch 当作
- * 全港风暴整体处理。
+ * 全港风暴整体处理。gatewayName：网关展示名（obs.displayName，缺省「网关」通称）——
+ * reasons 文案点名网关用。
  * @returns {{ bad: boolean, reasons: string[] }}
  */
-export function shipSeaBad(state, backend) {
+export function shipSeaBad(state, backend, gatewayName = null) {
   const reasons = [];
   if (state?.mode !== 'ok') return { bad: false, reasons };
+  const gw = gatewayName || '网关';
   const hid = SHIP_HARNESS[backend];
   if (!hid) return { bad: false, reasons };
   const row = (state.harnesses ?? []).find((h) => h?.id === hid);
   if (!row) return { bad: false, reasons };
   if (row.attached && row.pointing === 'other') {
-    reasons.push(`${hid} 客户端指向 ModelDock 之外（dogfood_bypass，燃油实测与对账失效）`);
+    reasons.push(`${hid} 客户端指向 ${gw} 之外（dogfood_bypass，燃油实测与对账失效）`);
   } else if (!row.attached) {
-    reasons.push(`${hid} 客户端未经 ModelDock 接管（not_attached）`);
+    reasons.push(`${hid} 客户端未经 ${gw} 接管（not_attached）`);
   }
   return { bad: reasons.length > 0, reasons };
 }
@@ -173,7 +176,7 @@ export function seaWeather(repoRoot, cfg, { now = Date.now(), seaSnap = null } =
       const gwDir = gatewayLogsDir(cfg);
       const uWindow = Number.isInteger(hold.upstream.windowMinutes) && hold.upstream.windowMinutes > 0 ? hold.upstream.windowMinutes : 15;
       upstream = {
-        count: countUpstreamStorm(gwDir, { windowMs: uWindow * 60_000, now }),
+        count: countUpstreamStorm(gwDir, { windowMs: uWindow * 60_000, now, obs: cfg?.obs ?? null }),
         threshold: hold.upstream.threshold,
         windowMinutes: uWindow,
         observed: gwDir != null,
@@ -262,9 +265,10 @@ export function decideDispatch({ cfg, defaultBackend, explicit = false, inherite
     if (c !== defaultBackend && !envelope.includes(c)) continue; // 包络是唯一授权边界
     if (!order.includes(c)) order.push(c);
   }
+  const gwName = gatewayDisplayName(cfg);
   const badOf = (b) => {
     if (availability[b] === false) return { bad: true, reasons: [`${b} CLI 不可用`] };
-    return shipSeaBad(fleetState, b);
+    return shipSeaBad(fleetState, b, gwName);
   };
   const pick = order.find((b) => !badOf(b).bad);
   if (!pick) {
@@ -314,7 +318,7 @@ export function protocolCompatVerdict(providerProtocols, harnessProtocols) {
 
 /**
  * 派发预检②（协议兼容矩阵，2026-11-09）：选船后、spawn 前对目标 provider 校验「该船
- * harness 客户端协议 × provider 协议端点」。数据面：/_modeldock/config 的协议矩阵
+ * harness 客户端协议 × provider 协议端点」。数据面：config 端点（obs.apiPrefix 派生）的协议矩阵
  * （provider.protocols + harness.protocols）——经派发路径现成的 fleetState 快照消费
  * （fleet 观测已拉过 /config，零重复请求）；provider 解析优先复用预检①（model-availability）
  * 的 tier-validate 结果（resolvedProvider），缺席且带 tier token 时补解析一次（≤3s 超时）。
@@ -335,7 +339,7 @@ export async function precheckProtocolCompat({ cfg, tier, backend, fleetState, r
       if (tier.gatewayBase && adm.base !== String(tier.gatewayBase).replace(/\/+$/, '')) {
         return { hold: false, reason: 'gateway-base-mismatch' }; // 跨源比对会张冠李戴（保守 fail-open）
       }
-      const resolved = await resolveProviderViaTier({ token: tier.token, tier: tier.name, base: adm.base, adminToken: adm.adminToken, optIn: true, timeoutMs });
+      const resolved = await resolveProviderViaTier({ token: tier.token, tier: tier.name, base: adm.base, adminToken: adm.adminToken, optIn: true, obs: adm.obs, timeoutMs });
       if (!resolved?.provider) return { hold: false, reason: 'provider-unresolved' };
       resolvedProvider = resolved.provider;
     }

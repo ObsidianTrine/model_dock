@@ -279,7 +279,8 @@ export function buildSailReport(voyage) {
         const info = cardReportInfo(qroot, c.id, lookup);
         lines.push(`  - ${c.id}（${typeOf(info)}）：${fmtUsd(c.usd)}`);
       }
-      if (f.unpriced?.length) lines.push(`- ⚠ ${f.unpriced.length} 个模型未匹配单价（按 $0 计）：${f.unpriced.slice(0, 5).join(', ')}${f.unpriced.length > 5 ? '…' : ''}——在 ~/.modeldock/pricing.json 补价后口径更准`);
+      const priceHint = voyage.homeDir ? `——在 ~/${voyage.homeDir}/pricing.json 补价后口径更准` : '——在网关价目表补价后口径更准';
+      if (f.unpriced?.length) lines.push(`- ⚠ ${f.unpriced.length} 个模型未匹配单价（按 $0 计）：${f.unpriced.slice(0, 5).join(', ')}${f.unpriced.length > 5 ? '…' : ''}${priceHint}`);
     } else {
       lines.push(`- 不可测：${f.reason ?? '原因未知'}`);
     }

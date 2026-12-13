@@ -1,6 +1,6 @@
 // availability.mjs — 派发预检（A5，2026-11-04）：worker 模型在上游服务目录的可用性预检。
-// 数据面：/_modeldock/model-availability（admin 只读；网关 24h 周期探测上游 /models、
-// 失败负缓存——**缺席 = 从未探测 ≠ 不可用**）。provider 解析：/_modeldock/tier-validate
+// 数据面：model-availability 端点（obs.apiPrefix 派生；admin 只读；网关 24h 周期探测上游
+// /models、失败负缓存——**缺席 = 从未探测 ≠ 不可用**）。provider 解析：tier-validate
 // （tiers.mjs）把 worker tier token 权威映射到 provider id；ship→provider 的映射推断属
 // 推测性设计明确不做——无 tier token = 不预检（照常派发）。
 // 滞留判定（hold 需全部成立，其余一律照常派发 fail-open）：
@@ -8,14 +8,14 @@
 // 备用模型 advisory（2026-11-10 M3）：worker 预检通过后，若该 provider 配了 model_fallback，
 // 对每个备用目标做同款目录核验——严格条件成立且目标不在目录 → **不 hold**（worker 模型本身
 // 可用，容灾失效只影响兜底路径），改记 fallbackMissing: [模型id...] 由调用方留痕（fail-open
-// 口径，派发照常）。映射数据源：POST /_modeldock/service/model-fallback（admin 门内只读、
+// 口径，派发照常）。映射数据源：POST service/model-fallback（admin 门内只读、
 // 同款凭据，与 model-availability 同权限级；既有预检链路 tier-validate / model-availability /
 // fleet 的 config+metrics 均不透出该映射——metrics 的 model_fallback 段仅改发计数投影，
 // 改发已发生才有条目且不含目标 id，无法核验配置映射）。
 // 观测失败绝不阻断派发（编排器既有哲学）；每步网络调用 ≤3s 超时。
 // 零第三方依赖（.agents/ 工具链红线）。
 
-import { resolveGatewayAdmin, validateTierViaGateway } from './tiers.mjs';
+import { obsAdminReady, resolveGatewayAdmin, validateTierViaGateway } from './tiers.mjs';
 
 /** 目录快照节流缓存：ok 结果 5min（与海况数据面同款节流口径）；不可达负结果 60s。 */
 export const AVAILABILITY_TTL_MS = 5 * 60_000;
@@ -55,7 +55,9 @@ export async function fetchModelAvailability(cfg, { now = Date.now(), timeoutMs 
     return {
       mode: 'unavailable',
       reason: cfg?.gatewayAdmin === true
-        ? '未发现网关（gateway.json 缺失或 ORCH_GATEWAY_* 未配置）'
+        ? obsAdminReady(cfg?.obs)
+          ? '未发现网关（gateway.json 缺失或 ORCH_GATEWAY_* 未配置）'
+          : 'obs 网关适配器未配置（apiPrefix/adminHeader）——admin 数据面关闭'
         : 'workflow.json 未开启 gatewayAdmin',
     };
   }
@@ -63,8 +65,8 @@ export async function fetchModelAvailability(cfg, { now = Date.now(), timeoutMs 
   if (cached) return cached;
   let snap;
   try {
-    const res = await fetch(`${adm.base}/_modeldock/model-availability`, {
-      headers: { 'x-modeldock-admin': adm.adminToken },
+    const res = await fetch(`${adm.base}${adm.obs.apiPrefix}/model-availability`, {
+      headers: { [adm.obs.adminHeader]: adm.adminToken },
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) throw new Error(`网关返回 ${res.status}`);
@@ -83,8 +85,8 @@ export async function fetchModelAvailability(cfg, { now = Date.now(), timeoutMs 
 
 /**
  * provider 的 model_fallback 映射（备用模型 advisory 数据面，2026-11-10 M3）。数据源
- * POST /_modeldock/service/model-fallback（admin 门内只读：网关编辑弹层按需回填同款端点，
- * 同款 x-modeldock-admin 凭据、无副作用、零机密——非高权限提权）。未配置（model_fallback
+ * POST service/model-fallback（admin 门内只读：网关编辑弹层按需回填同款端点，
+ * 同款 admin 凭据、无副作用、零机密——非高权限提权）。未配置（model_fallback
  * null）→ null；网关不可达 / 非 200（旧版网关无此端点）/ 超时 → null（无 advisory，
  * fail-open：观测失败绝不影响主判定）。节流同目录快照：ok 5min / 负结果 60s。
  * @returns { Record<string,string> | null } 上游模型 → 备用模型映射；拿不到一律 null
@@ -97,9 +99,9 @@ export async function fetchProviderModelFallback(cfg, providerId, { now = Date.n
   if (cached) return cached.map ?? null;
   let map = null;
   try {
-    const res = await fetch(`${adm.base}/_modeldock/service/model-fallback`, {
+    const res = await fetch(`${adm.base}${adm.obs.apiPrefix}/service/model-fallback`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-modeldock-admin': adm.adminToken },
+      headers: { 'content-type': 'application/json', [adm.obs.adminHeader]: adm.adminToken },
       body: JSON.stringify({ id: providerId }),
       signal: AbortSignal.timeout(timeoutMs),
     });
@@ -115,11 +117,12 @@ export async function fetchProviderModelFallback(cfg, providerId, { now = Date.n
 
 /**
  * tier token → provider id（tier-validate 权威解析）。unavailable（未开 gatewayAdmin /
- * 网关不可得 / 校验否定 / 无 provider 字段）→ null（调用方不预检，照常派发）。
+ * obs 契约缺席 / 网关不可得 / 校验否定 / 无 provider 字段）→ null（调用方不预检，照常派发）。
+ * @param {{ token?: string, tier?: string, base?: string, adminToken?: string, optIn?: boolean, obs?: import('./tiers.mjs').OBSADAPTER, timeoutMs?: number }} p
  */
-export async function resolveProviderViaTier({ token, tier, base, adminToken, optIn, timeoutMs = 3000 } = {}) {
+export async function resolveProviderViaTier({ token, tier, base, adminToken, optIn, obs, timeoutMs = 3000 } = {}) {
   try {
-    const v = await validateTierViaGateway({ token, tier, base, adminToken, optIn, timeoutMs });
+    const v = await validateTierViaGateway({ token, tier, base, adminToken, optIn, obs, timeoutMs });
     if (v.mode === 'gateway' && v.ok && v.provider) return { provider: v.provider, profile: v.profile ?? null };
   } catch { /* 校验失败 → null → 不预检 */ }
   return null;
@@ -163,7 +166,7 @@ export async function precheckModelAvailability({ cfg, tier, model, now = Date.n
     if (tier.gatewayBase && adm.base !== String(tier.gatewayBase).replace(/\/+$/, '')) {
       return { hold: false, reason: 'gateway-base-mismatch' };
     }
-    const resolved = await resolveProviderViaTier({ token: tier.token, tier: tier.name, base: adm.base, adminToken: adm.adminToken, optIn: true, timeoutMs });
+    const resolved = await resolveProviderViaTier({ token: tier.token, tier: tier.name, base: adm.base, adminToken: adm.adminToken, optIn: true, obs: adm.obs, timeoutMs });
     if (!resolved?.provider) return { hold: false, reason: 'provider-unresolved' };
     const snap = await fetchModelAvailability(cfg, { now, timeoutMs });
     // provider 随 fail-open 路径一并返回：协议兼容预检复用同一 tier-validate 解析（零重复请求）

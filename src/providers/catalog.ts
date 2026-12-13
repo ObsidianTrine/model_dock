@@ -3,6 +3,7 @@ import { atomicWrite } from '../util/fsx.js'
 import { t } from '../util/i18n.js'
 import { modelCatalogCachePath } from '../util/paths.js'
 import { saneContextWindow, saneMaxOutput } from './known.js'
+import { modelCandidates, normModelKey } from './model-match.js'
 import { CATALOG_SNAPSHOT_JSON, CATALOG_SNAPSHOT_FETCHED_AT } from './catalog-snapshot.generated.js'
 
 // 懒解析 memo（PERF-03）：snapshot 以 JSON 字符串形态捆绑，解析推迟到首次触达模型目录——
@@ -141,6 +142,7 @@ export function readCatalogCache(): CatalogData | undefined {
 export function clearCatalogMemo(): void {
   cacheMemo = undefined
   baseMemo = undefined
+  familyQueryMemo.clear()
 }
 
 // 合并视图 memo（perf-p2-polish）：catalogModelMeta 在展示/编辑/适配器写配置的多条路径上高频调用，
@@ -154,6 +156,10 @@ interface CatalogBaseMemo {
   data: CatalogData
   sortedKeys: string[]
   flat: Record<string, CatalogEntry>
+  /** 家族归一索引：normModelKey(目录 id) → 目录 id（首见优先，与 flat 同序同指纹）。
+   *  家族匹配（pricing 查价第 4 级）的接受判据：候选经 modelCandidates 生成、norm 后查本表，
+   *  命中才采纳——生成宽、锚定严，绝不无锚猜。 */
+  family: Map<string, string>
   checkedAt: number
 }
 let baseMemo: CatalogBaseMemo | undefined
@@ -203,7 +209,13 @@ function catalogBaseMemo(): CatalogBaseMemo {
       if (!flat[id]) flat[id] = e
     }
   }
-  baseMemo = { path: p, mtimeMs, size, data, sortedKeys, flat, checkedAt: now }
+  const family = new Map<string, string>()
+  for (const id of Object.keys(flat)) {
+    const key = normModelKey(id)
+    if (key && !family.has(key)) family.set(key, id)
+  }
+  baseMemo = { path: p, mtimeMs, size, data, sortedKeys, flat, family, checkedAt: now }
+  familyQueryMemo.clear() // 目录内容已换（缓存刷新/首建），旧查询 memo 一律作废
   return baseMemo
 }
 
@@ -254,6 +266,38 @@ export function catalogModelMeta(id: string, baseUrl?: string): CatalogEntry | u
  *  返回 memo 内的共享对象，调用方不得修改（要改请先展开拷贝）。 */
 export function catalogFlatTable(): Record<string, CatalogEntry> {
   return catalogBaseMemo().flat
+}
+
+// 家族查询 memo：raw 查询名 → 命中的目录 id（miss 也入 memo）。候选生成含多次正则剥离，
+// 热路径（每成功请求查价）不能每次重算；模型名集合有界，带上限防异常输入撑大。
+const familyQueryMemo = new Map<string, string | undefined>()
+const FAMILY_QUERY_MEMO_MAX = 4096
+
+/**
+ * 家族匹配：模型名不在目录精确 id 时，经 modelCandidates 候选阶梯在归一索引里找家族
+ * （大小写/点连字符互换/日期戳/版本标签/命名空间/私有前缀变体全部覆盖）。返回命中的
+ * 目录 id 与条目；未命中 undefined（调用方按「查不到」处置，绝不猜）。
+ * memo 随 baseMemo 指纹失效（重建即清），refreshCatalog 换目录后不串味。
+ */
+export function catalogFamilyMatch(id: string): { id: string; entry: CatalogEntry } | undefined {
+  const raw = id.trim()
+  if (!raw) return undefined
+  if (familyQueryMemo.has(raw)) {
+    const hit = familyQueryMemo.get(raw)
+    return hit ? { id: hit, entry: catalogBaseMemo().flat[hit] } : undefined
+  }
+  let found: string | undefined
+  for (const cand of modelCandidates(raw)) {
+    const key = normModelKey(cand)
+    const hit = catalogBaseMemo().family.get(key)
+    if (hit) {
+      found = hit
+      break
+    }
+  }
+  if (familyQueryMemo.size > FAMILY_QUERY_MEMO_MAX) familyQueryMemo.clear()
+  familyQueryMemo.set(raw, found)
+  return found ? { id: found, entry: catalogBaseMemo().flat[found] } : undefined
 }
 
 export function catalogCacheFresh(): boolean {

@@ -88,7 +88,7 @@ export async function cmdPushReview(repoRoot, opts = {}) {
   const settingsFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'orch-pushreview-')), 'settings.json');
   const promptFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'orch-pushreview-prompt-')), 'push-review-prompt.md');
   try {
-    let promptText = buildPushReviewPrompt({ range, branch, commits, diff });
+    let promptText = buildPushReviewPrompt({ range, branch, commits, diff, repoRoot });
     const MAX_ATTEMPTS = 2;
     let parsed = null;
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {

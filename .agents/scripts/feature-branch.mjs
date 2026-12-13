@@ -30,7 +30,7 @@
 // finish × 编排器撞窗防护（AGENTS_ALLOW_COLLISION_WINDOW=1 全局豁免）：编排器在
 // 套件窗口内做卡片流转/worktree 清理会撞 host-guard 哨兵（fail-closed 必红）。finish
 // 门禁开跑前预检活跃任务锁（快失败）；门禁红时若 host-guard 落了撞窗签名 marker
-// （worktree 的 node_modules/.orch-collision.flag），等编排器静默后自动重跑门禁一次。
+// （worktree 编排器运行态目录的 .orch-collision.flag），等编排器静默后自动重跑门禁一次。
 
 import { execFileSync, spawnSync } from 'node:child_process';
 
@@ -165,7 +165,7 @@ const FINISH_LOCK_PROGRESS_MS = 30_000;
 // 生命周期，持锁会饿死并发 finish）：
 //   ① 预检快失败——门禁开跑前扫活跃任务锁，命中即秒级拒绝，不白烧套件；
 //   ② marker 等待重试——host-guard 归因命中时落 marker（worktree 的
-//      node_modules/.orch-collision.flag，契约字面量与 host-guard.mjs 对接，勿改），
+//      worktree 编排器运行态目录的 .orch-collision.flag，契约路径与 host-guard.mjs 对接，勿改），
 //      finish 门禁红时读到新鲜 marker → 等编排器静默 → 自动重跑门禁一次。
 const COLLISION_POLL_MS = 30_000; // 等待静默的轮询间隔
 const COLLISION_WAIT_MAX_MS = 10 * 60_000; // 等待编排器静默的上限
@@ -637,8 +637,9 @@ function describeCollisionSource(s) {
   return `${s.taskId}（${s.holder || '未知命令'}, pid ${s.pid ?? '?'}, ${beat}）`;
 }
 
-// 读撞窗签名 marker（host-guard 归因命中时落盘到 worktree 的 node_modules/ 下——
-// node_modules 被 gitignore，不会弄脏 worktree 的提交状态检查）。返回 { at, summary,
+// 读撞窗签名 marker（host-guard 归因命中时落盘到 worktree 的编排器运行态目录
+// .agents/orchestrator/ 下——queue/logs 等簿记面本就不进提交，描述符派生路径不依赖 npm
+// 形态）。返回 { at, summary,
 // sources }；不存在/损坏 → null；超龄（≥15min）视为上一次会话残留，顺手 unlink 后返回
 // null，不误触发等待重试。
 function readCollisionMarker(markerPath) {
@@ -820,12 +821,13 @@ If the task truly has no deliverable, clean up manually: git worktree remove "${
             `  3. 确需强行可设 AGENTS_ALLOW_COLLISION_WINDOW=1（自担 host-guard 对账红风险）`);
         }
       }
-      // 3b) 门禁主循环，外层包装撞窗等待重试：host-guard 归因命中时落在 worktree 的
-      // node_modules/.orch-collision.flag（机器契约，stdio 直通的 live 输出无法承载）。
+      // 3b) 门禁主循环，外层包装撞窗等待重试：host-guard 归因命中时落在 worktree 编排器
+      // 运行态目录 .agents/orchestrator/.orch-collision.flag（机器契约，stdio 直通的 live
+      // 输出无法承载）。
       // 门禁首红且读到新鲜 marker → 等编排器静默（waitForOrchestratorQuiet）→ 自动重跑
       // 一次（至多 2 次尝试）；重跑仍红且 marker 再现 → 带第二次归因摘要 die，不再重试；
       // 无签名 / 陈旧签名 → 完全按现状 die（真失败不陪葬）。
-      const markerPath = path.join(wtPath, 'node_modules', '.orch-collision.flag');
+      const markerPath = path.join(wtPath, '.agents', 'orchestrator', '.orch-collision.flag');
       for (let attempt = 1; ; attempt++) {
         let failedCmd = null;
         let failedTimedOut = false;

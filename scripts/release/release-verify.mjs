@@ -153,7 +153,9 @@ if (gh.error || gh.status !== 0) {
     const notes = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'release', 'extract-release-notes.mjs'), tag], { encoding: 'utf8' })
     const section = notes.status === 0 ? norm(notes.stdout) : ''
     const body = norm(rel.body || '')
-    const placeholder = new RegExp(`^ModelDock v?${ver.replace(/\./g, '\\.')}\\b`).test(body) && /完整变更见 \[CHANGELOG\.md\]/.test(body)
+    // 字面量正则提取版本再与 ver 精确比对（不用 ver 插值构造 RegExp——CodeQL regex-injection / incomplete-sanitization）
+    const headVer = /^ModelDock v?(\d+\.\d+\.\d+)\b/.exec(body)
+    const placeholder = headVer !== null && headVer[1] === ver && /完整变更见 \[CHANGELOG\.md\]/.test(body)
     if (!section) {
       add('fail', 'CHANGELOG 版本段提取失败',
         `extract-release-notes 退出码 ${notes.status}，stderr：${norm(notes.stderr || '(空)')}——先确认 CHANGELOG 已有该版本段（release-check 已查此项）`)

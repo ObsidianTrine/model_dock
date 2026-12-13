@@ -11,6 +11,7 @@
 // 配置开关 workflow.json scanAutoFix.enabled（缺省 true）；workflow-config 非法值告警。
 
 import fs from 'node:fs';
+import { loadWorkflowConfig } from '../workflow-config.mjs';
 import { appendEvent, logDir, readEvents, toIsoLocal } from './events.mjs';
 import { cardPath, checkAcceptanceQuality, findCard, loadCard } from './queue.mjs';
 
@@ -104,7 +105,7 @@ export function scanAutoFixAfterFailure(repoRoot, root, scanId, { enabled = true
     // created_by 留空、不享 scanner 豁免，原卡验收空洞会被原样继承）。单卡不过即跳过
     // 并留 reason（scanAutoFixPass 落 warn 行），不中断整批 scanfix。
     const fixCard = loadCard(fixText, `${fid}.md`);
-    const quality = checkAcceptanceQuality(fixCard.body, fixCard.meta);
+    const quality = checkAcceptanceQuality(fixCard.body, fixCard.meta, loadWorkflowConfig(repoRoot).layout);
     if (!quality.ok) {
       return { skipped: true, reason: `修复卡验收标准未过 L0 校验（${quality.reason}），跳过生成；请人工排查 ${scanId}` };
     }
