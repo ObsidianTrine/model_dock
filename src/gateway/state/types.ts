@@ -87,8 +87,9 @@ export interface AuditEntry {
   err?: string
   /** err 的英文渲染（err 为动态文本时无对译则缺省） */
   err_en?: string
-  /** 来源：web（本机控制台同源）、token（携带 admin token，CLI 兼容调用）、lan（手机简版控制台）、tray（系统托盘，x-modeldock-source 头标记） */
-  source: 'web' | 'token' | 'lan' | 'tray'
+  /** 来源：web（本机控制台同源）、token（携带 admin token，CLI 兼容调用）、lan（手机简版控制台）、tray（系统托盘，x-modeldock-source 头标记）、
+   *  cli（命令行直呼）、daemon（网关/同步后台收口——密钥收口审计专用：ops 层不感知请求来源，请求级来源见同日路由审计条目） */
+  source: 'web' | 'token' | 'lan' | 'tray' | 'cli' | 'daemon'
 }
 
 /** 后台链路事件（无请求上下文的吞错上报）：定时任务、后台挂载、密钥迁移等失败，经

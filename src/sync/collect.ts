@@ -75,7 +75,15 @@ export async function collectSyncdoc(
     Object.entries(cfg.providers).map(async ([id, p]) => {
       const { scheme } = parseKeyRef(p.key_ref)
       if (scheme === 'env') return { id, p, kind: 'env' as const }
-      const plain = scheme === 'plain' ? p.key_ref : await getSecret(p.key_ref)
+      const plain = scheme === 'plain'
+        ? p.key_ref
+        : await getSecret(p.key_ref, {
+            // 明文出口（随同步载荷发往其他机器/云端）：记读取审计；dedupe 防分钟级 tick 刷屏
+            //（同 key 只记一条，轮换后指纹变了会再记）
+            purpose: { zh: '同步外发（多机同步载荷）', en: 'sync export (multi-machine sync payload)' },
+            via: 'sync collect',
+            dedupe: 'sync-collect',
+          })
       if (plain === null || plain === '') return { id, p, kind: 'missing' as const }
       return { id, p, kind: 'ok' as const, plain }
     })

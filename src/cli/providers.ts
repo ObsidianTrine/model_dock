@@ -42,7 +42,11 @@ async function askKey(opts: { key?: string; keyEnv?: string }): Promise<string> 
     return v
   }
   if (opts.key === '-') return readFileSync(0, 'utf8').trim() // 约定：--key - 从 stdin 读（避免进 shell history）
-  if (opts.key) return opts.key
+  if (opts.key) {
+    // 泄露面告警（不阻断，兼容既有脚本）：字面量 --key 会进 shell history 与进程列表
+    console.error(c.yellow(t('⚠ --key 直传会进入 shell 历史与进程列表，有泄露风险；建议改用 --key -（stdin 读入）或 --key-env', '⚠ A literal --key lands in shell history and the process list; prefer --key - (stdin) or --key-env')))
+    return opts.key
+  }
   return password({ message: t('粘贴 API key（输入不回显）', 'Paste the API key (input is hidden)'), mask: '*' })
 }
 
@@ -265,7 +269,7 @@ export async function cmdProviderRm(id: string): Promise<void> {
   const failed: string[] = []
   for (const ref of providerAllKeyRefs(p)) {
     try {
-      await deleteSecret(ref)
+      await deleteSecret(ref, { source: 'cli', via: 'provider rm' })
     } catch (e) {
       failed.push((e as Error).message)
     }
@@ -309,7 +313,7 @@ export async function cmdProviderSetKey(
       slot++
       slotRef = makeKeyRef(effBackend, `${id}-k${slot}`)
     }
-    const keyRef = await setSecret(`${id}-k${slot}`, key, backend)
+    const keyRef = await setSecret(`${id}-k${slot}`, key, backend, { source: 'cli', via: 'provider set-key' })
     let n = 0
     await mutateConfig((c) => {
       const cp = c.providers[id]
@@ -322,7 +326,7 @@ export async function cmdProviderSetKey(
     console.log(c.green(t('✓ key 已追加进 key 池（第 {n} 把，{b}）；网关热加载后自动轮转', '✓ Key appended to the pool ({n} keys total, {b}); the gateway rotates across them after hot-reload', { n, b: backendLabel(backend) })))
     return
   }
-  const keyRef = await setSecret(id, key, backend)
+  const keyRef = await setSecret(id, key, backend, { source: 'cli', via: 'provider set-key' })
   await mutateConfig((c) => {
     c.providers[id].key_ref = keyRef
   })

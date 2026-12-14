@@ -11,6 +11,11 @@ This file records ModelDock's version history. The format follows [Keep a Change
 
 - **Request log now shows today only and clears daily**: The console request log used to accumulate from gateway startup, mixing entries from different days while the time column shows no date, making them hard to tell apart. It now shows today's entries only and resets automatically after midnight. Full logs (including successful requests) are still written daily to the logs/ directory and kept for 30 days — search the log files for history.
 
+### Added
+
+- **Every API key operation is now audited, so leaks are traceable**: each key write, delete, and any read where the plaintext leaves ModelDock (direct-mode attach writing client configs, multi-machine sync export, etc.) lands in the operations audit log (`logs/audit-*.jsonl`) — when, which key (only a fingerprint code is recorded, **never the plaintext**), what for, and whether it came from the CLI or the background. Routine forwarding reads are not recorded (high-frequency and meaningless for leak detection); sync export records each unique key once instead of flooding the log. If a key leak is suspected, look it up by fingerprint to see when it was written and through which path it was read out.
+- **Plaintext reveal and command-line key input are now guarded**: the console's edit-service 👁 button asks for confirmation before showing the saved key in plaintext (and the reveal itself is audited); `modeldock provider set-key --key <literal>` prints a leak warning (a literal key lands in shell history and the process list) and suggests `--key -` (stdin) or `--key-env` (environment variable) instead.
+
 ## [1.9.1] - 2026-12-03
 
 The "My Services" toolbar gets a full overhaul and multi-machine sync gains link health; unit input in the model table; a round of console interaction fixes.

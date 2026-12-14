@@ -6,7 +6,10 @@ import { stat as fsStat } from 'node:fs/promises'
 import { secretsPath } from '../util/paths.js'
 import { atomicWrite, readTextIfExists, withFileLock } from '../util/fsx.js'
 import { t } from '../util/i18n.js'
+import { localIsoTs } from '../util/time.js'
 import { debugLog, debugOn } from '../gateway/state/debuglog.js'
+import { appendAuditLog } from '../gateway/state/logs.js'
+import type { AuditEntry } from '../gateway/state/types.js'
 
 const exec = promisify(execFile)
 
@@ -828,17 +831,77 @@ export function providerAllKeyRefs(p: { key_ref?: string; keys?: string[] }): st
   return [...out]
 }
 
+/** 密钥访问审计标注（泄露可追溯）：
+ *  - purpose：明文读取的用途（双语）；**只有传 purpose 的 getSecret 才记读取审计**——relay
+ *    转发等热路径不传 purpose、零审计零开销。写/删（setSecret / setSecretsBatch / deleteSecret）
+ *    恒审计，不看 purpose。
+ *  - via：追加进 detail 的来源短语（命令名等，双语同文），如 'provider set-key'。
+ *  - source：审计条目来源列，缺省 'daemon'（ops/后台收口）；CLI 调用传 'cli'。
+ *  - dedupe：同键只记一次（同步外发等周期场景防刷审计）；键在内部与明文指纹合成——
+ *    同一 key 只出一条，密钥轮换后（指纹变了）会再记一条。 */
+export interface SecretAccessOpts {
+  purpose?: { zh: string; en: string }
+  via?: string
+  source?: AuditEntry['source']
+  dedupe?: string
+}
+
+/** 明文指纹（sha256 前 8 hex）：审计条目标注「哪一版 key」的可关联标识——不可逆出明文
+ *  （高熵 key 的短前缀不可暴力），同 key 跨条目可对上、轮换后换指纹。 */
+function secretFingerprint(value: string): string {
+  return createHash('sha256').update(value).digest('hex').slice(0, 8)
+}
+
+const secretAuditSeen = new Set<string>()
+
+/** 密钥收口审计（audit-<date>.jsonl，经 logAudit 同一落盘口径）。绝不写入明文；失败静默——
+ *  审计不能反噬密钥操作本身。 */
+function auditSecretOp(input: {
+  op: string
+  op_en: string
+  target: string
+  detail?: string
+  detail_en?: string
+  ok: boolean
+  err?: unknown
+  opts?: SecretAccessOpts
+  dedupeToken?: string
+}): void {
+  try {
+    if (input.dedupeToken) {
+      if (secretAuditSeen.has(input.dedupeToken)) return
+      secretAuditSeen.add(input.dedupeToken)
+    }
+    const err = input.ok || input.err == null ? undefined : input.err instanceof Error ? input.err.message : String(input.err)
+    appendAuditLog({
+      ts: localIsoTs(),
+      kind: 'audit',
+      op: input.op,
+      op_en: input.op_en,
+      target: input.target,
+      detail: input.detail,
+      detail_en: input.detail_en,
+      ok: input.ok,
+      err,
+      source: input.opts?.source ?? 'daemon',
+    })
+  } catch {
+    /* 审计失败不影响操作本身 */
+  }
+}
+
 /** 解析 provider 的整个 key 池：逐 ref 复用既有 scheme 解析（getSecret），单个 ref 解析失败
  *  （ SecretsError / 条目缺失 / env 未设 / 空 plain）只跳过该 key、不致命——池内其余 key 照常用。
  *  返回条目带 index（在 refs 数组中的原始位置）：key 级冷却态（state/keypool.ts）按该索引记账，
  *  与配置重载清零配合，保证索引语义稳定。绝不抛出：全部失败 = 空数组，由调用方决定兜底。 */
 export async function resolveProviderKeys(
-  refs: string[]
+  refs: string[],
+  opts?: SecretAccessOpts
 ): Promise<Array<{ index: number; ref: string; key: string }>> {
   const out: Array<{ index: number; ref: string; key: string }> = []
   for (let i = 0; i < refs.length; i++) {
     try {
-      const key = await getSecret(refs[i])
+      const key = await getSecret(refs[i], opts)
       if (key) out.push({ index: i, ref: refs[i], key })
     } catch {
       // 单个 ref 解析失败（key 缺失/钥匙环锁定/坏引用）：跳过该 key 不标记失效——
@@ -851,18 +914,55 @@ export async function resolveProviderKeys(
 /** 读取 provider key 池里第一把可读的 key（keys 池按序尝试，单 key 配置即 key_ref；全不可读/未配返回 null）。
  *  供「只关心有没有一把能用」的非转发场景：overview hasKey 展示、编辑弹窗用已保存 Key 拉模型等。
  *  不做冷却过滤——那是转发热路径的事（relay + state/keypool.ts）。绝不抛出。 */
-export async function getFirstProviderSecret(p: { key_ref?: string; keys?: string[] }): Promise<string | null> {
+export async function getFirstProviderSecret(
+  p: { key_ref?: string; keys?: string[] },
+  opts?: SecretAccessOpts
+): Promise<string | null> {
   for (const ref of providerKeyRefs(p)) {
     try {
-      const v = await getSecret(ref)
+      const v = await getSecret(ref, opts)
       if (v) return v
     } catch { /* 单把读不到（钥匙环锁定/坏引用）尝试下一把 */ }
   }
   return null
 }
 
-/** 读取 key；plain 代表明文内嵌在 config 里（不推荐，直接返回） */
-export async function getSecret(ref: string): Promise<string | null> {
+/** 读取 key；plain 代表明文内嵌在 config 里（不推荐，直接返回）。
+ *  传 opts.purpose（明文出口场景）时记读取审计（audit-<date>.jsonl）；不传 = 热路径内部使用，
+ *  不审计。审计条目只含 ref 与明文指纹（fp），绝不含明文。 */
+export async function getSecret(ref: string, opts?: SecretAccessOpts): Promise<string | null> {
+  if (!opts?.purpose) return resolveSecret(ref)
+  try {
+    const v = await resolveSecret(ref)
+    const via = opts.via ? `，${opts.via}` : ''
+    const viaEn = opts.via ? `, ${opts.via}` : ''
+    auditSecretOp({
+      op: '读取密钥',
+      op_en: 'Read secret',
+      target: ref,
+      detail: v ? `${opts.purpose.zh}，fp=${secretFingerprint(v)}${via}` : `${opts.purpose.zh}（未取到值）${via}`,
+      detail_en: v ? `${opts.purpose.en}, fp=${secretFingerprint(v)}${viaEn}` : `${opts.purpose.en} (no value)${viaEn}`,
+      ok: true,
+      opts,
+      dedupeToken: opts.dedupe ? `${opts.dedupe}:${v ? secretFingerprint(v) : 'none'}` : undefined,
+    })
+    return v
+  } catch (e) {
+    auditSecretOp({
+      op: '读取密钥',
+      op_en: 'Read secret',
+      target: ref,
+      detail: opts.purpose.zh,
+      detail_en: opts.purpose.en,
+      ok: false,
+      err: e,
+      opts,
+    })
+    throw e
+  }
+}
+
+async function resolveSecret(ref: string): Promise<string | null> {
   const { scheme, id } = parseKeyRef(ref)
   if (scheme === 'plain') {
     // 空 plain = 条目缺 key_ref（或手编空值）：明文空 key 等于没配，拒绝并给可操作建议
@@ -892,62 +992,116 @@ export async function getSecret(ref: string): Promise<string | null> {
   return typeof v === 'string' && v !== '' ? v : null
 }
 
-/** 写入 key，返回应写入 config 的 key_ref。
+/** 写入 key，返回应写入 config 的 key_ref。恒记写入审计（成功/失败都记，不含明文，detail 带指纹）。
  *  沙箱守卫：即便调用方（如显式 security.store="keychain"）传入外部后端，也强制落沙箱 secrets.json。 */
-export async function setSecret(id: string, value: string, backend: SecretBackend): Promise<string> {
+export async function setSecret(id: string, value: string, backend: SecretBackend, opts?: SecretAccessOpts): Promise<string> {
   if (process.env.MODELRDOCK_FAKE_HOME && (backend === 'keychain' || backend === 'secret-service')) {
     backend = 'file'
   }
-  if (backend === 'keychain' || backend === 'secret-service') {
-    await setExternal(backend, id, value)
-    return makeKeyRef(backend, id)
+  const via = opts?.via ? `，${opts.via}` : ''
+  const viaEn = opts?.via ? `, ${opts.via}` : ''
+  let ref: string
+  try {
+    if (backend === 'keychain' || backend === 'secret-service') {
+      await setExternal(backend, id, value)
+      ref = makeKeyRef(backend, id)
+    } else {
+      ref = await mutateFileSecrets((store) => {
+        store[id] = value
+        return makeKeyRef('file', id)
+      })
+    }
+  } catch (e) {
+    auditSecretOp({ op: '写入密钥', op_en: 'Write secret', target: id, detail: `backend=${backend}${via}`, detail_en: `backend=${backend}${viaEn}`, ok: false, err: e, opts })
+    throw e
   }
-  return mutateFileSecrets((store) => {
-    store[id] = value
-    return makeKeyRef('file', id)
+  auditSecretOp({
+    op: '写入密钥',
+    op_en: 'Write secret',
+    target: id,
+    detail: `fp=${secretFingerprint(value)}，backend=${backend}${via}`,
+    detail_en: `fp=${secretFingerprint(value)}, backend=${backend}${viaEn}`,
+    ok: true,
+    opts,
   })
+  return ref
 }
 
-/** 批量写入多个 key（导入用）：file backend 只做一次整表写盘，避免逐 key 重写；
- *  keychain/secret-service 各写入一次外部存储。返回 id → key_ref。 */
+/** 批量写入多个 key（导入/同步拉取用）：file backend 只做一次整表写盘，避免逐 key 重写；
+ *  keychain/secret-service 各写入一次外部存储。返回 id → key_ref。恒记写入审计（每 id 一条）。 */
 export async function setSecretsBatch(
   entries: Record<string, string>,
-  backend: SecretBackend
+  backend: SecretBackend,
+  opts?: SecretAccessOpts
 ): Promise<Record<string, string>> {
   const refs: Record<string, string> = {}
   if (process.env.MODELRDOCK_FAKE_HOME && (backend === 'keychain' || backend === 'secret-service')) {
     backend = 'file'
   }
-  if (backend === 'keychain' || backend === 'secret-service') {
-    // 各条目互不相依，并发写入——原串行 for-await 下 N 把 key = N 次 security/secret-tool spawn
-    // 逐个等（每次几十 ms～秒级），多机同步 pull 在 config 锁内的持锁时长随条目数线性放大
-    await Promise.all(
-      Object.entries(entries).map(async ([id, val]) => {
-        await setExternal(backend, id, val)
-        refs[id] = makeKeyRef(backend, id)
-      })
-    )
-    return refs
-  }
-  return mutateFileSecrets((store) => {
+  const auditAll = (ok: boolean, err?: unknown) => {
     for (const [id, val] of Object.entries(entries)) {
-      store[id] = val
-      refs[id] = makeKeyRef('file', id)
+      const via = opts?.via ? `，${opts.via}` : ''
+      const viaEn = opts?.via ? `, ${opts.via}` : ''
+      auditSecretOp({
+        op: '写入密钥',
+        op_en: 'Write secret',
+        target: id,
+        detail: ok ? `fp=${secretFingerprint(val)}，backend=${backend}${via}` : `backend=${backend}${via}`,
+        detail_en: ok ? `fp=${secretFingerprint(val)}, backend=${backend}${viaEn}` : `backend=${backend}${viaEn}`,
+        ok,
+        err,
+        opts,
+      })
     }
-    return refs
-  })
+  }
+  try {
+    if (backend === 'keychain' || backend === 'secret-service') {
+      // 各条目互不相依，并发写入——原串行 for-await 下 N 把 key = N 次 security/secret-tool spawn
+      // 逐个等（每次几十 ms～秒级），多机同步 pull 在 config 锁内的持锁时长随条目数线性放大
+      await Promise.all(
+        Object.entries(entries).map(async ([id, val]) => {
+          await setExternal(backend, id, val)
+          refs[id] = makeKeyRef(backend, id)
+        })
+      )
+    } else {
+      await mutateFileSecrets((store) => {
+        for (const [id, val] of Object.entries(entries)) {
+          store[id] = val
+          refs[id] = makeKeyRef('file', id)
+        }
+        return refs
+      })
+    }
+  } catch (e) {
+    auditAll(false, e)
+    throw e
+  }
+  auditAll(true)
+  return refs
 }
 
-/** 删除 key。沙箱跳过外部删除：外部存储机器级全局、不随 home 隔离，删的是生产条目（论据见 defaultStore 注） */
-export async function deleteSecret(ref: string): Promise<void> {
+/** 删除 key。恒记删除审计（实际发生的删除；沙箱跳过外部删除的 no-op 不记）。
+ *  沙箱跳过外部删除：外部存储机器级全局、不随 home 隔离，删的是生产条目（论据见 defaultStore 注） */
+export async function deleteSecret(ref: string, opts?: SecretAccessOpts): Promise<void> {
   const { scheme, id } = parseKeyRef(ref)
+  const audited = async (fn: () => Promise<void>): Promise<void> => {
+    try {
+      await fn()
+    } catch (e) {
+      auditSecretOp({ op: '删除密钥', op_en: 'Delete secret', target: ref, detail: opts?.via, detail_en: opts?.via, ok: false, err: e, opts })
+      throw e
+    }
+    auditSecretOp({ op: '删除密钥', op_en: 'Delete secret', target: ref, detail: opts?.via, detail_en: opts?.via, ok: true, opts })
+  }
   if (scheme === 'keychain' || scheme === 'secret-service') {
     if (process.env.MODELRDOCK_FAKE_HOME) return
-    await removeExternal(scheme, id)
-    return
+    return audited(() => removeExternal(scheme, id))
   }
   if (scheme !== 'file') return
-  return mutateFileSecrets((store) => {
-    delete store[id]
+  return audited(async () => {
+    await mutateFileSecrets((store) => {
+      delete store[id]
+    })
   })
 }

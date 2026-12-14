@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { execFile } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
 import { promisify } from 'node:util'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -14,6 +14,17 @@ import {
 } from '../src/gateway/firewall.js'
 
 const execFileP = promisify(execFile)
+
+/** 当前 Windows 进程是否提权（High/System 完整性级别）。用 whoami /groups 的 SID 判定——
+ *  不依赖 Server 服务（net session 在部分 runner 上不可用），输出本地化不影响 SID。 */
+function isElevatedWindows(): boolean {
+  try {
+    const groups = execFileSync('whoami.exe', ['/groups'], { encoding: 'utf8', timeout: 5000, windowsHide: true })
+    return /S-1-16-(12288|16384)\b/.test(groups)
+  } catch {
+    return false
+  }
+}
 
 describe('Windows 防火墙放行（firewall.ts 纯函数）', () => {
   it('netshShowArgs：规则名带空格保持单 argv（spawnSync/execFile 由 libuv 引号包裹，不经 shell）', () => {
@@ -73,10 +84,13 @@ describe('Windows 防火墙放行（firewall.ts 纯函数）', () => {
     for (const call of calls) expect(call).toContain('windowsHide: true')
   })
 
-  // 真实闭环（win-only）：GitHub windows runner 以管理员运行——netsh add→show→delete 临时命名规则，
-  // 验证 argv 构造（libuv 引号）与 netsh 语法在真机成立。用独立 scratch 规则名，绝不碰生产规则名。
-  const itWin = it.runIf(process.platform === 'win32')
-  itWin('win32 集成：netsh add→show→delete scratch 规则真闭环', async () => {
+  // 真实闭环（win-only + 提权）：GitHub windows runner 以管理员运行——netsh add→show→delete 临时
+  // 命名规则，验证 argv 构造（libuv 引号）与 netsh 语法在真机成立。用独立 scratch 规则名，绝不碰
+  // 生产规则名。**非管理员 shell 必须跳过**：netsh add 新规则会弹 UAC/安全警报，非交互进程无窗口
+  // 可点，命令挂到 15s 子进程超时、再叠加 finally 的 delete 直接超过 20s 测试超时（2026-12-07 本机
+  // 实测；develop 同工具链可复现），而 CI windows runner 恒提权、覆盖不降。
+  const itWinAdmin = it.runIf(process.platform === 'win32' && isElevatedWindows())
+  itWinAdmin('win32 集成：netsh add→show→delete scratch 规则真闭环', async () => {
     const scratch = 'ModelDock (LAN) ci-scratch'
     const addArgs = [
       'advfirewall', 'firewall', 'add', 'rule',

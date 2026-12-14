@@ -39,6 +39,8 @@ export const UI_JS_EDIT = `  var editing = null
   bindKeyToggle('efKey', 'efKeyToggle', function (done) {
     // 编辑壳的提示槽就在左下角：可见 Key 失败别用 toast（会被弹层磨砂遮罩糊住）
     var msg = testlineWriter('efMsg')
+    // 二次确认：明文 Key 一旦显示可被截屏/肩窥；揭示动作本身也会记入审计日志
+    if (!window.confirm(t('显示已保存的明文 Key？该操作会记入审计日志', 'Show the saved key in plaintext? This action is recorded in the audit log'))) { done(false); return }
     api('/service/reveal-key', { method: 'POST', body: JSON.stringify({ id: editing }) })
       .then(function (r) {
         if (r && r.key) { $('#efKey').value = r.key; done(true) }
