@@ -2,10 +2,13 @@ import { localIsoTs } from '../../util/time.js'
 import { t } from '../../util/i18n.js'
 import { AdminCtx, jsonRequestBody, sendError } from '../admin-shared.js'
 import { familyMatchedModels, gatewayPriceResolver, loadPricingOverrides, lookupPriceDetailed } from '../pricing.js'
-import { streamRequestLogDays, summarizeUsageDays, summarizeUsageDaysWithHours, type LogEntry, type RingEntry, type UsageHourBucket } from '../state.js'
+import { pruneRingsToToday, streamRequestLogDays, summarizeUsageDays, summarizeUsageDaysWithHours, type LogEntry, type RingEntry, type UsageHourBucket } from '../state.js'
 
 export async function hLogs(c: AdminCtx): Promise<void> {
   const { rt, req, res } = c
+  // 日志表每日清零（惰性）：先剔除跨天残留再分页——界面时间列只有 HH:MM:SS，跨天条目无从
+  // 辨认日期；历史恒在按天 jsonl 文件（/logs/query 可查），见 pruneRingsToToday
+  pruneRingsToToday(rt)
   const q = new URL(req.url ?? '', 'http://x').searchParams
   const n = Math.min(500, Math.max(1, Number(q.get('n') ?? 50) || 50))
   // 筛选视图：默认=环形缓冲原样（错误请求+控制台操作+后台事件，写入侧已分流）；
