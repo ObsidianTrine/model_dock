@@ -9,6 +9,7 @@ This file records ModelDock's version history. The format follows [Keep a Change
 
 ### Improved
 
+- **Console status refreshes no longer disturb in-progress interactions**: With multi-machine sync enabled, the console periodically refreshes status; each refresh used to repaint the whole "Attach your AI clients" block, the add-service shortcut chips and the route dropdowns — an open dropdown could snap shut and in-progress button states were reset. These blocks are now repainted only when their content actually changes, so routine status refreshes no longer touch the rest of the page.
 - **Request log now shows today only and clears daily**: The console request log used to accumulate from gateway startup, mixing entries from different days while the time column shows no date, making them hard to tell apart. It now shows today's entries only and resets automatically after midnight. Full logs (including successful requests) are still written daily to the logs/ directory and kept for 30 days — search the log files for history.
 
 ### Added

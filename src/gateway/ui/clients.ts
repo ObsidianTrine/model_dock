@@ -3,7 +3,8 @@
  * UI_JS_CLIENTS：客户端接入卡：渲染/接入/改写/环境变量/安装态
  * 片段为模板字面量源文本：ui.ts 按原次序拼装后与拆分前逐字节一致；勿改动片段内换行/转义/次序。
  */
-export const UI_JS_CLIENTS = `  function renderClients() {
+export const UI_JS_CLIENTS = `  var cliLastHtml = ''
+  function renderClients() {
     var el = $('#clients')
     var cnt = document.getElementById('cliCount')
     if (cnt) {
@@ -17,7 +18,7 @@ export const UI_JS_CLIENTS = `  function renderClients() {
     var sorted = view.clients.slice().sort(function (a, b) { return rank(a) - rank(b) })
     var uninstalled = sorted.filter(function (c) { return !c.attached && !c.installed })
     var rows = cliShowUninstalled ? sorted : sorted.filter(function (c) { return rank(c) < 2 })
-    el.innerHTML = rows.map(function (c) {
+    var html = rows.map(function (c) {
       var pill, btn
       var isDirect = c.mode === 'direct'
       if (c.attached) {
@@ -107,6 +108,12 @@ export const UI_JS_CLIENTS = `  function renderClients() {
         ? t('收起未安装的客户端', 'Hide not-installed clients')
         : t('展开未安装的客户端（', 'Show not-installed clients (') + uninstalled.length + t('）', ')')) +
       '</button></div>' : '')
+
+    // 内容没变就跳过重建（svcLastHtml 同款门）：同步 tick 等载荷变化触发全 render() 链时客户端区
+    // 往往没变——整块 innerHTML 重写会重绑全部按钮/下拉，并抹掉展开中的下拉与进行中的按钮态
+    if (html === cliLastHtml) return
+    cliLastHtml = html
+    el.innerHTML = html
 
     var cliMoreBtn = document.getElementById('cliMore')
     if (cliMoreBtn) cliMoreBtn.onclick = function () { cliShowUninstalled = !cliShowUninstalled; renderClients() }

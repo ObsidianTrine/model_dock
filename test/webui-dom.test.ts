@@ -254,6 +254,87 @@ describe('桌面控制台 DOM（happy-dom 挂载）', () => {
     expect(cards[1].textContent).not.toContain('正在使用')
   })
 
+  // 渲染内容门（perf-overview-render-gates）：同步 tick 每 ~2min 刷新 lastTickOkAt 使 overview
+  // 载荷必变、render() 链必跑——clients/chips/路由下拉三块此前无门整块 innerHTML 重写，现在
+  // 内容没变就跳过。用打点属性跨 render 保留证明「未重建」（打点会被 innerHTML 重写抹掉）。
+  const GATE_CLIENT: Record<string, any> = {
+    id: 'claude-code', label: 'Claude Code', installed: true, attached: true, mode: 'gateway',
+    route: null, pinnedProvider: null, followsActive: true, service: 'Alpha 服务', pointing: 'self',
+    detail: '', directSupported: false, clientProfiles: null, clientScope: null, install: null, usedBy: [],
+  }
+  const GATE_SYNC: Record<string, any> = {
+    mode: 'target', paused: false, running: true, targetKind: 'localdir', targetLabel: '同步目录',
+    devid: 'd1', lastAppliedRev: 3, lastPushTs: null, lastPullTs: null, lastError: null,
+    lastConflictTs: null, health: 'ok', consecutiveFailures: 0,
+    lastTickOkAt: '2026-12-14T09:00:00.000+08:00', lastRemoteSeenAt: null, lineageSize: 1,
+  }
+
+  it('渲染内容门：同步 tick 类载荷变化不再整块重建 clients/chips（打点属性跨 render 保留）', async () => {
+    const baseClients = OVERVIEW_FIXTURE.clients
+    const baseSync = OVERVIEW_FIXTURE.sync
+    OVERVIEW_FIXTURE.clients = [GATE_CLIENT]
+    try {
+      mountPage()
+      await flush()
+      const card = document.querySelector('#clients .service') as HTMLElement
+      const chipSel = document.querySelector('#chips .chip') as HTMLElement
+      expect(card).toBeTruthy()
+      card.setAttribute('data-gate-probe', '1')
+      chipSel?.setAttribute('data-gate-probe', '1')
+      // 仅 sync 字段变化（等效真实同步 tick 的载荷变化）：render() 链会跑，但这两块内容没变
+      OVERVIEW_FIXTURE.sync = GATE_SYNC
+      try {
+        vi.advanceTimersByTime(5000)
+        await flush(60)
+        expect(card.getAttribute('data-gate-probe')).toBe('1')
+        expect(chipSel?.getAttribute('data-gate-probe')).toBe('1')
+        // 变化确实被消费：同步 pill 从未配置态翻成已配置态（render 链跑过的正面证据）
+        expect(document.getElementById('syncPillText')?.textContent ?? '').not.toBe('')
+      } finally {
+        OVERVIEW_FIXTURE.sync = baseSync
+      }
+    } finally {
+      OVERVIEW_FIXTURE.clients = baseClients
+    }
+  })
+
+  it('渲染内容门：钉定「实际将切到」标注只写一次，载荷变化走门跳过时不重复叠加、下拉不重建', async () => {
+    const baseClients = OVERVIEW_FIXTURE.clients
+    const baseAutoRoute = OVERVIEW_FIXTURE.gateway.autoRoute
+    OVERVIEW_FIXTURE.clients = [{ ...GATE_CLIENT, route: 'demo', pinnedProvider: 'beta', followsActive: false, service: 'Beta 服务' }]
+    // 钉定未生效形态：真实下一跳 ≠ 钉定项 → 「实际将切到」标注会写到钉定项上（原地 += 追加）
+    OVERVIEW_FIXTURE.gateway.autoRoute = {
+      on: true, failoverOn429: false, autoFallback: true, providerLabel: 'Alpha 服务',
+      source: 'pinned', routeNext: 'beta', routeNextLabel: 'Beta 服务', nextLabel: 'Beta 服务',
+      nextPinnedSkipped: true, forced: 'demo', schedule: null,
+    } as any
+    try {
+      mountPage()
+      await flush()
+      const sel = document.getElementById('autoRouteSel') as HTMLSelectElement
+      expect(sel).toBeTruthy()
+      sel.setAttribute('data-gate-probe', '1')
+      const noteCount = (): number =>
+        (Array.from(sel.options).find((o) => o.value === 'beta')?.textContent ?? '').split('（实际将切到').length - 1
+      expect(noteCount()).toBe(1)
+      OVERVIEW_FIXTURE.sync = GATE_SYNC
+      try {
+        vi.advanceTimersByTime(5000)
+        await flush(60)
+        vi.advanceTimersByTime(5000)
+        await flush(60)
+        // 门跳过路径上标注不得重复叠加（键已带 pin 态，追加只在真实 innerHTML 写之后）
+        expect(noteCount()).toBe(1)
+        expect(sel.getAttribute('data-gate-probe')).toBe('1')
+      } finally {
+        delete OVERVIEW_FIXTURE.sync
+      }
+    } finally {
+      OVERVIEW_FIXTURE.clients = baseClients
+      OVERVIEW_FIXTURE.gateway.autoRoute = baseAutoRoute
+    }
+  })
+
   it('usage-live 定向更新：用量徽标（今日 tokens+花费）与服务卡延迟 span 来自 /usage-live（主载荷不再携带易变字段）', async () => {
     mountPage()
     await flush(60) // pollLive 挂在 load() 链尾（多一跳 fetch），比常规断言多冲几轮微任务
