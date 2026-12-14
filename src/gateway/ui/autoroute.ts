@@ -3,7 +3,13 @@
  * UI_JS_AUTOROUTE：自动路由与「添加服务」浮层：预设挑选、端点/模型/回退块装配
  * 片段为模板字面量源文本：ui.ts 按原次序拼装后与拆分前逐字节一致；勿改动片段内换行/转义/次序。
  */
-export const UI_JS_AUTOROUTE = `  function renderAutoRoute() {
+export const UI_JS_AUTOROUTE = `  // 三块 innerHTML 的内容门（cliLastHtml/svcLastHtml 同款）：同步 tick 等载荷变化走全 render()
+  // 链时这三块内容往往没变，跳过重建不再重置展开中的下拉；curSelLastKey 额外拼 pinNote 态——
+  // 「实际将切到」标注是写完 innerHTML 后对 option 的原地 += 追加，键不带它则标注态翻转时不会重写
+  var inuseLastHtml = ''
+  var routeSelLastKey = ''
+  var curSelLastKey = ''
+  function renderAutoRoute() {
     var sel = document.getElementById('autoRouteSel')
     if (!autoRouteApi || !view) return
     // 无服务时路由控件无意义：路由上行整块隐藏；开关行保留（手机远程是新机扫码导入的入口，开机自启也与服务无关），
@@ -111,7 +117,7 @@ export const UI_JS_AUTOROUTE = `  function renderAutoRoute() {
           '<span class="ollabel">' + t('下一个切换：', 'Next failover: ') + '</span>' +
           '<span class="olvalue' + (ar.nextLabel ? '' : ' warn') + '">' + esc(ar.nextLabel || t('无备用服务', 'no fallback')) + '</span>' +
           '</div>'
-        inuseBar.innerHTML = effHtml
+        if (effHtml !== inuseLastHtml) { inuseLastHtml = effHtml; inuseBar.innerHTML = effHtml }
       } else {
         inuseBar.textContent = ''
         inuseBar.hidden = true
@@ -126,18 +132,24 @@ export const UI_JS_AUTOROUTE = `  function renderAutoRoute() {
       var autoNextOpt = nextAutoLabel ? t('自动 · ', 'Auto · ') + nextAutoLabel : t('自动 · 无备用服务', 'Auto · no fallback')
       // 选项由共用 routeSelectHtml 构建（与手机同步页同源）：自动态占位 + enabled 服务 + 钉定项兜底（被下线也保留一项显示）。
       // 兜底项名字必须用钉定服务自己的名字（routeNextLabel）——旧写法传 nextLabel，钉定未生效时会显示成实际切向的别家服务名
-      sel.innerHTML = routeSelectHtml(view.services || [], autoNextOpt, routeNext, ar.routeNextLabel || routeNext)
-      sel.value = routeNext || ''
-      // 钉定未生效（目标不可用/与主候选相同，真实下一跳 ≠ 钉定项）：在钉定项上如实标注，
-      // 避免「显示钉了 A、实际切了 B」的误读；文案中性——不区分「不可用」与「与主服务相同」两种原因
-      if (routeNext && ar.nextPinnedSkipped) {
-        var pinNote = ar.nextLabel
-          ? ' ' + t('（实际将切到 ', ' (will switch to ') + ar.nextLabel + t('）', ')')
-          : ' ' + t('（实际无可用备用）', ' (no usable fallback)')
-        Array.prototype.forEach.call(sel.options, function (o) {
-          if (o.value === routeNext) o.textContent += pinNote
-        })
+      var selHtml = routeSelectHtml(view.services || [], autoNextOpt, routeNext, ar.routeNextLabel || routeNext)
+      var selKey = selHtml + (routeNext && ar.nextPinnedSkipped ? '\\u0000pin' : '')
+      if (selKey !== routeSelLastKey) {
+        routeSelLastKey = selKey
+        sel.innerHTML = selHtml
+        // 钉定未生效（目标不可用/与主候选相同，真实下一跳 ≠ 钉定项）：在钉定项上如实标注，
+        // 避免「显示钉了 A、实际切了 B」的误读；文案中性——不区分「不可用」与「与主服务相同」两种原因。
+        // 原地 += 追加必须只跟在真实 innerHTML 写之后（键已带 pin 态）：放门外会被每次未变的 render 重复叠加
+        if (routeNext && ar.nextPinnedSkipped) {
+          var pinNote = ar.nextLabel
+            ? ' ' + t('（实际将切到 ', ' (will switch to ') + ar.nextLabel + t('）', ')')
+            : ' ' + t('（实际无可用备用）', ' (no usable fallback)')
+          Array.prototype.forEach.call(sel.options, function (o) {
+            if (o.value === routeNext) o.textContent += pinNote
+          })
+        }
       }
+      sel.value = routeNext || ''
     }
     // 「当前」槽 = 实际使用中的主服务：自动态显示「自动 · X」（X=程序会选的：定时窗口/默认路由），人工选服务=钉定（优先于定时窗口，
     // 持续到选回「自动」）。与「下一个切换」槽各自独立，人工修改优先于程序自动
@@ -145,7 +157,11 @@ export const UI_JS_AUTOROUTE = `  function renderAutoRoute() {
     if (curSel) {
       var forced = ar ? ar.forced : null
       var autoCurOpt = !forced && ar && ar.autoPrimaryLabel ? t('自动 · ', 'Auto · ') + ar.autoPrimaryLabel : t('自动', 'Auto')
-      curSel.innerHTML = routeSelectHtml(view.services || [], autoCurOpt, forced, ar.providerLabel || forced)
+      var curHtml = routeSelectHtml(view.services || [], autoCurOpt, forced, ar.providerLabel || forced)
+      if (curHtml !== curSelLastKey) {
+        curSelLastKey = curHtml
+        curSel.innerHTML = curHtml
+      }
       curSel.value = forced || ''
     }
   }
@@ -158,6 +174,7 @@ export const UI_JS_AUTOROUTE = `  function renderAutoRoute() {
   // （chips 只剩「自定义」，手填 base_url 仍可添加；刷新页面重试）。
   var presetsCache = null
   var presetsPending = null
+  var chipsLastHtml = ''
   function ensurePresets(cb) {
     if (presetsCache !== null) return cb()
     if (!presetsPending) {
@@ -245,6 +262,9 @@ export const UI_JS_AUTOROUTE = `  function renderAutoRoute() {
     html += '<select class="chip" id="moreSel"><option value="">' + t('更多服务…', 'More services…') + '</option>' +
       moreIds.map(function (id) { return '<option value="' + esc(id) + '">' + esc(byId[id].label) + '</option>' }).join('') +
       '</select>'
+    // 内容门：chips 只随预设表与语言变化，render() 链其余触达（同步 tick 类载荷变化）不重建
+    if (html === chipsLastHtml) return
+    chipsLastHtml = html
     $('#chips').innerHTML = html
 
     Array.prototype.forEach.call(document.querySelectorAll('[data-preset]'), function (b) {
