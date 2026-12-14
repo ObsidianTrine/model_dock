@@ -297,7 +297,9 @@ export async function handleAdmin(
     // 带匹配 ETag 的重复请求直接 304（空 body，保留既有头）：省掉每请求原样重发 ~224KB 页体（UI_HTML 实测 229139 字节；Phase 2 最小化后 @2026-10-28）。
     // no-store 由管理面统一策略设置，此处叠 ETag 只做条件请求，不放开 JSON 的缓存策略。
     if (req.headers['if-none-match'] === serveEtag) {
-      res.writeHead(304, { 'content-type': 'text/html; charset=utf-8', etag: serveEtag, 'content-security-policy': CONSOLE_CSP, vary: 'Accept-Encoding' })
+      // 与 200 分支同为 no-cache：304 会更新已存响应的头——带着管理面统一 no-store 回发会把
+      // 浏览器刚存的页体逐出，ETag 条件请求优化逐次失效（review 2026-12-14 P3）
+      res.writeHead(304, { 'content-type': 'text/html; charset=utf-8', etag: serveEtag, 'cache-control': 'no-cache', 'content-security-policy': CONSOLE_CSP, vary: 'Accept-Encoding' })
       res.end()
       return
     }

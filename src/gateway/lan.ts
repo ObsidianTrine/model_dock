@@ -378,7 +378,8 @@ function getMobilePage(): { html: string; etag: string } {
 function serveMobilePage(req: http.IncomingMessage, res: http.ServerResponse): void {
   const { html, etag } = getMobilePage()
   if (req.headers['if-none-match'] === etag) {
-    res.writeHead(304, { 'content-security-policy': CONSOLE_CSP })
+    // no-cache 与 200 分支一致：304 回发管理面统一 no-store 会逐出已存页体（同 admin.ts /ui 304）
+    res.writeHead(304, { 'cache-control': 'no-cache', 'content-security-policy': CONSOLE_CSP })
     res.end()
     return
   }

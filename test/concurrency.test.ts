@@ -26,6 +26,30 @@ describe('concurrency · providerConcurrencyLimit（max_concurrency 归一）', 
   })
 })
 
+describe('concurrency · 排队等待者响应 abort（review 2026-12-14 P3）', () => {
+  it('客户端断开即让位出队，不等满 waitMs；计数不剩幽灵占用', async () => {
+    const r = rt()
+    const s1 = await acquireProviderSlot(r, 'a', 1, 5_000, undefined)
+    const ac = new AbortController()
+    const p2 = acquireProviderSlot(r, 'a', 1, 5_000, ac.signal)
+    await tick()
+    expect(providerConcurrencyStats(r, 'a')).toEqual({ inFlight: 1, queued: 1 })
+    ac.abort()
+    await expect(p2).rejects.toMatchObject({ message: 'aborted' })
+    expect(providerConcurrencyStats(r, 'a').queued).toBe(0)
+    s1.release()
+  })
+
+  it('已授予的槽位不受迟到 abort 影响（授予时摘除监听）', async () => {
+    const r = rt()
+    const ac = new AbortController()
+    const s1 = await acquireProviderSlot(r, 'a', 1, 5_000, ac.signal)
+    ac.abort()
+    expect(providerConcurrencyStats(r, 'a').inFlight).toBe(1) // 槽位仍在手，不被拒绝
+    s1.release()
+  })
+})
+
 describe('concurrency · queueWaitMs（排队等待上限归一）', () => {
   it('缺省 2000；非法值回落缺省；显式值原样', () => {
     expect(queueWaitMs(undefined)).toBe(DEFAULT_QUEUE_WAIT_MS)

@@ -1246,6 +1246,10 @@ export async function forwardWithFailover(
         if (isQuotaError(up.status, drained)) break
         const backoffMs = raMs ?? Math.min(1000 * 2 ** noHeader429Count++, RETRY_AFTER_MAX_WAIT_MS)
         if (backoffMs > 0) await sleepInterruptible(backoffMs, opts.signal)
+        // 被重试吸收的中间 429 同样入海况/熔断记账：重试成功时最终响应记成功并把 errWindow 清零
+        // （不改变熔断结论——429 阈值 5 且每请求至多贡献 1 次），但 rate_429_60m 风暴分桶从此
+        // 看得见「每发必 429、重试才成功」的限流事件——此前该形态 429 率恒 0%（review 2026-12-14 P3）
+        recordOutcome(rt, c.providerId, { ok: false, cls: '429', ms: Date.now() - t0 })
         retries429Left--
         if (!retried429.includes(c.providerId)) retried429.push(c.providerId)
         retrySendT0 = Date.now()

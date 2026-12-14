@@ -42,13 +42,21 @@ function usageQuery(q: URLSearchParams): { days: string[]; fromMs?: number; toMs
   const dateRe = /^\d{4}-\d{2}-\d{2}$/
   const from = q.get('from')
   const to = q.get('to')
+  // 日期合法性（月/日范围）与格式分开校验：\d{2} 正则放行 2026-13-45 这类越界串，Date 构造器
+  // 静默滚转成完全不同的日期——编排侧对账拿到的窗口与请求不符且无报错（review 2026-12-14 P3）
+  const validYmd = (v: string): boolean => {
+    const [y, m, d] = v.split('-').map(Number)
+    const dt = new Date(y, m - 1, d)
+    return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d
+  }
   if (!from && !to) {
     const date = q.get('date') ?? localIsoTs().slice(0, 10)
-    if (!dateRe.test(date)) return { days: [], err: t('usage 参数 date 非法：需为 YYYY-MM-DD（本地日期）', 'Invalid usage date parameter: must be YYYY-MM-DD (local date)') }
+    if (!dateRe.test(date) || !validYmd(date)) return { days: [], err: t('usage 参数 date 非法：需为 YYYY-MM-DD（本地日期）', 'Invalid usage date parameter: must be YYYY-MM-DD (local date)') }
     return { days: [date] }
   }
   const parseBound = (v: string, endOfDay: boolean): number | undefined => {
     if (dateRe.test(v)) {
+      if (!validYmd(v)) return undefined
       const [y, m, d] = v.split('-').map(Number)
       return endOfDay ? new Date(y, m - 1, d, 23, 59, 59, 999).getTime() : new Date(y, m - 1, d).getTime()
     }

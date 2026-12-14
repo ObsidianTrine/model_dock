@@ -26,7 +26,9 @@ export function checkTokenLimits(rt: GatewayRuntime, harnessId: string, now = Da
     st.rpmStart = now
     st.rpmCount = 0
   }
-  if (limits?.rpm != null && st.rpmCount >= limits.rpm) return 'rpm'
+  // 0 = 不限（与 max_concurrency「0/缺省=不限」同仓惯例）：旧实现 0 走 != null 判定恒拦，
+  // 手编 0 按「关闭限额」意图写会把该 harness 整体断供（review 2026-12-14 P3）
+  if (limits?.rpm != null && limits.rpm > 0 && st.rpmCount >= limits.rpm) return 'rpm'
   st.rpmCount += 1
   rolloverDay(st, now)
   // daily_tokens 口径分流：ephemeral 的限额来自 provision max_daily_tokens，编排器传的预算是
@@ -34,7 +36,7 @@ export function checkTokenLimits(rt: GatewayRuntime, harnessId: string, now = Da
   // 读大头场景于预算远未烧到时提前 429（transient 重试烧钱环）；显式配置 harness（config.toml
   // limits）沿用总口径历史语义不动。
   const dayUsage = rt.ephemeral.has(harnessId) ? st.dayBillableTokens : st.dayTokens
-  if (limits?.daily_tokens != null && dayUsage >= limits.daily_tokens) return 'daily_tokens'
+  if (limits?.daily_tokens != null && limits.daily_tokens > 0 && dayUsage >= limits.daily_tokens) return 'daily_tokens'
   return null
 }
 

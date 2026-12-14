@@ -33,9 +33,16 @@ export function showOutputIndicatesRule(code: number, output: string, ruleName: 
 
 /** PowerShell 广谱查询脚本（纯函数）：该 exe 是否已有任一启用的入站 Allow 规则
  *  （覆盖用户在「允许应用通过防火墙」手动加过的机器）。exit 0=有，1=无。 */
+/** PowerShell 单引号串转义（'' 成对）：exePath 来自本机 execPath，Windows 用户名带撇号
+ *  （O'Brien 类真实常见姓氏）时裸拼会提前终结 PS 字符串——状态查询恒误报 missing、
+ *  一键放行必失败（review 2026-12-14 P3） */
+function psq(s: string): string {
+  return s.replace(/'/g, "''")
+}
+
 export function psAnyAllowScript(exePath: string): string {
   return (
-    `$f=Get-NetFirewallApplicationFilter -Program '${exePath}' -ErrorAction SilentlyContinue | ` +
+    `$f=Get-NetFirewallApplicationFilter -Program '${psq(exePath)}' -ErrorAction SilentlyContinue | ` +
     `Get-NetFirewallRule -ErrorAction SilentlyContinue | ` +
     `Where-Object {$_.Enabled -and $_.Direction -eq 'In' -and $_.Action -eq 'Allow'}; if($f){exit 0}else{exit 1}`
   )
@@ -47,7 +54,8 @@ export function psElevateAllowScript(ruleName: string, exePath: string): string 
   const cmdline =
     `netsh advfirewall firewall delete rule name="${ruleName}" >nul 2>&1 & ` +
     `netsh advfirewall firewall add rule name="${ruleName}" dir=in action=allow program="${exePath}" enable=yes profile=any remoteip=localsubnet`
-  return `Start-Process -FilePath 'cmd.exe' -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList '/C ${cmdline}'`
+  // 整条 cmdline 嵌在 PS 单引号串里：撇号路径经 psq 成对转义后才不会提前终结外层串
+  return `Start-Process -FilePath 'cmd.exe' -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList '/C ${psq(cmdline)}'`
 }
 
 /** 是否参与防火墙规则管理：win32 且 SEA exe（execPath 名以 modeldock 开头，与 cli.ts isSEA 同口径） */

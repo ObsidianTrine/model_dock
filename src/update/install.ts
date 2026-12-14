@@ -361,6 +361,13 @@ export async function cleanOldVersions(execPath: string): Promise<string[]> {
     const norm = c.replace(/\\/g, '/')
     if (norm === execPath.replace(/\\/g, '/')) continue
     try {
+      // 先 stat 再删：force:true 让「本来就不存在」也 rm 成功并计入 removed，
+      // update --clean 据此逐条打印「已清理」会列出从未存在的幽灵路径（review 2026-12-14 P3）
+      await fsp.access(c)
+    } catch {
+      continue // 不存在：无可清理，不算已清理
+    }
+    try {
       await fsp.rm(c, { recursive: true, force: true })
       removed.push(c)
     } catch {

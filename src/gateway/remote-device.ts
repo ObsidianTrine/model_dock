@@ -175,7 +175,9 @@ export async function hSyncRequestRemote(c: AdminCtx): Promise<void> {
   // B 机发起：向选中的附近电脑敲门并后台轮询授权，立即返回 requestId 供前端轮询
   const b = await jsonRequestBody(req)
   try {
-    const ips = Array.isArray(b.ips) ? (b.ips as unknown[]).filter((x): x is string => typeof x === 'string' && x.trim() !== '').map((x) => x.trim()) : []
+    // 只放行 IP/主机名字符集：ips 原样拼进 `http://${ip}:${port}/...`，无白名单时路径/查询
+    // 字符可改写实际请求目标（admin 门内调用方，健壮性收口不涉跨权限边界）（review 2026-12-14 P3）
+    const ips = Array.isArray(b.ips) ? (b.ips as unknown[]).filter((x): x is string => typeof x === 'string' && /^[0-9a-zA-Z.:-]+$/.test(x.trim())).map((x) => x.trim()) : []
     const port = Number(b.port)
     if (!ips.length || !Number.isInteger(port) || port <= 0 || port > 65535) {
       throw new Error(t('目标电脑参数不完整', 'Invalid target computer'))
