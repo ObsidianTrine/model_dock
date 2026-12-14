@@ -107,6 +107,11 @@ export interface UsageTodayView {
   tokens: { input: number; output: number; cache_read: number; cache_creation: number }
   cost: UsageCost | null
   unpriced_models: string[] | null
+  /** 家族匹配计价的模型（查询名 → 命中目录 id，牌价估算口径）：cost 计了价但单价来自家族
+   *  匹配而非精确命中，UI 据此标「按 X 牌价估算」。路由层注入 registry（调用方传参——本
+   *  模块只引 pricing-core 纯叶，不能回拖 gateway/pricing），按窗口内 by_model 键过滤后落此。
+   *  可选字段：旧消费方/未传参时缺省不破。 */
+  estimated_models?: Record<string, string> | null
   /** 按服务分桶的今日用量（服务卡徽标与用量弹层的数据源）；键 = provider id。 */
   by_provider: Record<string, UsageTodayProviderRow>
 }
@@ -157,10 +162,19 @@ function usageTodayAdd(entry: LogEntry): void {
 }
 
 /** 今日用量视图（overview 构建用；失败/空目录返回零值视图，不抛）。 */
-export function usageTodayView(): UsageTodayView {
+export function usageTodayView(estimated?: Record<string, string>): UsageTodayView {
   try {
     const { date, acc } = ensureTodayTracker()
     const s = acc.summary()
+    // 家族匹配透明化：调用方（路由层，能引 gateway/pricing）传 registry，按窗口内 by_model
+    // 键过滤——聚合时 resolver 逐条过价，窗口内家族命中必然在册
+    const estimatedModels: Record<string, string> = {}
+    if (estimated) {
+      for (const m of Object.keys(s.by_model)) {
+        const hit = estimated[m]
+        if (hit) estimatedModels[m] = hit
+      }
+    }
     // 按服务拼行：requests 取 by_provider 计数（含失败），tokens/cost 取分桶（只计成功）；
     // 成本未注入查价器（CLI 直用场景）时 cost 记 0——徽标由 requests=0 兜底不显示
     const byProvider: Record<string, UsageTodayProviderRow> = {}
@@ -183,6 +197,7 @@ export function usageTodayView(): UsageTodayView {
       tokens: s.tokens,
       cost: s.cost,
       unpriced_models: s.unpriced_models,
+      estimated_models: Object.keys(estimatedModels).length ? estimatedModels : null,
       by_provider: byProvider,
     }
   } catch {
@@ -429,6 +444,10 @@ export interface UsageSummary {
   cost: UsageCost | null
   /** 注入 resolver 时：命中过但查不到单价的模型名（成本按 $0 计，提醒补 pricing.json） */
   unpriced_models: string[] | null
+  /** 家族匹配计价的模型（查询名 → 命中目录 id，牌价估算口径）。本模块不产出（resolver 是
+   *  黑盒、不引 gateway/pricing）——路由层聚合后按 by_model 键过滤 familyMatchedModels()
+   *  附回。可选字段：旧消费方/旧聚合产物不带此键不破。 */
+  estimated_models?: Record<string, string> | null
   /** 命中条目的首尾时间戳（原样 ISO 字符串；空集为 null） */
   window: { first: string | null; last: string | null }
 }

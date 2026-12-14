@@ -147,7 +147,8 @@ describe('MCP 盘点扫描（scanMcpServers）', () => {
     expect(loc.envKeys).toEqual(['TOKEN_ENV'])
     const rem = r.entries.find((e) => e.name === 'rem')!
     expect(rem.transport).toBe('http')
-    expect(JSON.stringify(r)).not.toContain('tv')
+    // 只对 entries 断言值不泄漏：裸子串 'tv' 会被 macOS 随机临时目录路径误伤（CI 实证）
+    expect(JSON.stringify(r.entries)).not.toContain('"tv"')
   })
 
   it('单源损坏不击穿其他来源：错误带文件路径，其余条目照常', async () => {

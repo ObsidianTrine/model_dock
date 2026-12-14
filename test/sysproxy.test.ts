@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import fs from 'node:fs'
+import path from 'node:path'
 import {
   parseRegProxyEnabled,
   parseRegProxyServer,
@@ -106,5 +108,17 @@ describe('resolveUpdateProxyUrl（解析链与逃生口）', () => {
     const r = await resolveUpdateProxyUrl({ ALL_PROXY: 'socks5://c:3' })
     // 结果可能是 null（无系统代理）或系统 HTTP 代理，但绝不会是 SOCKS——undici ProxyAgent 不支持
     expect(r ?? '').not.toMatch(/^socks/i)
+  })
+})
+
+// 2026-12 Windows 闪黑窗同因防线：更新预取在网关守护进程内跑，守护进程无控制台，
+// scutil/reg 子进程 spawn 不带 windowsHide 会当场弹黑控制台窗（firewall.ts 同款根因）。
+describe('sysproxy.ts 子进程调用 windowsHide 门禁', () => {
+  it('全部 execFileP 调用带 windowsHide:true（宿主进程无控制台，不藏则闪黑窗）', () => {
+    const src = fs.readFileSync(path.resolve(process.cwd(), 'src', 'util', 'sysproxy.ts'), 'utf8')
+    const code = src.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '')
+    const calls = code.match(/execFileP\((?:[^()]|\([^()]*\))*\)/g) ?? []
+    expect(calls.length).toBeGreaterThan(0)
+    for (const call of calls) expect(call).toContain('windowsHide: true')
   })
 })
