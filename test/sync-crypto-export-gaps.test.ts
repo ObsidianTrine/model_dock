@@ -15,6 +15,7 @@ import {
 } from '../src/sync/crypto.js'
 import { ENVELOPE_FMT, SYNCDOC_FMT, type Syncdoc } from '../src/sync/types.js'
 import { exportFileName, previewImport, reportOfDoc } from '../src/sync/exportImport.js'
+import { keysFromState, keysToCache } from '../src/sync/runtime.js'
 
 /**
  * 测试盲区补齐：src/sync/crypto.ts 与 src/sync/exportImport.ts 错误分支（2026-10-29 全量 coverage 实测圈出）。
@@ -182,4 +183,15 @@ describe('previewImport / reportOfDoc 缺口补齐', () => {
   it('exportFileName 冒烟：默认参数（当前时刻）也产出合法文件名', () => {
     expect(exportFileName()).toMatch(/^modeldock-config-\d{8}-\d{6}\.msync$/)
   })
+})
+
+// 缓存密钥的派生迭代数随 sync.json 走（review 2026-12-14 P3）：旧缓存丢 iter，版本调升全局
+// PBKDF2 迭代数后，旧缓存派生的信封会谎报新迭代数 → 其他机器按新值派生 verifier 恒失配
+it('keysToCache/keysFromState 保留派生迭代数', () => {
+  const keys = deriveSyncKeys('iter-pass', Buffer.alloc(16, 3), Buffer.alloc(32, 4))
+  expect(keys.iter).toBe(pbkdf2IterCurrent())
+  const cache = keysToCache(keys)
+  expect(cache.iter).toBe(keys.iter)
+  const back = keysFromState({ key: cache } as never)
+  expect(back.iter).toBe(keys.iter)
 })

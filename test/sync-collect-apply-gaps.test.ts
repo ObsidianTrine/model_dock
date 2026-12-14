@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
-import { fakeHome } from './helpers.js'
+import { fakeHome, waitFor } from './helpers.js'
 import { loadConfig, saveConfig } from '../src/config/store.js'
 import { getSecret, makeKeyRef } from '../src/config/secrets.js'
 import { atomicWrite, readTextIfExists } from '../src/util/fsx.js'
-import { presetsJsonPath } from '../src/util/paths.js'
+import { logsDir, presetsJsonPath } from '../src/util/paths.js'
+import { localIsoTs } from '../src/util/time.js'
 import { applySyncdoc, collectSyncdoc } from '../src/sync/collect.js'
 import { SYNCDOC_FMT, type Syncdoc } from '../src/sync/types.js'
 import type { Config } from '../src/config/types.js'
@@ -199,4 +200,39 @@ describe('applySyncdoc 应用侧缺口', () => {
       h.restore()
     }
   })
+})
+
+// plain 内联 key 的同步外发审计（review 2026-12-14 P3）：旧实现 plain 分支绕过 getSecret 零审计，
+// 且 dedupe 不带 provider 维度——两个服务引用同值 key 时同 tick 只记一条，查「key 从哪个服务
+// 外泄」漏数。现在恒经 getSecret（审计面已换哨兵 target，明文不落盘），dedupe 带 provider 维度
+it('plain 内联 key 随包外发恒记审计（哨兵 target），dedupe 带 provider 维度', async () => {
+  const h = fakeHome()
+  try {
+    await saveConfig({
+      version: 1,
+      security: { store: 'file' },
+      providers: {
+        pa: { base_url: 'https://a.example.com', protocol: 'anthropic', auth_style: 'bearer', key_ref: 'sk-SAME-PLAIN-KEY-0001' },
+        pb: { base_url: 'https://b.example.com', protocol: 'openai', auth_style: 'bearer', key_ref: 'sk-SAME-PLAIN-KEY-0001' },
+      },
+      profiles: {},
+      harness: {},
+    })
+    const doc = (await collectSyncdoc()).doc
+    expect(Object.keys(doc.data.providers).sort()).toEqual(['pa', 'pb'])
+    let lines: Array<Record<string, unknown>> = []
+    await waitFor(() => {
+      const f = path.join(logsDir(), `audit-${localIsoTs().slice(0, 10)}.jsonl`)
+      lines = fs.existsSync(f)
+        ? fs.readFileSync(f, 'utf8').split('\n').filter((l) => l.trim() !== '').map((l) => JSON.parse(l) as Record<string, unknown>)
+        : []
+      return lines.filter((e) => e.op === '读取密钥').length >= 2
+    })
+    const reads = lines.filter((e) => e.op === '读取密钥')
+    expect(reads).toHaveLength(2)
+    for (const e of reads) expect(e.target).toBe('(plain-inline)')
+    expect(fs.readFileSync(path.join(logsDir(), `audit-${localIsoTs().slice(0, 10)}.jsonl`), 'utf8')).not.toContain('sk-SAME-PLAIN-KEY-0001')
+  } finally {
+    h.restore()
+  }
 })

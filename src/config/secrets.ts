@@ -469,7 +469,7 @@ export const dpapiCipher: FileCipher = {
     )
     if (entries.length === 0) return raw
     const outs = await dpapiBatch(DPAPI_ENC, entries.map(([, v]) => Buffer.from(v, 'utf8').toString('base64')))
-    if (outs.length < entries.length) {
+    if (outs.length !== entries.length) {
       throw new SecretsError(
         t('DPAPI 加密表行数与输入不匹配（{got}/{want}），secrets.json 可能未完整加密', 'DPAPI encrypt output line count ({got}/{want}) does not match input; secrets.json may be incompletely encrypted', { got: String(outs.length), want: String(entries.length) }),
         t('请重新写入密钥后重试', 'Re-set your keys and retry')
@@ -486,7 +486,7 @@ export const dpapiCipher: FileCipher = {
     for (const [k, v] of Object.entries(raw)) dec[k] = typeof v === 'string' ? v : ''
     if (encs.length === 0) return dec
     const outs = await dpapiBatch(DPAPI_DEC, encs.map(([, v]) => v.slice(DPAPI_PREFIX.length)))
-    if (outs.length < encs.length) {
+    if (outs.length !== encs.length) {
       throw new SecretsError(
         t('DPAPI 解密表行数与输入不匹配（{got}/{want}），secrets.json 可能已损坏', 'DPAPI decrypt output line count ({got}/{want}) does not match input; secrets.json may be corrupted', { got: String(outs.length), want: String(encs.length) }),
         t('可备份后删除该文件，各密钥重新设置', 'Back it up, delete it, and re-set your keys')
@@ -871,6 +871,9 @@ function auditSecretOp(input: {
     if (input.dedupeToken) {
       if (secretAuditSeen.has(input.dedupeToken)) return
       secretAuditSeen.add(input.dedupeToken)
+      // 防刷集合上限：长驻 daemon + key 轮换下条目单调增长（key 轮换会换新指纹键），
+      // 超限整表清空回到「每键首见再记」——审计多条 vs 内存无界，取前者可恢复
+      if (secretAuditSeen.size > 1000) secretAuditSeen.clear()
     }
     const err = input.ok || input.err == null ? undefined : input.err instanceof Error ? input.err.message : String(input.err)
     appendAuditLog({
@@ -961,6 +964,9 @@ export async function getSecret(ref: string, opts?: SecretAccessOpts): Promise<s
       ok: false,
       err: e,
       opts,
+      // 失败路径同享 dedupe：同步 tick 分钟级周期遇钥匙环锁定/条目缺失时不再每 tick 刷一条
+      //（首个失败条目已带可排查 err；恢复成功后指纹变化自然再记）
+      dedupeToken: opts.dedupe ? `${opts.dedupe}:failed` : undefined,
     })
     throw e
   }
@@ -1042,30 +1048,39 @@ export async function setSecretsBatch(
   if (process.env.MODELRDOCK_FAKE_HOME && (backend === 'keychain' || backend === 'secret-service')) {
     backend = 'file'
   }
-  const auditAll = (ok: boolean, err?: unknown) => {
-    for (const [id, val] of Object.entries(entries)) {
-      const via = opts?.via ? `，${opts.via}` : ''
-      const viaEn = opts?.via ? `, ${opts.via}` : ''
-      auditSecretOp({
-        op: '写入密钥',
-        op_en: 'Write secret',
-        target: id,
-        detail: ok ? `fp=${secretFingerprint(val)}，backend=${backend}${via}` : `backend=${backend}${via}`,
-        detail_en: ok ? `fp=${secretFingerprint(val)}, backend=${backend}${viaEn}` : `backend=${backend}${viaEn}`,
-        ok,
-        err,
-        opts,
-      })
-    }
+  const auditOne = (id: string, val: string, ok: boolean, err?: unknown) => {
+    const via = opts?.via ? `，${opts.via}` : ''
+    const viaEn = opts?.via ? `, ${opts.via}` : ''
+    auditSecretOp({
+      op: '写入密钥',
+      op_en: 'Write secret',
+      target: id,
+      detail: ok ? `fp=${secretFingerprint(val)}，backend=${backend}${via}` : `backend=${backend}${via}`,
+      detail_en: ok ? `fp=${secretFingerprint(val)}, backend=${backend}${viaEn}` : `backend=${backend}${viaEn}`,
+      ok,
+      err,
+      opts,
+    })
   }
+  const auditAll = (ok: boolean, err?: unknown) => {
+    for (const [id, val] of Object.entries(entries)) auditOne(id, val, ok, err)
+  }
+  // 外部后端并发写的失败归属（id → 各自错误）：Promise.all 一票否决时，已成功落钥匙环的
+  // 条目不能跟着记 ok:false——事后查账会把成功条目当缺失（review 2026-12-14 P3）
+  const perIdErr = new Map<string, unknown>()
   try {
     if (backend === 'keychain' || backend === 'secret-service') {
       // 各条目互不相依，并发写入——原串行 for-await 下 N 把 key = N 次 security/secret-tool spawn
       // 逐个等（每次几十 ms～秒级），多机同步 pull 在 config 锁内的持锁时长随条目数线性放大
       await Promise.all(
         Object.entries(entries).map(async ([id, val]) => {
-          await setExternal(backend, id, val)
-          refs[id] = makeKeyRef(backend, id)
+          try {
+            await setExternal(backend, id, val)
+            refs[id] = makeKeyRef(backend, id)
+          } catch (e) {
+            perIdErr.set(id, e)
+            throw e
+          }
         })
       )
     } else {
@@ -1078,7 +1093,17 @@ export async function setSecretsBatch(
       })
     }
   } catch (e) {
-    auditAll(false, e)
+    if (backend === 'keychain' || backend === 'secret-service') {
+      // 部分成功口径：已写入（refs 有值）记成功，per-id 失败记各自错误，其余（被 all 短路
+      // 未开始/未完成）记整批错误。已写入的 key 重试时 -U 覆盖，无实害
+      for (const [id, val] of Object.entries(entries)) {
+        if (perIdErr.has(id)) auditOne(id, val, false, perIdErr.get(id))
+        else if (refs[id]) auditOne(id, val, true)
+        else auditOne(id, val, false, e)
+      }
+    } else {
+      auditAll(false, e) // file 整表原子写：要么全成要么全没写
+    }
     throw e
   }
   auditAll(true)

@@ -97,7 +97,10 @@ export async function cliVersion(cmd: string, id: string, timeoutMs = 5000): Pro
     })
   })
   const ver = /(\d+\.\d+\.\d+)/.exec(out)?.[1]
-  if (useMemo) verMemo.set(cmd, { at: Date.now(), ver })
+  // 失败（探测出错/输出无版本号）不入缓存：Windows 下 .cmd shim 被升级器短暂改名/杀毒扫描
+  // 占用属瞬态，缓存 60s 会把「读不到版本」钉满一个 TTL，planAttach 全程走旧版回退档，
+  // 来回重接在客户端配置里反复互写两代形态（review 2026-12-14 P3）
+  if (useMemo && ver) verMemo.set(cmd, { at: Date.now(), ver })
   return ver
 }
 

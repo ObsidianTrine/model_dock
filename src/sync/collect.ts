@@ -75,14 +75,24 @@ export async function collectSyncdoc(
     Object.entries(cfg.providers).map(async ([id, p]) => {
       const { scheme } = parseKeyRef(p.key_ref)
       if (scheme === 'env') return { id, p, kind: 'env' as const }
+      // plain 分支不再绕过 getSecret：明文内联 Key 同样随载荷外发，此前零审计留痕（sync-export
+      // 恒审计承诺漏一块）；getSecret 审计面已对 plain 换哨兵 target，明文不落盘。
+      // dedupe 带 provider 维度：两个服务引用同值 key（撞同指纹）时各自留痕——「key 从哪个服务
+      // 外泄」的查账口径（review 2026-12-14 P3）。空 plain 走旧口径（'' = 未配置，无外发不审计）
       const plain = scheme === 'plain'
-        ? p.key_ref
+        ? p.key_ref === ''
+          ? ''
+          : await getSecret(p.key_ref, {
+              purpose: { zh: '同步外发（多机同步载荷）', en: 'sync export (multi-machine sync payload)' },
+              via: 'sync collect',
+              dedupe: `sync-collect:${id}`,
+            })
         : await getSecret(p.key_ref, {
             // 明文出口（随同步载荷发往其他机器/云端）：记读取审计；dedupe 防分钟级 tick 刷屏
             //（同 key 只记一条，轮换后指纹变了会再记）
             purpose: { zh: '同步外发（多机同步载荷）', en: 'sync export (multi-machine sync payload)' },
             via: 'sync collect',
-            dedupe: 'sync-collect',
+            dedupe: `sync-collect:${id}`,
           })
       if (plain === null || plain === '') return { id, p, kind: 'missing' as const }
       return { id, p, kind: 'ok' as const, plain }

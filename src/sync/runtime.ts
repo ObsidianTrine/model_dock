@@ -19,6 +19,9 @@ export function keysFromState(state: SyncState): SyncKeys {
     macKey: Buffer.from(k.macKey, 'base64'),
     salt: Buffer.from(k.salt, 'base64'),
     hkdfSalt: Buffer.from(k.hkdfSalt, 'base64'),
+    // 迭代数还原：缓存密钥 seal 信封的 kdf.iter 记派生真值（旧缓存无字段 → undefined →
+    // seal 落当前全局值，与升级前行为一致）
+    ...(k.iter != null ? { iter: k.iter } : {}),
   }
 }
 
@@ -30,6 +33,8 @@ export function keysToCache(keys: SyncKeys): SyncKeyCache {
     encKey: keys.encKey.toString('base64'),
     macKey: keys.macKey.toString('base64'),
     verifier: syncVerifier(keys.macKey),
+    // 派生迭代数随缓存走（无值=旧派生路径，seal 时落当前全局值——与既有行为一致）
+    ...(keys.iter != null ? { iter: keys.iter } : {}),
   }
 }
 
