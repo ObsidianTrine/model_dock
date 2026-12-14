@@ -5,17 +5,24 @@
 
 This file records ModelDock's version history. The format follows [Keep a Changelog](https://keepachangelog.com/en-US/1.1.0/).
 
-## [Unreleased]
+## [1.9.2] - 2026-12-14
+
+Key-operation auditing and leak guards ship; usage estimates get more accurate and transparent for private alias models; quieter console refreshes and a Windows experience fix.
 
 ### Improved
 
 - **Console status refreshes no longer disturb in-progress interactions**: With multi-machine sync enabled, the console periodically refreshes status; each refresh used to repaint the whole "Attach your AI clients" block, the add-service shortcut chips and the route dropdowns — an open dropdown could snap shut and in-progress button states were reset. These blocks are now repainted only when their content actually changes, so routine status refreshes no longer touch the rest of the page.
 - **Request log now shows today only and clears daily**: The console request log used to accumulate from gateway startup, mixing entries from different days while the time column shows no date, making them hard to tell apart. It now shows today's entries only and resets automatically after midnight. Full logs (including successful requests) are still written daily to the logs/ directory and kept for 30 days — search the log files for history.
+- **Usage estimates for private alias models no longer flat $0**: private deployment aliases like `hs-deepseek-flash-latest` previously always missed the exact price lookup — spend counted as $0 with no pricing hint; the lookup now falls back to **family matching**, estimating with the pricing of a same-family model and annotating "estimated at X's list price" in the usage dialog and today badge, so the basis is visible at a glance. Models still without any price get a pointer to add one via `pricing.json`.
 
 ### Added
 
 - **Every API key operation is now audited, so leaks are traceable**: each key write, delete, and any read where the plaintext leaves ModelDock (direct-mode attach writing client configs, multi-machine sync export, etc.) lands in the operations audit log (`logs/audit-*.jsonl`) — when, which key (only a fingerprint code is recorded, **never the plaintext**), what for, and whether it came from the CLI or the background. Routine forwarding reads are not recorded (high-frequency and meaningless for leak detection); sync export records each unique key once instead of flooding the log. If a key leak is suspected, look it up by fingerprint to see when it was written and through which path it was read out.
 - **Plaintext reveal and command-line key input are now guarded**: the console's edit-service 👁 button asks for confirmation before showing the saved key in plaintext (and the reveal itself is audited); `modeldock provider set-key --key <literal>` prints a leak warning (a literal key lands in shell history and the process list) and suggests `--key -` (stdin) or `--key-env` (environment variable) instead.
+
+### Fixed
+
+- **Console refreshes no longer flash a black console window on Windows**: with multi-machine sync or the phone console enabled, refreshing the page used to pop up a black console window for a split second (the firewall status query spawned PowerShell without a hide-window option); background queries no longer surface a host window, and the UAC prompt needed for firewall allow still appears as before.
 
 ## [1.9.1] - 2026-12-03
 
@@ -777,7 +784,8 @@ ModelDock's first public release: bring every AI client's upstream configuration
 [1.8.3]: https://github.com/ObsidianTrine/model_dock/compare/v1.8.2...v1.8.3
 [1.8.2]: https://github.com/ObsidianTrine/model_dock/compare/v1.8.1...v1.8.2
 [1.8.1]: https://github.com/ObsidianTrine/model_dock/compare/v1.8.0...v1.8.1
-[Unreleased]: https://github.com/ObsidianTrine/model_dock/compare/v1.9.1...HEAD
+[Unreleased]: https://github.com/ObsidianTrine/model_dock/compare/v1.9.2...HEAD
+[1.9.2]: https://github.com/ObsidianTrine/model_dock/compare/v1.9.1...v1.9.2
 [1.9.1]: https://github.com/ObsidianTrine/model_dock/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/ObsidianTrine/model_dock/compare/v1.8.3...v1.9.0
 [1.8.0]: https://github.com/ObsidianTrine/model_dock/compare/v1.7.3...v1.8.0
