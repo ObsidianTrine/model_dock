@@ -5,6 +5,12 @@
 
 This file records ModelDock's version history. The format follows [Keep a Changelog](https://keepachangelog.com/en-US/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- **Multi-machine sync "Stalled" no longer misreports ordinary quiet as a fault**: "activity from other members" was previously only recorded when a member pushed config changes — while the other machine sat idle (no changes, or powered off) its activity timestamp froze, so this machine would keep an amber "Stalled" badge up indefinitely (e.g. 3 days without changes on the other end showed "stalled for 3 days") even though the link was perfectly fine. Two corrections: ① every machine now periodically writes its own liveness back to the sync target while idle (about once every 5 minutes), so "activity from other members" reflects whether members are online rather than "when the last change was"; ② "Stalled" no longer turns the sync toggle amber (back to green "On") — details live only in the panel's link-health row, so ordinary quiet such as the other machine being off or a holiday no longer looks like a failure. The link-health wording now lists both possibilities: the other machine may be offline, or the drive client may not be syncing.
+
 ## [1.9.2] - 2026-12-14
 
 Key-operation auditing and leak guards ship; usage estimates get more accurate and transparent for private alias models; quieter console refreshes and a Windows experience fix.

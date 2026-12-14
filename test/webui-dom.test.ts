@@ -2096,23 +2096,23 @@ describe('多机同步链路健康（sync-link-health）', () => {
     ;(document.getElementById('syncCaret') as HTMLElement).click()
   }
 
-  it('停滞态：pill warn「停滞」+ 健康行指认网盘客户端；warn 态 pill 保绿只进健康行（Q2 拍板）；成员对象条目去重', async () => {
+  it('停滞态降级（B 案）：pill 保绿「开」只进健康行（2026-12-14 拍板）；健康行列对端不在线/网盘两种可能 + 分钟数；成员对象条目去重', async () => {
     const restore = stubSyncHealth()
     const baseSync = OVERVIEW_FIXTURE.sync
     try {
       const syncBase = { mode: 'target', paused: false, lastAppliedRev: 7, targetLabel: '~/drive/modeldock-test', devid: 'mdksync_own', lastPushTs: '2026-12-02T01:41:00.000Z', lastPullTs: '2026-12-02T01:23:00.000Z', lastConflictTs: null, lastError: null }
-      // stalled：琥珀 pill「停滞」；健康行琥珀点 + 指认网盘客户端 + 分钟数
+      // stalled：pill 保绿「开」（琥珀退出 pill，详情只在面板健康行）；健康行指认两种可能 + 分钟数
       OVERVIEW_FIXTURE.sync = { ...syncBase, health: 'stalled', consecutiveFailures: 0, lastRemoteSeenAt: new Date(Date.now() - 12 * 60_000).toISOString(), lastTickOkAt: '2026-12-02T01:41:00.000Z', lineageSize: 3 }
       mountPage()
       await flush()
-      expect((document.getElementById('syncPillText') as HTMLElement).textContent).toContain('多机同步 · 停滞')
-      expect((document.getElementById('syncPill') as HTMLElement).className).toContain('warn')
+      expect((document.getElementById('syncPillText') as HTMLElement).textContent).toContain('多机同步 · 开')
+      expect((document.getElementById('syncPill') as HTMLElement).className).toContain('ok')
       openPanel()
       await flush()
       const body = document.getElementById('syncPanelBody') as HTMLElement
       expect(body.textContent).toContain('链路健康')
       expect(body.textContent).toContain('停滞')
-      expect(body.textContent).toContain('网盘客户端可能没有在同步')
+      expect(body.textContent).toContain('对方可能不在线，或网盘客户端没有在同步')
       expect(body.textContent).toContain('12 分钟')
       expect(body.textContent).toContain('MacBook-Pro-3（本机）') // 对象条目读 name + 本机标记
       expect(body.textContent).toContain('WIN-G5XK2')

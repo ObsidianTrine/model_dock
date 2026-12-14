@@ -63,6 +63,9 @@ export interface SyncState {
   lastRemoteSeenAt: string | null
   /** 最近读到的谱系成员数（devices 登记；>1 才参与停滞判定——单机无远端参照） */
   lineageSize: number | null
+  /** 空闲 presence 心跳（sync-presence-heartbeat 2026-12-14）：最近一次空闲态把本机 lastSeenAt
+   *  写回 manifest 的时刻（PRESENCE_MIN_MS 节流锚点；推送/pull 路径不写此字段） */
+  lastPresenceAt: string | null
 }
 
 export function emptySyncState(): SyncState {
@@ -85,6 +88,7 @@ export function emptySyncState(): SyncState {
     consecutiveFailures: 0,
     lastRemoteSeenAt: null,
     lineageSize: null,
+    lastPresenceAt: null,
   }
 }
 

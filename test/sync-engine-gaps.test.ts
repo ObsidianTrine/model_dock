@@ -758,6 +758,64 @@ describe('链路健康（sync-link-health）', () => {
     expect((await syncStatus()).health).toBe('ok') // 不判停滞
   })
 
+  it('空闲 presence 心跳（2026-12-14 停滞误报根治）：tick 空闲也节流刷新本机 lastSeenAt；对端心跳进场后不再判停滞', async () => {
+    newHome()
+    await seedBase()
+    const dir = await newTargetDir()
+    await setupSyncTarget({ kind: 'localdir', dir }, 'pw-beat', { backend: 'file' })
+    const st0 = await readSyncState()
+    const target = createLocaldirTarget(dir)
+    const other = 'mdksync_other'
+    const staleTs = new Date(Date.now() - 3 * 86_400_000).toISOString()
+    // 两成员谱系：manifest 由「对面」3 天前最后推送——按旧逻辑本机会恒报「停滞 3 天」
+    await target.writeManifest(
+      {
+        rev: 6, ts: staleTs, byDevid: other, blobRef: `blobs/6-${other}.msync`,
+        devices: { [other]: { name: 'WIN-G5XK2', lastSeenAt: staleTs, rev: 6 }, [st0!.devid]: { name: st0!.deviceName || st0!.devid, lastSeenAt: staleTs, rev: 5 } },
+      },
+      1
+    )
+    const { collectSyncdoc } = await import('../src/sync/collect.js')
+    const { hashDoc } = await import('../src/sync/runtime.js')
+    const { doc: curDoc } = await collectSyncdoc()
+    await updateSyncState({ lastAppliedRev: 6, lastSyncedHash: hashDoc(curDoc) }) // 真实基线：本地无未推改动
+    // tick1：idle → 心跳把本机 lastSeenAt 刷到「现在」，rev/ts/byDevid 原样带过（presence≠内容改动）
+    expect(await safeSyncTick()).toBe('idle')
+    const m1 = await target.readManifest()
+    const mine = ((m1?.devices ?? {}) as Record<string, unknown>)[st0!.devid] as { lastSeenAt: string; rev: number }
+    expect(Date.now() - Date.parse(mine.lastSeenAt)).toBeLessThan(60_000)
+    expect(m1?.rev).toBe(6)
+    expect(m1?.byDevid).toBe(other)
+    expect((await readSyncState())?.lastPresenceAt).toBeTruthy()
+    // 对端 3 天未活跃 → 此刻仍判停滞（心跳刷新的是本机存在感，对端动静是另一观测点）
+    expect((await syncStatus()).health).toBe('stalled')
+    // tick2 节流：篡改 manifest 为旧值后立刻再 tick——PRESENCE_MIN_MS 未到，不得重写
+    await target.writeManifest(
+      {
+        rev: 6, ts: staleTs, byDevid: other, blobRef: `blobs/6-${other}.msync`,
+        devices: { [other]: { name: 'WIN-G5XK2', lastSeenAt: staleTs, rev: 6 }, [st0!.devid]: { name: st0!.deviceName || st0!.devid, lastSeenAt: staleTs, rev: 5 } },
+      },
+      6
+    )
+    expect(await safeSyncTick()).toBe('idle')
+    const m2 = await target.readManifest()
+    const mine2 = ((m2?.devices ?? {}) as Record<string, unknown>)[st0!.devid] as { lastSeenAt: string }
+    expect(Date.parse(mine2.lastSeenAt)).toBe(Date.parse(staleTs)) // 节流窗内：心跳没写
+    // tick3 节流窗已过（拨回 6 分钟前）→ 必须重写
+    await updateSyncState({ lastPresenceAt: new Date(Date.now() - 6 * 60_000).toISOString() })
+    expect(await safeSyncTick()).toBe('idle')
+    const m3 = await target.readManifest()
+    const mine3 = ((m3?.devices ?? {}) as Record<string, unknown>)[st0!.devid] as { lastSeenAt: string }
+    expect(Date.now() - Date.parse(mine3.lastSeenAt)).toBeLessThan(60_000)
+    // 对端心跳进场（模拟对端 tick 刷新自身 lastSeenAt）→ 远端动静转鲜 → 停滞解除
+    const m4raw = await target.readManifest()
+    const devs4 = { ...((m4raw?.devices ?? {}) as Record<string, unknown>) }
+    devs4[other] = { name: 'WIN-G5XK2', lastSeenAt: new Date().toISOString(), rev: 6 }
+    await target.writeManifest({ rev: 6, ts: m4raw!.ts, byDevid: m4raw!.byDevid, blobRef: m4raw!.blobRef, devices: devs4 } as never, 6)
+    expect(await safeSyncTick()).toBe('idle')
+    expect((await syncStatus()).health).toBe('ok')
+  })
+
   it('syncStatus health 派生四态：unreachable≥3 / stalled（localdir+曾见他者动静后停滞）/ warn（单次失败）/ ok；paused 为 null', async () => {
     newHome()
     await seedBase()
