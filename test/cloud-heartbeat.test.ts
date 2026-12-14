@@ -12,6 +12,10 @@ import { createCloudServer } from '../src/cloud/server.js'
 import { enrollCloud } from '../src/sync/setup.js'
 import { safeSyncTick, syncStatus } from '../src/sync/engine.js'
 import { readSyncState, updateSyncState, type SyncState } from '../src/sync/state.js'
+import { mutateConfig } from '../src/config/store.js'
+import { collectSyncdoc } from '../src/sync/collect.js'
+import { hashDoc, keysFromState } from '../src/sync/runtime.js'
+import { sealWithKeys } from '../src/sync/crypto.js'
 import type { Config } from '../src/config/types.js'
 
 // cloudHeartbeat 的 desired 状态机回归（审查项 P2-11）：云端心跳走真实协议，用「真云端入网 +
@@ -23,6 +27,7 @@ const applied: string[] = []
 let hbReply: Record<string, unknown> = {}
 let hbRaw: string | null = null // 非 null 时心跳原样回该串（反代错误页场景）
 let docReqs = 0 // 心跳之后到达的文档同步请求数（验证 desired 应用失败不阻断后续推拉）
+let docReply: { rev: number; envelope: string; ts: string; byDevid: string } | null = null // 非 null = 文档端点回该载荷
 
 const fake = http.createServer((req, res) => {
   if (req.method === 'POST' && req.url?.includes('/v1/heartbeat')) {
@@ -39,6 +44,16 @@ const fake = http.createServer((req, res) => {
     return
   }
   docReqs++
+  // 文档同步可编程回复（review 2026-12-14 P2 冲突吸收用例）：docReply 非 null 时按
+  // GET /v1/doc 契约回 {rev, envelope, ts, byDevid}；null 维持旧行为 500
+  if (docReply !== null && req.method === 'GET' && req.url?.includes('/v1/doc')) {
+    req.resume()
+    req.on('end', () => {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify(docReply))
+    })
+    return
+  }
   // 心跳之后的文档同步一律 500：safeSyncTick 记账后返回 skipped，不影响心跳断言
   res.writeHead(500)
   res.end('nope')
@@ -158,5 +173,41 @@ describe('cloudHeartbeat desired 状态机（P2-11 回归）', () => {
     const outcome = await safeSyncTick({ applySwitch: async () => { throw new Error('unknown service: other-svc') } })
     expect(docReqs).toBeGreaterThan(0)
     expect(outcome).toBe('skipped') // 文档端点被假件 500 拒绝，记账 skipped
+  })
+
+  it('云端 desired 切换的本地落实不算本地未推改动：不判冲突、不写 lastConflictTs（review 2026-12-14 P2）', async () => {
+    // 场景：云端「应用到全部」下发切换 + 另一台机器恰推了新版本。旧实现：切换新建的 profile
+    // 被冲突判定当成本地未推改动 → 假冲突快照 + applySyncdoc 把刚建的路由整包覆盖回滚。
+    // 现实现：本地增量恰为这次切换（切换前哈希==基线 && 切换后哈希==当前）→ 不判冲突，按 pulled 走
+    await seedBase()
+    const baseline = hashDoc((await collectSyncdoc()).doc)
+    await updateSyncState({ lastSyncedHash: baseline, lastAppliedRev: 4 } as Partial<SyncState>)
+    // 远端新版本：用入网时的在册密钥封一份等价文档（另一台机器推的 rev 9——密钥同谱系才解得开，
+    // 引擎的 openWithKeys 只认 sync.json 缓存密钥，不信封内 KDF 参数重新派生）
+    const st0 = await readSyncState()
+    const env = sealWithKeys((await collectSyncdoc()).doc, keysFromState(st0!))
+    docReply = { rev: 9, envelope: JSON.stringify(env), ts: new Date().toISOString(), byDevid: 'other-machine' }
+    hbReply = { desiredProfile: 'other-svc', desiredTs: new Date().toISOString() }
+    try {
+      const outcome = await safeSyncTick({
+        applySwitch: async (svc) => {
+          // 真改 config（等价 switchToService 的可同步态副作用：新建 profile + 翻 active_profile）
+          await mutateConfig((c) => {
+            c.providers[svc] = { base_url: 'https://other.example.com', protocol: 'anthropic', auth_style: 'bearer', key_ref: 'env:NO_SUCH_VAR' }
+            c.profiles[`auto-${svc}`] = { provider: svc, default_model: 'auto' }
+            c.active_profile = `auto-${svc}`
+          })
+          applied.push(svc)
+        },
+      })
+      expect(applied).toEqual(['other-svc'])
+      expect(outcome).toBe('pulled')
+      const st = await readSyncState()
+      expect(st?.lastConflictTs ?? null).toBeNull()
+      expect(st?.lastAppliedRev).toBe(9)
+    } finally {
+      docReply = null
+      hbReply = {}
+    }
   })
 })

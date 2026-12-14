@@ -136,6 +136,28 @@ describe('backup snapshot', () => {
       h.restore()
     }
   })
+
+  it('两段式还原：后一个 blob 损坏时中止且前面的文件不被写回（review 2026-12-14 P2）', async () => {
+    const h = fakeHome()
+    try {
+      const f1 = path.join(h.home, 'a.yaml')
+      const f2 = path.join(h.home, 'b.yaml')
+      await atomicWrite(f1, 'one\n', 0o600)
+      await atomicWrite(f2, 'two\n', 0o600)
+      const m = await snapshot('partial', 'attach', [f1, f2])
+      // 当前值都与快照不同：还原若半途而废会留下 f1 已还原、f2 未还原的混合态
+      await atomicWrite(f1, 'ONE-CHANGED\n', 0o600)
+      await atomicWrite(f2, 'TWO-CHANGED\n', 0o600)
+      // 篡改第二个 blob（模拟拷贝截断/U 盘坏块）：第一个文件必须保持未写回
+      const blob2 = path.join(backupsDir(), 'partial', m.id, 'files', m.files[1].stored_as)
+      fs.writeFileSync(blob2, 'corrupted-payload')
+      await expect(restoreSnapshot(m)).rejects.toThrow(/校验失败|aborted/)
+      expect(fs.readFileSync(f1, 'utf8')).toBe('ONE-CHANGED\n') // 未被半截还原
+      expect(fs.readFileSync(f2, 'utf8')).toBe('TWO-CHANGED\n')
+    } finally {
+      h.restore()
+    }
+  })
 })
 
 describe('快照孤儿清理竞态（CORRECT-02）', () => {

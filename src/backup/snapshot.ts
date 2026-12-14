@@ -143,9 +143,26 @@ export async function getSnapshot(harness: string, id: string): Promise<Snapshot
 }
 
 /** 逐文件还原，并校验 sha256；还原前由调用方决定是否先快照当前状态。
- *  快照时不存在（stored_as 为空）的文件，还原语义是"恢复到当时"→ 删除现在存在的残留。 */
+ *  快照时不存在（stored_as 为空）的文件，还原语义是"恢复到当时"→ 删除现在存在的残留。
+ *  两段式（review 2026-12-14 P2）：先对全部 blob 校验、全部通过后才落第一笔写——旧实现
+ *  「校验一个写一个」，第 N 个 blob 坏时前 N-1 个已写回，报错文案却称「已中止还原」；
+ *  detach 链路随后注销登记，混合态只能手工排错。校验过的缓冲直接复用，不二次读盘。 */
 export async function restoreSnapshot(manifest: SnapshotManifest): Promise<void> {
-  for (const rec of manifest.files) {
+  const verified = new Map<number, Buffer>()
+  for (let i = 0; i < manifest.files.length; i++) {
+    const rec = manifest.files[i]
+    if (!rec.stored_as) continue
+    const src = path.join(backupsDir(), manifest.harness, manifest.id, 'files', rec.stored_as)
+    const buf = await fsp.readFile(src)
+    if (sha256(buf) !== rec.sha256) {
+      throw new Error(
+        t('快照 {id} 中 {path} 校验失败，已中止还原', 'Checksum mismatch for {path} in snapshot {id}; restore aborted', { id: manifest.id, path: rec.path })
+      )
+    }
+    verified.set(i, buf)
+  }
+  for (let i = 0; i < manifest.files.length; i++) {
+    const rec = manifest.files[i]
     if (!rec.stored_as) {
       // 删除分支与下方还原写同受写入门禁：测试/agent 上下文进程 restore 一份 manifest 记录
       // 真实 home 路径的快照时，此前唯独这里无守卫可删真实用户文件（rm 旁路比「日志类
@@ -154,13 +171,7 @@ export async function restoreSnapshot(manifest: SnapshotManifest): Promise<void>
       await fsp.rm(rec.path, { force: true })
       continue
     }
-    const src = path.join(backupsDir(), manifest.harness, manifest.id, 'files', rec.stored_as)
-    const buf = await fsp.readFile(src)
-    if (sha256(buf) !== rec.sha256) {
-      throw new Error(
-        t('快照 {id} 中 {path} 校验失败，已中止还原', 'Checksum mismatch for {path} in snapshot {id}; restore aborted', { id: manifest.id, path: rec.path })
-      )
-    }
+    const buf = verified.get(i)!
     await ensureDir(path.dirname(rec.path))
     // 与 engine.applyChanges 同规：tmp+rename 原子写——还原是用户最脆弱的时刻，就地截断重写
     // 遇中途断电/崩溃会留下半截客户端配置（快照 blob 完好可再还原，但一次成功还原不该有此风险）

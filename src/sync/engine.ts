@@ -66,9 +66,12 @@ export async function syncTickOnce(opts?: SyncHooks): Promise<TickOutcome> {
   const target = targetFromState(state)
   const now = new Date().toISOString()
 
-  // cloud 模式先心跳：上报当前激活服务 + 取回云端 desired（状态机应用，详设 §7.4）；随后做文档同步
+  // cloud 模式先心跳：上报当前激活服务 + 取回云端 desired（状态机应用，详设 §7.4）；随后做文档同步。
+  // heartbeatSwitch 记录本次 desired 应用引入的文档哈希对（undefined = 未发生切换/切换无文档增量），
+  // 下方冲突判定据此识别「本地增量恰为云端指令的本地落实」
+  let heartbeatSwitch: { hashBefore: string; hashAfter: string } | undefined
   if (state.mode === 'cloud' && state.cloud) {
-    await cloudHeartbeat(state, opts)
+    heartbeatSwitch = await cloudHeartbeat(state, opts)
   }
   const manifest = await target.readManifest()
   const { doc: localDoc } = await collectSyncdoc(opts?.log)
@@ -112,7 +115,16 @@ export async function syncTickOnce(opts?: SyncHooks): Promise<TickOutcome> {
     let afterHash = ''
     await withFileLock(configLockPath(), undefined, async () => {
       const { doc: localNow } = await collectSyncdoc(opts?.log)
-      conflict = hashDoc(localNow) !== state.lastSyncedHash
+      const nowHash = hashDoc(localNow)
+      conflict = nowHash !== state.lastSyncedHash
+      // 云端 desired 应用是远端指令的本地落实、不是用户本地改动：本 tick 的本地增量恰为这次
+      // 切换（切换前哈希 == 基线 && 切换后哈希 == 当前）时不判冲突——否则「应用到全部」的云控
+      // 切换在远端恰有新版本时被自己的冲突闸回滚（假冲突快照 + 刚建的路由被整包覆盖）。
+      // 本地另有真实改动（E+S）时 hashBefore ≠ 基线，条件不成立、冲突照判（对 E 是正确行为）；
+      // 被吸收的切换由下一轮 desired 状态机按远端文档重建，不丢功能
+      if (conflict && heartbeatSwitch && heartbeatSwitch.hashBefore === state.lastSyncedHash && heartbeatSwitch.hashAfter === nowHash) {
+        conflict = false
+      }
       if (conflict) {
         const file = path.join(backupsDir(), `sync-conflict-${Date.now()}.json`)
         await atomicWrite(file, JSON.stringify(localNow, null, 2) + '\n', 0o600)
@@ -183,8 +195,10 @@ export async function syncTickOnce(opts?: SyncHooks): Promise<TickOutcome> {
   return 'idle'
 }
 
-/** 云端心跳 + desired 应用状态机（详设 §7.4）：desired_profile ≠ 当前激活 且 desired_ts > lastLocalSwitchTs 才切 */
-async function cloudHeartbeat(state: SyncState, opts?: SyncHooks): Promise<void> {
+/** 云端心跳 + desired 应用状态机（详设 §7.4）：desired_profile ≠ 当前激活 且 desired_ts > lastLocalSwitchTs 才切。
+ *  返回本次切换的同步文档哈希对（切换前/切换后）：syncTickOnce 的冲突判定据此识别「本地增量恰为
+ *  云端指令的本地落实」——不吸收会被自己的冲突闸回滚并误报冲突（review 2026-12-14 P2）。 */
+async function cloudHeartbeat(state: SyncState, opts?: SyncHooks): Promise<{ hashBefore: string; hashAfter: string } | undefined> {
   const cloud = state.cloud!
   const cfg = await loadConfig()
   const currentProvider = cfg.active_profile ? cfg.profiles[cfg.active_profile]?.provider ?? null : null
@@ -236,12 +250,19 @@ async function cloudHeartbeat(state: SyncState, opts?: SyncHooks): Promise<void>
   if (!opts?.applySwitch) return // 无应用回调（如 CLI 手动 tick）则只上报不切
   opts?.log?.(t('[modeldock] 应用云端远程切换：当前服务 → {svc}', '[modeldock] Applying remote switch from the cloud: current service → {svc}', { svc: desired }))
   // 失败只记错不外抛：desired 指向本机没有的服务（「应用到全部」下发到部分机器）时
-  // switchToService 会 throw，若让它冒泡会阻断本 tick 的文档推拉，同步每 60s 永续重试不收敛
+  // switchToService 会 throw，若让它冒泡会阻断本 tick 的文档推拉，同步每 60s 永续重试不收敛。
+  // 切换前后各收一次同步文档哈希（switchToService 经 mutateConfig 改 config.toml，可能新建
+  // auto-<id> profile + 翻 active_profile），供冲突判定识别「增量恰为本次切换」
+  let hashBefore: string | undefined
   try {
+    hashBefore = hashDoc((await collectSyncdoc(opts?.log)).doc)
     await opts.applySwitch(desired)
   } catch (e) {
     opts?.log?.(t('[modeldock] 应用云端切换失败（不阻断文档同步）：{err}', '[modeldock] Failed to apply cloud switch (doc sync continues): {err}', { err: (e as Error).message }))
+    return undefined
   }
+  const hashAfter = hashDoc((await collectSyncdoc(opts?.log)).doc)
+  return hashBefore === hashAfter ? undefined : { hashBefore, hashAfter }
 }
 
 /** 带兜底的 tick：任何错误记入 sync.json.lastError（状态行可见），绝不向上抛——同步永远不影响网关本职 */

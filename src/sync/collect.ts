@@ -5,8 +5,8 @@ import { defaultStore, getSecret, parseKeyRef, setSecretsBatch, type SecretBacke
 import { reloadPresets, validateUserPresetEntries } from '../presets/data.js'
 import { clearKnownTable } from '../providers/known.js'
 import { snapshot } from '../backup/snapshot.js'
-import { atomicWrite } from '../util/fsx.js'
-import { configPath, presetsJsonPath, secretsPath } from '../util/paths.js'
+import { atomicWrite, withFileLock } from '../util/fsx.js'
+import { configPath, presetsJsonPath, presetsLockPath, secretsPath } from '../util/paths.js'
 import { t } from '../util/i18n.js'
 import { SCHEMA_VERSION, SYNCDOC_FMT, type Syncdoc, type SyncProviderEntry } from './types.js'
 import { applyAssets, collectAssetFiles, existingAssetPaths } from './assets.js'
@@ -188,7 +188,11 @@ export async function applySyncdoc(doc: Syncdoc, opts?: { backend?: SecretBacken
     }
   })
 
-  await atomicWrite(presetsJsonPath(), JSON.stringify(doc.data.userPresets ?? [], null, 2) + '\n', 0o600)
+  // 整包替换写持 presets 统一锁（presetsLockPath）：追加导入/evolve 沉淀是读改写，整包写若在
+  // 其读-写窗口内插入会无声顶掉彼此（三方写者此前锁面失配，review 2026-12-14 P2）
+  await withFileLock(presetsLockPath(), undefined, async () => {
+    await atomicWrite(presetsJsonPath(), JSON.stringify(doc.data.userPresets ?? [], null, 2) + '\n', 0o600)
+  })
   reloadPresets()
   // reloadPresets 只重建预设表：known.ts 的模型索引（byIdTable）首建后不失效的话，
   // 长驻网关进程内同步下来的预设模型元数据一直用旧值直到重启
@@ -271,18 +275,21 @@ export async function applySyncdocAdditive(doc: Syncdoc, opts?: { backend?: Secr
     }
   })
 
-  // 预设按 presetKey 追加：已有的（id 或内容同）保留本机版，新条目才进；两种顶层形态都兼容
-  const curPresets = readRawUserPresets()
-  const curArr = Array.isArray(curPresets) ? curPresets : curPresets.presets
-  const inArr = presetArray(doc.data.userPresets)
-  const seen = new Set(curArr.map((e, i) => presetKey(e, i)))
-  const addPresets = inArr.filter((e, i) => !seen.has(presetKey(e, i)))
-  presetsAdded = addPresets.length
-  if (addPresets.length > 0) {
-    await atomicWrite(presetsJsonPath(), JSON.stringify(Array.isArray(curPresets) ? [...curArr, ...addPresets] : { presets: [...curArr, ...addPresets] }, null, 2) + '\n', 0o600)
-    reloadPresets()
-    clearKnownTable()
-  }
+  // 预设按 presetKey 追加：已有的（id 或内容同）保留本机版，新条目才进；两种顶层形态都兼容。
+  // 读改写全程持 presets 统一锁：与整包替换/evolve 沉淀互斥，读-写窗口内的并发写不再互相顶掉
+  await withFileLock(presetsLockPath(), undefined, async () => {
+    const curPresets = readRawUserPresets()
+    const curArr = Array.isArray(curPresets) ? curPresets : curPresets.presets
+    const inArr = presetArray(doc.data.userPresets)
+    const seen = new Set(curArr.map((e, i) => presetKey(e, i)))
+    const addPresets = inArr.filter((e, i) => !seen.has(presetKey(e, i)))
+    presetsAdded = addPresets.length
+    if (addPresets.length > 0) {
+      await atomicWrite(presetsJsonPath(), JSON.stringify(Array.isArray(curPresets) ? [...curArr, ...addPresets] : { presets: [...curArr, ...addPresets] }, null, 2) + '\n', 0o600)
+      reloadPresets()
+      clearKnownTable()
+    }
+  })
 
   let assetsWritten: number | undefined
   if (Object.keys(assetFiles).length > 0) {

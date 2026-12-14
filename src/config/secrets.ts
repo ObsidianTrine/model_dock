@@ -929,9 +929,13 @@ export async function getFirstProviderSecret(
 
 /** 读取 key；plain 代表明文内嵌在 config 里（不推荐，直接返回）。
  *  传 opts.purpose（明文出口场景）时记读取审计（audit-<date>.jsonl）；不传 = 热路径内部使用，
- *  不审计。审计条目只含 ref 与明文指纹（fp），绝不含明文。 */
+ *  不审计。审计条目只含 ref 与明文指纹（fp），绝不含明文——plain 引用的 ref 本身就是 key 明文
+ *  （parseKeyRef 对无前缀串落 plain），审计 target 一律换哨兵串（review 2026-12-14 P1）。 */
 export async function getSecret(ref: string, opts?: SecretAccessOpts): Promise<string | null> {
   if (!opts?.purpose) return resolveSecret(ref)
+  // plain 的 ref 即 key 明文本体：审计面绝不落盘（「只记指纹」承诺 + 密钥加密存储不破防）。
+  // 空串是「无 ref」哨兵（含不出任何秘密），保持原样让审计条目可辨认
+  const auditTarget = ref !== '' && parseKeyRef(ref).scheme === 'plain' ? '(plain-inline)' : ref
   try {
     const v = await resolveSecret(ref)
     const via = opts.via ? `，${opts.via}` : ''
@@ -939,7 +943,7 @@ export async function getSecret(ref: string, opts?: SecretAccessOpts): Promise<s
     auditSecretOp({
       op: '读取密钥',
       op_en: 'Read secret',
-      target: ref,
+      target: auditTarget,
       detail: v ? `${opts.purpose.zh}，fp=${secretFingerprint(v)}${via}` : `${opts.purpose.zh}（未取到值）${via}`,
       detail_en: v ? `${opts.purpose.en}, fp=${secretFingerprint(v)}${viaEn}` : `${opts.purpose.en} (no value)${viaEn}`,
       ok: true,
@@ -951,7 +955,7 @@ export async function getSecret(ref: string, opts?: SecretAccessOpts): Promise<s
     auditSecretOp({
       op: '读取密钥',
       op_en: 'Read secret',
-      target: ref,
+      target: auditTarget,
       detail: opts.purpose.zh,
       detail_en: opts.purpose.en,
       ok: false,

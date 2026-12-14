@@ -150,9 +150,16 @@ export function mergePackages(inputs: readonly { name: string; doc: Syncdoc }[],
       const dk = dedupKey(entry)
       const g = groups.get(dk)
       if (!g) {
-        providers[pid] = entry
-        groups.set(dk, { id: pid, sources: [name], duplicates: 0, models: Object.keys(entry.models ?? {}) })
-        idMap.set(pid, pid)
+        // 结果表按 pid 为键，但 pid 只在各包内唯一：跨包同 id（addService 按 slug 确定性派生，
+        // 两台机器极易撞名）而 dedupKey 不同（不同 key = 不同服务，头注释承诺保留）时直接覆盖
+        // 会无声丢掉前一包的服务。撞名即改名（deepseek-2）并经 idMap 重指本包 profiles——
+        // 两个候选都在预览里可见，勾选语义不变
+        let id = pid
+        let n = 2
+        while (id in providers) id = `${pid}-${n++}`
+        providers[id] = entry
+        groups.set(dk, { id, sources: [name], duplicates: 0, models: Object.keys(entry.models ?? {}) })
+        idMap.set(pid, id)
         continue
       }
       g.duplicates++

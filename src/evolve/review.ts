@@ -11,7 +11,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { appendLine, atomicWrite, ensureDir, withFileLock } from '../util/fsx.js'
-import { evolutionDir, evolutionEventsPath, evolutionProposalsDir, evolutionStatePath, modeldockDir, modelMetaPath, presetsJsonPath } from '../util/paths.js'
+import { evolutionDir, evolutionEventsPath, evolutionProposalsDir, evolutionStatePath, modeldockDir, modelMetaPath, presetsJsonPath, presetsLockPath } from '../util/paths.js'
 import { saneCapabilities, saneContextWindow } from '../providers/known.js'
 import { reloadPresets, validateUserPresetEntries } from '../presets/data.js'
 import { snapshot } from '../backup/snapshot.js'
@@ -237,47 +237,52 @@ async function settleLocked(provider: string, model: string, field: 'context_win
  *  reloadPresets() 令本进程（daemon 端点路径）即时生效，CLI 进程退出即散、重启网关兜底。 */
 async function settlePresetLocked(rawEntry: Record<string, unknown>): Promise<void> {
   const fp = presetsJsonPath()
-  let cur: unknown[] | undefined
-  try {
-    const doc: unknown = JSON.parse(fs.readFileSync(fp, 'utf8'))
-    if (Array.isArray(doc)) cur = doc
-    else if (doc !== null && typeof doc === 'object' && Array.isArray((doc as Record<string, unknown>).presets)) {
-      cur = (doc as Record<string, unknown>).presets as unknown[]
+  // 读改写全程持 presets 统一锁（presetsLockPath，与同步整包/追加导入同锁互斥）：
+  // 本函数此前只持 evolve 锁，与同步导入并发时读-写窗口互相顶掉、预设无声丢失（review 2026-12-14 P2）。
+  // evolve 锁在外层、presets 锁在内层（全仓唯一嵌套方向），无反向序无死锁面
+  await withFileLock(presetsLockPath(), undefined, async () => {
+    let cur: unknown[] | undefined
+    try {
+      const doc: unknown = JSON.parse(fs.readFileSync(fp, 'utf8'))
+      if (Array.isArray(doc)) cur = doc
+      else if (doc !== null && typeof doc === 'object' && Array.isArray((doc as Record<string, unknown>).presets)) {
+        cur = (doc as Record<string, unknown>).presets as unknown[]
+      }
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException)?.code === 'ENOENT') cur = []
     }
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException)?.code === 'ENOENT') cur = []
-  }
-  if (cur === undefined) {
-    throw new Error(
-      t(
-        '自定义预设 {file} 格式错误：顶层应为数组，或 { "presets": [...] }（先修复或删除该文件再批准）',
-        'Invalid custom presets file {file}: top level must be an array, or { "presets": [...] } (fix or remove it before approving)',
-        { file: fp }
-      ),
-      { cause: 'presets_invalid' }
-    )
-  }
-  // 提案条目先单条校验（缺 id 等给可操作报错）；失败 = 什么都没发生，提案文件保留待补
-  try {
-    validateUserPresetEntries([rawEntry], fp)
-  } catch (e) {
-    throw new Error(t('提案预设条目未通过校验：{err}', 'The proposal preset entry failed validation: {err}', { err: (e as Error).message }), {
-      cause: 'invalid_preset',
-    })
-  }
-  const merged = [...cur.filter((x) => (x as { id?: unknown })?.id !== (rawEntry as { id?: unknown }).id), rawEntry]
-  // 并入后整体再校验：保证写出的 presets.json 不会成为下次启动的阻断源
-  try {
-    validateUserPresetEntries(merged, fp)
-  } catch (e) {
-    throw new Error(
-      t('并入后整体校验失败（多为 presets.json 现有条目问题）：{err}', 'Validation failed after merging (usually an existing entry in the presets file): {err}', { err: (e as Error).message }),
-      { cause: 'invalid_preset' }
-    )
-  }
-  await ensureDir(modeldockDir())
-  if (fs.existsSync(fp)) await snapshot('config', 'pre-evolve-preset', [fp]).catch(() => {})
-  await atomicWrite(fp, JSON.stringify(merged, null, 2) + '\n')
+    if (cur === undefined) {
+      throw new Error(
+        t(
+          '自定义预设 {file} 格式错误：顶层应为数组，或 { "presets": [...] }（先修复或删除该文件再批准）',
+          'Invalid custom presets file {file}: top level must be an array, or { "presets": [...] } (fix or remove it before approving)',
+          { file: fp }
+        ),
+        { cause: 'presets_invalid' }
+      )
+    }
+    // 提案条目先单条校验（缺 id 等给可操作报错）；失败 = 什么都没发生，提案文件保留待补
+    try {
+      validateUserPresetEntries([rawEntry], fp)
+    } catch (e) {
+      throw new Error(t('提案预设条目未通过校验：{err}', 'The proposal preset entry failed validation: {err}', { err: (e as Error).message }), {
+        cause: 'invalid_preset',
+      })
+    }
+    const merged = [...cur.filter((x) => (x as { id?: unknown })?.id !== (rawEntry as { id?: unknown }).id), rawEntry]
+    // 并入后整体再校验：保证写出的 presets.json 不会成为下次启动的阻断源
+    try {
+      validateUserPresetEntries(merged, fp)
+    } catch (e) {
+      throw new Error(
+        t('并入后整体校验失败（多为 presets.json 现有条目问题）：{err}', 'Validation failed after merging (usually an existing entry in the presets file): {err}', { err: (e as Error).message }),
+        { cause: 'invalid_preset' }
+      )
+    }
+    await ensureDir(modeldockDir())
+    if (fs.existsSync(fp)) await snapshot('config', 'pre-evolve-preset', [fp]).catch(() => {})
+    await atomicWrite(fp, JSON.stringify(merged, null, 2) + '\n')
+  })
   try {
     reloadPresets()
   } catch {
