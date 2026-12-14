@@ -16,7 +16,9 @@ export const UI_JS_SYNCSETUP = `  // ===== 多机同步：工具行 pillSwitch +
 
   // 状态机：view.sync → unconfig | on | paused | conflict | unreachable | stalled（七态，sync-link-health）
   // unreachable=连续失败≥3（服务端 health 派生，原型 Q3 只升文案不加新色）；stalled=localdir 谱系
-  // 停滞（网盘客户端疑似断链）；单次失败未达阈值 pill 保持绿「开」（原型 Q2 拍板），只进面板健康行
+  // 停滞（成员空闲心跳上线后语义=对端长时间未活跃）；单次失败未达阈值 pill 保持绿「开」（原型 Q2
+  // 拍板）只进面板健康行；stalled 同款降级（2026-12-14 船东拍板 B 案）：pill 保绿不挂琥珀常驻，
+  // 详情只进面板健康行——对端关机/假期这类正常安静不该把开关染成告警色
   function syncState() {
     var s = view && view.sync
     if (!s || s.mode === 'off') return 'unconfig'
@@ -32,7 +34,7 @@ export const UI_JS_SYNCSETUP = `  // ===== 多机同步：工具行 pillSwitch +
     paused: ['多机同步 · 暂停', ''],
     conflict: ['多机同步 · 冲突', 'warn'],
     unreachable: ['多机同步 · 不可达', 'err'],
-    stalled: ['多机同步 · 停滞', 'warn'],
+    stalled: ['多机同步 · 开', 'ok'],
     error: ['多机同步 · 错误', 'err'],
   }
   var lastPillState = ''
@@ -75,7 +77,9 @@ export const UI_JS_SYNCSETUP = `  // ===== 多机同步：工具行 pillSwitch +
     tone: function () { return SYNC_PILL_META[syncState()][1] },
     onToggle: function (next, pill) {
       var st = syncState()
-      if (st === 'conflict' || st === 'error' || st === 'unreachable' || st === 'stalled') {
+      // stalled 不在此列（pill 已降级保绿「开」，主体点击=正常暂停/恢复开关；详情在面板健康行）——
+      // 绿 pill 点了却不开关反而像 BUG
+      if (st === 'conflict' || st === 'error' || st === 'unreachable') {
         pill.set({ on: true })
         syncPanelShow('status')
         return
@@ -129,11 +133,13 @@ export const UI_JS_SYNCSETUP = `  // ===== 多机同步：工具行 pillSwitch +
         esc(t('已连续 {n} 次同步失败，将在下个周期自动重试', 'Sync has failed {n} times in a row; will retry automatically next cycle', { n: s && s.consecutiveFailures || 3 })) +
         (s && s.lastError ? '：' + esc(s.lastError) : '') + '</span></span></div>'
     } else if (health === 'stalled') {
-      // 静默时长人性化：分钟 <60 / 小时 <24h / 天（6271 分钟这类大数不可读）
+      // 静默时长人性化：分钟 <60 / 小时 <24h / 天（6271 分钟这类大数不可读）。
+      // 空闲心跳上线后「动静」=成员存活心跳（≥5min 一跳），停滞语义=对端长时间未活跃：
+      // 可能离线/暂停，也可能是网盘客户端没在同步——按可能性并列措辞
       var mins = s && s.lastRemoteSeenAt ? Math.max(1, Math.round((Date.now() - Date.parse(s.lastRemoteSeenAt)) / 60000)) : 0
       var quiet = mins < 60 ? mins + t(' 分钟', ' min') : mins < 1440 ? Math.round(mins / 60) + t(' 小时', ' h') : Math.round(mins / 1440) + t(' 天', ' d')
       healthRow = '<div>链路健康：<span class="health"><span class="hdot warn"></span><b>' + esc(t('停滞', 'Stalled')) + '</b><span class="hint"> · ' +
-        esc(t('本机读写正常，但 {m} 未见到其他成员的动静——网盘客户端可能没有在同步', 'Local reads/writes work, but no activity from other members for {m} — the drive client may not be syncing', { m: quiet })) +
+        esc(t('本机读写正常，但 {m} 未见到其他成员的动静——对方可能不在线，或网盘客户端没有在同步', 'Local reads/writes work, but no activity from other members for {m} — the other machine may be offline, or the drive client may not be syncing', { m: quiet })) +
         '</span></span></div>'
     } else if (health === 'warn') {
       healthRow = '<div>链路健康：<span class="health"><span class="hdot warn"></span><b>' + esc(t('上次尝试失败', 'Last attempt failed')) + '</b><span class="hint"> · ' + esc(s.lastError || '') + esc(t('（将自动重试）', ' (will retry automatically)')) + '</span></span></div>'

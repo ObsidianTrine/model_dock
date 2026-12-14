@@ -160,6 +160,26 @@ export async function syncTickOnce(opts?: SyncHooks): Promise<TickOutcome> {
     return 'pushed'
   }
 
+  // 空闲 presence 心跳（sync-presence-heartbeat）：「远端动静」观测点此前只在成员推送改动时登记，
+  // 对面空闲（无改动/关机）时时间戳冻结，停滞启发式把「安静」系统性误读成「断链」（2026-12-14
+  // 船东实测：对面 3 天无改动 → 本机恒报「停滞 3 天」）。本地目录 tick 空闲时也把本机 lastSeenAt
+  // 节流写回 manifest——rev/ts/byDevid/blobRef 原样带过（presence 不是内容改动，CAS 同版本写，
+  // 他机抢先写则 conflict 放弃下个 tick 再来），让「动静」真正表达成员存活。仅 localdir：停滞
+  // 只消费 localdir 观测，不为 webdav/cloud 付无人消费的常规重写成本
+  if (manifest && state.mode === 'target' && state.target?.kind === 'localdir') {
+    const lastPresence = state.lastPresenceAt ? Date.parse(state.lastPresenceAt) || 0 : 0
+    if (Date.now() - lastPresence >= PRESENCE_MIN_MS) {
+      const devices: NonNullable<SyncManifest['devices']> = {}
+      for (const [k, v] of Object.entries(manifest.devices ?? {})) devices[k] = typeof v === 'string' ? { name: v } : v
+      devices[state.devid] = { name: state.deviceName || state.devid, lastSeenAt: now, rev: state.lastAppliedRev }
+      const r = await target.writeManifest(
+        { rev: manifest.rev, ts: manifest.ts, byDevid: manifest.byDevid, blobRef: manifest.blobRef, devices },
+        manifest.rev
+      )
+      if (r === 'ok') await updateSyncState({ lastPresenceAt: now })
+    }
+  }
+
   return 'idle'
 }
 
@@ -517,6 +537,10 @@ export interface SyncStatusView {
 
 /** 停滞判定窗（原型 Q4 拍板固定 10 分钟：拉取周期 ~2 分钟的 5 倍，不做配置键） */
 const STALL_MS = 10 * 60_000
+
+/** 空闲 presence 心跳节流（sync-presence-heartbeat）：live 成员的动静最大滞后 5 分钟 < 停滞窗
+ *  10 分钟——存活不会被对端误判停滞；同时把 manifest 空闲重写频次压到每机约 5 分钟一次 */
+const PRESENCE_MIN_MS = 5 * 60_000
 
 /** 链路健康派生（读 sync.json 即算，不落盘）：顺序 unreachable → stalled → warn → ok。
  *  stalled 只对非 WebDAV/非 cloud（localdir 网盘客户端）：**曾见过真实他者动静**（lastRemoteSeenAt
