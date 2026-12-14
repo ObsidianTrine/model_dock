@@ -121,6 +121,30 @@ describe('多包合并：去重 + verdict 继承 + 三档建议', () => {
     }
   })
 
+  it('跨包同 id 不同凭据：撞名改名并存，不静默覆盖（review 2026-12-14 P2）', async () => {
+    const h = await mkSandbox()
+    try {
+      const pkgDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'modeldock-merge-pkg-'))
+      const aPath = path.join(pkgDir, 'a.msync')
+      const bPath = path.join(pkgDir, 'b.msync')
+      // 两包 provider 都叫 deepseek（addService 按 slug 确定性派生 id，两台机器极易撞名）
+      // 但 key 不同 = 不同服务（头注释承诺保留），旧实现第二次 providers[pid]=entry 整键覆盖
+      const docA = await seedAndExport(aPath, { deepseek: { base_url: 'https://a.example.com', key: 'sk-a-key' } }, { main: { provider: 'deepseek' } })
+      const docB = await seedAndExport(bPath, { deepseek: { base_url: 'https://b.example.com', key: 'sk-b-key' } }, { main: { provider: 'deepseek' } })
+      const store = new Map()
+      const { preview, doc } = mergePackages([{ name: 'a.msync', doc: docA }, { name: 'b.msync', doc: docB }], makeVerdictFinder(store))
+      // 两个候选并存（撞名者改名 deepseek-2），A 包服务不被 B 包覆盖
+      expect(preview.candidates.map((c) => c.id).sort()).toEqual(['deepseek', 'deepseek-2'])
+      expect(Object.keys(doc.data.providers).sort()).toEqual(['deepseek', 'deepseek-2'])
+      expect(doc.data.providers['deepseek']!.base_url).toBe('https://a.example.com')
+      expect(doc.data.providers['deepseek-2']!.base_url).toBe('https://b.example.com')
+      // 同 id 路由取首包并重指到首包 provider（既有「id 取首次出现」口径不变）
+      expect(doc.data.profiles['main']!.provider).toBe('deepseek')
+    } finally {
+      h.restore()
+    }
+  })
+
   it('三档建议映射：healthy→保留候选、degraded/quota/unreachable→存疑、auth-dead→失效、无记录→保留候选', async () => {
     const h = await mkSandbox()
     try {

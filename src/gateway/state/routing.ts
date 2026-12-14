@@ -438,11 +438,13 @@ export function pickTarget(
     ordered.push({ target: makeTarget(primaryId, primaryOverride, true), providerId: primaryId, isPrimary: true, modelOverride: primaryOverride })
     seen.add(primaryId)
   }
-  // 「下一个切换」人工钉定：插到备用链首位（与主候选同服务则不重复插，seen 去重兜底；它也不可用时由 eligible 剔除、自然顺延到自动排序的备用）
+  // 「下一个切换」人工钉定：强制备用链首位（与主候选同服务则不重复插，seen 去重兜底；它也不可用时由 eligible 剔除、自然顺延到自动排序的备用）。
+  // 钉定是显式人工覆盖，priority/lastMs 只对自动部分排序——此前把钉定项一并丢进整体排序，
+  // 无 lastMs 记录的钉定目标恒排最后（与 config 文档/ops 的「首位」承诺矛盾，review 2026-12-14 P2）
   const nextRaw = opts?.ignoreManual || opts?.ignoreRouteNext ? undefined : rt.config.gateway?.route_next
   const fbSource = nextRaw && nextRaw !== primaryId ? [nextRaw, ...(fallbackIds ?? [])] : (fallbackIds ?? [])
   // fallback：去重、仅取存在的服务；按 priority 降序，同 priority 按最近耗时升序（稳定排序，均无数据保配置顺序）
-  const fb = fbSource
+  const fbAuto = fbSource
     .map((raw): { id: string; model?: string; priority: number; lastMs?: number } | null => {
       const parsed = parseFallbackEntry(raw)
       if (!parsed) return null
@@ -463,6 +465,10 @@ export function pickTarget(
       if (am !== bm) return am - bm
       return 0 // 均无耗时数据：保持配置顺序（稳定排序）
     })
+  // 钉定项排序后重排回首（保其 model override 元组原样）
+  const fb = nextRaw
+    ? [...fbAuto.filter((x) => x.id === nextRaw), ...fbAuto.filter((x) => x.id !== nextRaw)]
+    : fbAuto
   for (const f of fb) {
     if (seen.has(f.id)) continue
     seen.add(f.id)

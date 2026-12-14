@@ -13,6 +13,10 @@ export function modeldockDir(): string {
 export const configPath = () => path.join(modeldockDir(), 'config.toml')
 export const secretsPath = () => path.join(modeldockDir(), 'secrets.json')
 export const presetsJsonPath = () => path.join(modeldockDir(), 'presets.json')
+/** presets.json 写互斥锁（review 2026-12-14 P2）：同步整包/追加导入与 evolve 沉淀三个写者此前各持
+ *  不同锁（config 锁内 / 无锁 / evolve 锁），读改写互相覆盖会无声丢预设；统一收拢到本锁（最内层，
+ *  config/evolve 锁绝不反过来套它，无死锁面） */
+export const presetsLockPath = () => presetsJsonPath() + '.lock'
 export const backupsDir = () => path.join(modeldockDir(), 'backups')
 export const logsDir = () => path.join(modeldockDir(), 'logs')
 export const gatewayStatePath = () => path.join(modeldockDir(), 'gateway.json')

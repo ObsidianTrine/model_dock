@@ -2253,6 +2253,19 @@ describe('自动路由 Phase1', () => {
     expect((auto as { ok: true; ordered: { providerId: string }[] }).ordered.map((c) => c.providerId)).toEqual(['A', 'C', 'B'])
   })
 
+  it('pickTarget：钉定「下一个切换」强制备用链首位——priority 更高的自动候选拦不住（review 2026-12-14 P2）', () => {
+    // 旧实现把钉定项并进 priority/lastMs 整体排序：无 lastMs 的钉定目标被任何高优先级/有成功
+    // 记录的手动候选拦住，与 config 文档「插到备用链首位」承诺矛盾。钉定是显式人工覆盖，
+    // priority/lastMs 只对自动部分排序
+    const { rt } = makeRuntime()
+    ;(rt.config.gateway as { auto_route_provider?: string }).auto_route_provider = 'C' // 主服务钉定
+    ;(rt.config.providers.A as { priority?: number }).priority = 9 // 自动排序 A 压过 B/C
+    rt.config.profiles.demo.fallback = ['A', 'C', 'B']
+    ;(rt.config.gateway as { route_next?: string }).route_next = 'B'
+    const r = pickTarget(rt, baseOf(rt), rt.config.profiles.demo.fallback!)
+    expect((r as { ok: true; ordered: { providerId: string }[] }).ordered.map((c) => c.providerId)).toEqual(['C', 'B', 'A'])
+  })
+
   it('autoRouteInfo：「下一个切换」自动标签=清本槽钉定后的下一跳；没得切时为 null（界面显示「无备用服务」）', () => {
     const { rt } = makeRuntime()
     // ① 有备用链、未钉定：生效链与自动链一致，都是备用链排序首个（C priority 3）

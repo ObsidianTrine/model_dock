@@ -178,6 +178,23 @@ describe('密钥收口审计：读取 purpose 门控', () => {
     }
   })
 
+  it('plain 内联 key_ref 的读取审计：target 用哨兵串，明文绝不落盘（review 2026-12-14 P1）', async () => {
+    const s = setup()
+    try {
+      // 手编 plain 引用：ref 本身就是 key 明文本体（config.toml key_ref = "sk-..." 是合法形态）。
+      // 审计 target 若原样落 ref 即把明文 key 写进明文 JSONL——必须换哨兵串
+      const v = await getSecret(PLAIN, { purpose: { zh: 'attach 直连下发', en: 'attach direct' }, via: 'unit' })
+      expect(v).toBe(PLAIN)
+      const lines = await waitForAudit((l) => l.some((e) => e.op === '读取密钥'))
+      const read = lines.find((e) => e.op === '读取密钥')!
+      expect(read.target).toBe('(plain-inline)')
+      expect(read.detail).toMatch(/fp=[0-9a-f]{8}/)
+      expect(fs.readFileSync(auditFile(), 'utf8')).not.toContain(PLAIN)
+    } finally {
+      s.restore()
+    }
+  })
+
   it('同 key 两次读取 fp 可关联；dedupe 同键只记一条、轮换后再记', async () => {
     const s = setup()
     try {
