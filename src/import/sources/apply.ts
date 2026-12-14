@@ -32,13 +32,16 @@ export async function applyImport(
   /** 现有同 URL 服务里是否有同一 key？有则返回其 pid（视为重复）。
    *  坏 key_ref（缺字段/非串/解不开，700e29f 同根残留）降级为 ''：只跳过该条的 key 比对，
    *  不让单条坏数据卡死整个 import/init（2026-11-02 复查）。 */
-  const findByKey = async (list: { pid: string; key?: string }[], key: string): Promise<string | null> => {
+  const findByKey = async (list: { pid: string; key?: string | null }[], key: string): Promise<string | null> => {
     for (const e of list) {
       if (e.key === undefined) {
         const ref = cfg.providers[e.pid]?.key_ref
-        e.key = ref && typeof ref === 'string' ? ((await getSecret(ref).catch(() => null)) ?? '') : ''
+        // 解不开的 ref 记 null（非 ''）：'' 与「候选无 key」同形，假相等会把同地址候选误报
+        // 「地址相同且 Key 相同已跳过」——真重复漏判成新服务是可接受降级，反向误跳不是
+        //（700e29f 降级初衷保留：单条坏数据不卡死整个 import/init）
+        e.key = ref && typeof ref === 'string' ? ((await getSecret(ref).catch(() => null)) ?? null) : ''
       }
-      if (e.key === key) return e.pid
+      if (e.key !== null && e.key === key) return e.pid
     }
     return null
   }

@@ -178,6 +178,21 @@ describe('密钥收口审计：读取 purpose 门控', () => {
     }
   })
 
+  it('读取失败审计带 dedupe：同 purpose 连续失败只记一条（review 2026-12-14 P3）', async () => {
+    const s = setup()
+    try {
+      // 空 plain ref 是「key_ref 缺失」形态，resolveSecret 抛 SecretsError（file 条目缺失返回
+      // null 不抛，走的是 ok=true「未取到值」路径而非失败审计）
+      await getSecret('', { purpose: { zh: '出口X', en: 'egress X' }, dedupe: 'udup' }).catch(() => {})
+      await getSecret('', { purpose: { zh: '出口X', en: 'egress X' }, dedupe: 'udup' }).catch(() => {})
+      await getSecret('', { purpose: { zh: '出口X', en: 'egress X' }, dedupe: 'udup' }).catch(() => {})
+      const lines = await waitForAudit((l) => l.some((e) => e.op === '读取密钥' && !e.ok))
+      expect(lines.filter((e) => !e.ok)).toHaveLength(1)
+    } finally {
+      s.restore()
+    }
+  })
+
   it('plain 内联 key_ref 的读取审计：target 用哨兵串，明文绝不落盘（review 2026-12-14 P1）', async () => {
     const s = setup()
     try {

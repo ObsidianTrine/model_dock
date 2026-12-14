@@ -31,6 +31,10 @@ export interface SyncKeyCache {
   encKey: string
   macKey: string
   verifier: string
+  /** 派生时的 PBKDF2 迭代数（可选=旧版缓存无此字段，按当前全局值兜底）：缓存密钥 seal 信封时
+   *  kdf.iter 必须记「派生时的真值」而非当前全局常量——版本调升迭代数后，旧缓存派生的信封若
+   *  谎报新值，其他机器按新值派生即 verifier 恒失配、全谱系报「口令不一致」（review 2026-12-14 P3） */
+  iter?: number
 }
 
 export interface SyncState {
