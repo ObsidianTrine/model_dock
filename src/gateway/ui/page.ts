@@ -193,7 +193,7 @@ export const UI_BODY_HTML = `<div class="wrap">
 
 <div class="card">
   <h2><span data-i18n="请求日志||Request log">请求日志</span></h2>
-  <p class="desc" data-i18n="默认只显示错误请求（4xx/5xx）与控制台操作；正常请求只写入 logs/ 日志文件，最近的可到「成功请求」里看。||Errors (4xx/5xx) and console operations by default; normal requests are written to the logs/ files only, recent ones appear under Successful.">默认只显示错误请求（4xx/5xx）与控制台操作；正常请求只写入 logs/ 日志文件，最近的可到「成功请求」里看。</p>
+  <p class="desc" data-i18n="默认只显示错误请求（4xx/5xx）与控制台操作，仅当日（每日清零）；正常请求只写入 logs/ 日志文件，最近的可到「成功请求」里看。||Errors (4xx/5xx) and console operations by default, today only (cleared daily); normal requests are written to the logs/ files only, recent ones appear under Successful.">默认只显示错误请求（4xx/5xx）与控制台操作，仅当日（每日清零）；正常请求只写入 logs/ 日志文件，最近的可到「成功请求」里看。</p>
   <div id="logTabs" class="seg" style="margin-top:10px" role="tablist">
     <button type="button" data-lt="err" class="on" data-i18n="错误||Errors">错误</button>
     <button type="button" data-lt="audit" data-i18n="控制台操作||Operations">控制台操作</button>

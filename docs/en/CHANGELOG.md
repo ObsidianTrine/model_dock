@@ -5,6 +5,12 @@
 
 This file records ModelDock's version history. The format follows [Keep a Changelog](https://keepachangelog.com/en-US/1.1.0/).
 
+## [Unreleased]
+
+### Improved
+
+- **Request log now shows today only and clears daily**: The console request log used to accumulate from gateway startup, mixing entries from different days while the time column shows no date, making them hard to tell apart. It now shows today's entries only and resets automatically after midnight. Full logs (including successful requests) are still written daily to the logs/ directory and kept for 30 days — search the log files for history.
+
 ## [1.9.1] - 2026-12-03
 
 The "My Services" toolbar gets a full overhaul and multi-machine sync gains link health; unit input in the model table; a round of console interaction fixes.

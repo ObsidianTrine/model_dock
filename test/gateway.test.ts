@@ -14,6 +14,7 @@ import { emptyConfig, type Config } from '../src/config/types.js'
 import { saveConfig } from '../src/config/store.js'
 import { getSecret } from '../src/config/secrets.js'
 import { configPath, displayPath, gatewayStatePath, holidaysCachePath, logsDir } from '../src/util/paths.js'
+import { localIsoTs } from '../src/util/time.js'
 import { parse as tomlParse } from 'smol-toml'
 import { findPreset, presetModels } from '../src/presets/data.js'
 import { clearKnownTable } from '../src/providers/known.js'
@@ -1238,8 +1239,10 @@ describe('网关', () => {
     }
     await saveConfig(cfg)
     const rt = buildRuntime(cfg, 'admin-token-x')
+    // 日志表只展示当日（/logs 读入口惰性剔除跨天条目），分页夹具用当日时间戳构造时序
+    const today = localIsoTs().slice(0, 10)
     for (let i = 1; i <= 25; i++) {
-      rt.ring.push({ ts: `2026-09-29T00:00:${String(i).padStart(2, '0')}.000Z`, harness: 'claude-code', profile: 'demo', provider: 'up', model: 'm' + i, path: '/v1/messages', status: 200, ms: i })
+      rt.ring.push({ ts: `${today}T00:00:${String(i).padStart(2, '0')}.000Z`, harness: 'claude-code', profile: 'demo', provider: 'up', model: 'm' + i, path: '/v1/messages', status: 200, ms: i })
     }
     const server = createGatewayServer(rt, { port: 0 })
     const gwPort = await listenEphemeral(server)
@@ -1279,9 +1282,11 @@ describe('网关', () => {
     }
     await saveConfig(cfg)
     const rt = buildRuntime(cfg, 'admin-token-x')
-    rt.ring.push({ ts: '2026-11-08T00:00:01.000Z', harness: 'claude-code', profile: 'demo', provider: 'up', model: 'm-err', path: '/v1/messages', status: 404, ms: 1, level: 'error' })
-    rt.ring.push({ ts: '2026-11-08T00:00:02.000Z', kind: 'audit', op: '重载配置', target: '-', ok: true, source: 'web' })
-    rt.okRing!.push({ ts: '2026-11-08T00:00:03.000Z', harness: 'claude-code', profile: 'demo', provider: 'up', model: 'm-ok', path: '/v1/chat/completions', status: 200, ms: 2, level: 'info' })
+    // 筛选视图夹具同用当日时间戳（跨天条目已被按日清零剔除，见 request-log-ring.test.ts）
+    const today = localIsoTs().slice(0, 10)
+    rt.ring.push({ ts: `${today}T00:00:01.000Z`, harness: 'claude-code', profile: 'demo', provider: 'up', model: 'm-err', path: '/v1/messages', status: 404, ms: 1, level: 'error' })
+    rt.ring.push({ ts: `${today}T00:00:02.000Z`, kind: 'audit', op: '重载配置', target: '-', ok: true, source: 'web' })
+    rt.okRing!.push({ ts: `${today}T00:00:03.000Z`, harness: 'claude-code', profile: 'demo', provider: 'up', model: 'm-ok', path: '/v1/chat/completions', status: 200, ms: 2, level: 'info' })
     const server = createGatewayServer(rt, { port: 0 })
     const gwPort = await listenEphemeral(server)
     try {

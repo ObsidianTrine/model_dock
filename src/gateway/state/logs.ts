@@ -19,6 +19,18 @@ export function pushRing(rt: GatewayRuntime, entry: RingEntry): void {
   if (rt.ring.length > RING_MAX) rt.ring.splice(0, rt.ring.length - RING_MAX)
 }
 
+/** 环形缓冲按日惰性清理：控制台日志表只展示当日条目——界面时间列只显示 HH:MM:SS，跨天残留
+ *  混排无法区分日期，且「今日」口径与今日用量仪表/按天 jsonl 文件一致（历史查账走文件 +
+ *  /logs/query，31 天窗口）。在 /logs 读入口调用即可（同步过滤无竞态，无须定时器）：午夜后
+ *  首次拉取自然清零，昨日条目占用的 RING_MAX/OK_RING_MAX 容量随之归还。全量历史恒在文件，
+ *  此清理不丢数据；无跨天条目时 some 短路零分配。 */
+export function pruneRingsToToday(rt: GatewayRuntime, now = new Date()): void {
+  const today = localIsoTs(now).slice(0, 10)
+  const isToday = (e: RingEntry): boolean => String(e.ts).slice(0, 10) === today
+  if (rt.ring.some((e) => !isToday(e))) rt.ring = rt.ring.filter(isToday)
+  if (rt.okRing?.some((e) => !isToday(e))) rt.okRing = rt.okRing.filter(isToday)
+}
+
 /** 日志目录只建一次（按路径记忆）：转发热路径上每次写日志都 mkdirSync 是无谓的同步 syscall；
  *  fake home 等目录切换时路径不同会自动重建。 */
 let ensuredLogDir = ''
