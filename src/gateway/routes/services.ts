@@ -534,6 +534,14 @@ export async function hServiceUpdate(c: AdminCtx): Promise<void> {
       return sendError(res, 400, t('probe_model 须为模型 ID 字符串或空值', 'probe_model must be a model ID string or empty'))
     }
   }
+  // default_model 与 probe_model 同口径：非空值必须在（本次提交后的）模型表内——悬空默认模型
+  // 会让未显式带 model 的转发持续打到不存在的模型，直到人工再编辑（review 2026-12-14 P3）
+  if (typeof b.default_model === 'string' && b.default_model) {
+    const dmTable = Object.keys(newModels ?? p.models ?? {})
+    if (!dmTable.includes(b.default_model)) {
+      return sendError(res, 400, t('默认模型「{m}」不在服务「{id}」的模型表中', 'Default model "{m}" is not in the model list of service "{id}"', { m: b.default_model, id }), t('填该服务模型目录里的模型 ID，或留空清除默认模型', 'Use a model ID from this service\'s model list, or clear the default model'))
+    }
+  }
   // 默认模型基线（persist 前取）：persist 后比对，真变了才触发烤模型客户端同步
   const prevProfName = profileRefForProvider(rt.config, id)
   const prevDefaultModel = prevProfName ? rt.config.profiles[prevProfName]?.default_model : undefined

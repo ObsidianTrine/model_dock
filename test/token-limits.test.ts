@@ -40,6 +40,12 @@ describe('token limits > 纯逻辑单测（checkTokenLimits / recordTokenUsage�
     return buildRuntime(cfg, 'admin-tok')
   }
 
+  it('limits 0 = 不限（与 max_concurrency 同仓惯例；旧语义 0 恒拦整体断供）（review 2026-12-14 P3）', () => {
+    const rt = rtWith({ rpm: 0, daily_tokens: 0 })
+    for (let i = 0; i < 5; i++) expect(checkTokenLimits(rt, 'worker')).toBeNull()
+    expect(rt.tokenUsage.get('worker')?.rpmCount).toBe(5) // 放行但照常计量
+  })
+
   it('未配置 limits 恒放行且不建状态', () => {
     const rt = rtWith(undefined)
     expect(checkTokenLimits(rt, 'worker')).toBeNull()

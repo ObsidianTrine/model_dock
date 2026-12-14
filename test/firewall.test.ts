@@ -54,6 +54,17 @@ describe('Windows 防火墙放行（firewall.ts 纯函数）', () => {
     expect(firewallManualCommand(exe)).toContain('remoteip=localsubnet')
   })
 
+  it('PS 单引号转义：撇号路径成对转义，不提前终结 PS 字符串（review 2026-12-14 P3）', () => {
+    // Windows 用户名带撇号（O'Brien 类真实姓氏）时裸拼会让状态查询恒误报 missing、一键放行必失败
+    const exe = "C:\\Users\\O'Brien\\AppData\\Local\\modeldock.exe"
+    const any = psAnyAllowScript(exe)
+    expect(any).toContain("-Program 'C:\\Users\\O''Brien\\AppData\\Local\\modeldock.exe'")
+    expect(any).not.toContain(`'${exe}'`) // 裸撇号形态不得出现
+    const elev = psElevateAllowScript(FIREWALL_RULE_NAME, exe)
+    expect(elev).toContain("O''Brien")
+    expect(elev).not.toContain(`program="${exe}"`) // 外层 PS 串内不得残留未转义撇号
+  })
+
   it('firewallApplies：仅 win32 + SEA exe 参与（dev tsx 的 node.exe 恒不参与）', () => {
     expect(firewallApplies()).toBe(
       process.platform === 'win32' && path.basename(process.execPath).toLowerCase().startsWith('modeldock')

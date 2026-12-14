@@ -372,7 +372,9 @@ export async function cmdSyncStatus(): Promise<void> {
 
 export async function cmdSyncPause(): Promise<void> {
   const st = await readSyncState()
-  if (!st || st.mode !== 'target') {
+  // cloud 与 target 同样支持 paused（引擎按 st.paused 跳过 tick，不区分模式）——
+  // 旧条件只认 target，云端入网用户想暂停被误报「未启用」（review 2026-12-14 P3）
+  if (!st || st.mode === 'off') {
     console.error(c.red(t('✗ 多机同步未启用，无需暂停。配置：modeldock sync setup', '✗ Multi-machine sync is off; nothing to pause. Set it up: modeldock sync setup')))
     process.exit(1)
   }
@@ -386,7 +388,7 @@ export async function cmdSyncPause(): Promise<void> {
 
 export async function cmdSyncResume(): Promise<void> {
   const st = await readSyncState()
-  if (!st || st.mode !== 'target') {
+  if (!st || st.mode === 'off') {
     console.error(c.red(t('✗ 多机同步未启用。配置：modeldock sync setup', '✗ Multi-machine sync is off. Set it up: modeldock sync setup')))
     process.exit(1)
   }

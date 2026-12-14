@@ -8,7 +8,7 @@ import { clearSyncRequest, createSyncOffer, peekSyncRequest, putSyncGrant } from
 import { discoverPeers, markLocalPeers } from './discover.js'
 import { lanAddresses } from './lan.js'
 import { getInstanceId } from '../util/instance-id.js'
-import { putSyncTicket, takeSyncTicket } from './remote-device.js'
+import { consumeSyncTicket, peekSyncTicket, putSyncTicket } from './remote-device.js'
 import { validateSyncdoc } from '../sync/types.js'
 import { invalidateOverviewCache } from './overview-view.js'
 import os from 'node:os'
@@ -60,8 +60,11 @@ export async function hSyncImport(c: AdminCtx): Promise<void> {
   try {
     if (phase === 'apply') {
       const ticket = typeof source.ticket === 'string' ? source.ticket : ''
-      const doc = ticket ? takeSyncTicket(ticket) : (await resolveDoc()).doc
+      // peek 非破坏读 + 成功后显式消费（mergepack 同款）：take 取走即焚在 apply 之前，
+      // 应用失败（写盘/锁超时/校验中断）票据已焚无法重试（review 2026-12-14 P3）
+      const doc = ticket ? peekSyncTicket(ticket) : (await resolveDoc()).doc
       const report = await applyImportedDoc(doc)
+      if (ticket) consumeSyncTicket(ticket)
       await reloadRuntime(rt)
       audit(bi('配置直拉导入', 'Config pull import'), phase, bi(ticket ? 'ticket' : srcKind, ticket ? 'ticket' : srcKind))
       res.writeHead(200, { 'content-type': 'application/json' })

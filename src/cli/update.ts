@@ -13,6 +13,14 @@ export const UPDATE_TOKEN_SECRET_ID = 'update-token'
 /** modeldock update：检查 → 确认 → 下载校验 → 替换 → 重启（实施基准 docs/design/design-auto-update.md §5.6）。
  *  匿名更新/PAT 取舍口径见 config UpdateConfig.token_ref 注（types.ts） */
 export async function cmdUpdate(opts: { check?: boolean; yes?: boolean; token?: string; clean?: boolean; json?: boolean; restore?: boolean }): Promise<void> {
+  // 互斥收口（review 2026-12-14 P3）：--clean/--restore/--check 此前按实现序 hard-return 静默吞掉
+  // 后者——`update --check --restore` 会直接执行还原（--yes 下连确认栅栏都没有）
+  const excl = [opts.clean && '--clean', opts.restore && '--restore', opts.check && '--check'].filter(Boolean) as string[]
+  if (excl.length > 1) {
+    console.error(c.red(t('✗ {flags} 不能同时使用，请只选一个动作', '✗ {flags} cannot be combined; pick one action', { flags: excl.join(' / ') })))
+    process.exitCode = 1
+    return
+  }
   // --clean 纯本地清理，不需要令牌与网络；但必须持更新锁——恰逢另一 update 在 rename dance
   // （旧 exe 已改名 .old、新 exe 未落位）或 mac 回滚窗口时，裸删 .old 会让失败回滚无从执行
   if (opts.clean) {

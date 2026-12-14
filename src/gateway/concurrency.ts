@@ -41,7 +41,7 @@ export class ProviderQueueTimeoutError extends Error {
 class ProviderSemaphore {
   private inFlight = 0
   private lastLimit = 0
-  private waiters: Array<{ resolve: (s: ProviderSlot) => void; reject: (e: unknown) => void; timer?: NodeJS.Timeout }> = []
+  private waiters: Array<{ resolve: (s: ProviderSlot) => void; reject: (e: unknown) => void; timer?: NodeJS.Timeout; onAbort?: () => void; signal?: AbortSignal }> = []
   /** 实时上限读取器（semaphoreFor 注入 rt/providerId）：pump 每次唤醒都重读当前配置——
    *  release 路径不再吃陈旧 lastLimit（P2-9：热加载调小上限后窗口内仍按旧上限超放排队者） */
   private limitGetter?: () => number
@@ -59,12 +59,19 @@ class ProviderSemaphore {
     }
     // 排队：FIFO。入队后立即 pump 一次——limit 刚被热调大时队列不该干等到有人 release
     return new Promise<ProviderSlot>((resolve, reject) => {
-      const w: { resolve: (s: ProviderSlot) => void; reject: (e: unknown) => void; timer?: NodeJS.Timeout } = { resolve, reject }
+      const w: { resolve: (s: ProviderSlot) => void; reject: (e: unknown) => void; timer?: NodeJS.Timeout; onAbort?: () => void; signal?: AbortSignal } = { resolve, reject, signal }
       const settle = (err: unknown) => {
         if (w.timer) clearTimeout(w.timer)
+        if (w.onAbort) signal?.removeEventListener('abort', w.onAbort)
         const i = this.waiters.indexOf(w)
         if (i >= 0) this.waiters.splice(i, 1)
         reject(err)
+      }
+      // 排队期间响应 abort（与文档「signal 触发以 aborted 拒绝」一致）：客户端断开即让位出队，
+      // 不占 FIFO 位置到唤醒/超时——被弃请求醒来才失败会白烧一轮槽位往返（review 2026-12-14 P3）
+      if (signal) {
+        w.onAbort = () => settle(new Error('aborted'))
+        signal.addEventListener('abort', w.onAbort, { once: true })
       }
       w.timer = setTimeout(() => settle(makeTimeout()), waitMs)
       if (w.timer.unref) w.timer.unref()
@@ -83,6 +90,7 @@ class ProviderSemaphore {
     while (this.waiters.length > 0 && this.inFlight < cap) {
       const w = this.waiters.shift()!
       if (w.timer) clearTimeout(w.timer)
+      if (w.onAbort) w.signal?.removeEventListener('abort', w.onAbort) // 已授予：abort 不再拒绝
       this.inFlight++
       w.resolve(makeSlot(() => this.release()))
     }
