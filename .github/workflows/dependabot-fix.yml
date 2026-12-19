@@ -85,7 +85,7 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Build
         run: npm run build
-      - uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
+      - uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         env:
           # 端点/模型/key 全部来自仓库配置（Secrets + Variables），供应商无关、零默认值
           ANTHROPIC_BASE_URL: ${{ vars.CLAUDE_BASE_URL }}
