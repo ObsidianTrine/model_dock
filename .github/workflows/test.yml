@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, develop]
   pull_request:
-  # 每日巡检（全矩阵含 mac 腿 + 工作流套件）：兜底捕捉 CI 环境漂移与 mac 专属回归——
+  # 每日巡检（全矩阵含 mac 腿）：兜底捕捉 CI 环境漂移与 mac 专属回归——
   # mac 腿已退出 develop push 矩阵（见 test job 的 if），不巡检就没人盯它了。
   # 注意：schedule 只认默认分支（main）上的 workflow 文件，本文件合入 main 后才生效。
   schedule:
@@ -145,7 +145,7 @@ jobs:
   # 头注）。本 job 用 VITEST_ISOLATE=1 打开逐文件隔离，量化「改成 isolate:true 会付多少
   # 时间、会红哪些文件」——只产证据，不改默认值、不进 PR / develop push、不在 required 名单。
   # 基线（isolate:false / maxWorkers 1，2026-11-26）：
-  #   · CI（ubuntu, node 24）正常口径约 3 分钟（AGENTS.md「测试指南」L3；test-gate 实测）。
+  #   · CI（ubuntu, node 24）正常口径约 3 分钟（AGENTS.md「测试指南」L3；npm test 实测）。
   #   · 本机 Windows（i5-8250U, node 24）实测 896s / 185 文件 / 2329 用例，4 文件 10 用例红
   #     （workbuddy adapters、daemon-lifecycle、profile-cli；本机环境已知红：宿主安全策略拦
   #     reg.exe + 并发 agent 窗口撞 host-guard），只作量级参照，不作口径。
@@ -181,42 +181,3 @@ jobs:
             grep -E '^ FAIL ' isolate-canary.log | sed 's/ >.*//' | sort -u || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-
-  # agent 工作流套件（.agents/ 编排器脚本与分支守卫 hook）：与产品测试拆分（npm test 只跑
-  # 产品套件，方案 A）。纯 Node + git，无平台差异，只在 ubuntu 跑，与上方三平台矩阵并行。
-  # 触发分级（2026-11-03）：job 常驻——test-workflow 是 main/develop 的 required check，
-  # PR 合并需要它报告，整 job 跳过会让 PR 永远 pending；但仅当变更触达 .agents/** 或
-  # test/orchestrator/** 才安装依赖跑套件，改 src/ 的日常推送只付 paths-filter 的 ~15s
-  # 占位，不再每次白付 ~3min。
-  workflow-suite:
-    runs-on: ubuntu-latest
-    name: test-workflow (orchestrator + guard hooks)
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      pull-requests: read # pull_request 事件经 API 列变更文件所需
-    steps:
-      # fetch-depth: 0：workflow_dispatch / schedule 事件下 paths-filter 需要完整历史算 diff
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
-        id: filter
-        with:
-          filters: |
-            agents:
-              - '.agents/**'
-              - 'test/orchestrator/**'
-      # 无关变更必须 exit 0 占位（见上头注），setup-node / npm ci 一概不付
-      - name: 变更未触达 .agents/**，跳过套件（占位绿）
-        if: steps.filter.outputs.agents != 'true'
-        run: echo '本次变更不涉及 .agents/** 或 test/orchestrator/**，工作流套件跳过'
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: steps.filter.outputs.agents == 'true'
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci --no-audit --no-fund
-        if: steps.filter.outputs.agents == 'true'
-      - run: npm run test:workflow
-        if: steps.filter.outputs.agents == 'true'

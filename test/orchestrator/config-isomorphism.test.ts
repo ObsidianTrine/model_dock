@@ -10,8 +10,8 @@
 //   耗时 15-25s，20s 上限负载下贴边成片假红（失败集合跨跑漂移、零断言失败、孤跑单文件即
 //   绿），上调 60s 只拉长真挂死的败速；产品套件 in-process 测试无此耗时形态，保持 20s。
 import { describe, expect, it } from 'vitest'
-import baseConfig from '../vitest.config.ts'
-import workflowConfig from '../vitest.workflow.config.ts'
+import baseConfig from '../../vitest.config.ts'
+import workflowConfig from '../../vitest.workflow.config.ts'
 
 describe('vitest 双 config 同构（T21 门禁）', () => {
   it('workflow config 的 test 段除 include / maxWorkers / testTimeout 外与 base deep-equal', () => {

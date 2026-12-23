@@ -19,7 +19,7 @@
 
 - [ ] 低（文档 / 模板 / 纯注释）
 - [ ] 中（常规产品改动）
-- [ ] 高（网关核心 / 密钥 / CI / 发布面，见 .agents/workflow.json corePaths/releasePaths）
+- [ ] 高（网关核心 / 密钥 / CI / 发布面，见 scripts/gate/pr-risk-tier.mjs 的产品侧规则）
 
 ## 如何回滚
 

@@ -17,14 +17,13 @@ export default defineConfig({
     // update-tray 惰性 import 或依赖注入、顺序无关——均由 test-suite-couplings.test.ts
     // 门禁断言（vitest 5 collectTests 先收集全部文件、后跑用例，vi.mock 注册先于一切
     // 测试期动态 import）。动这三个文件前先重审耦合。
-    // 产品套件 = test/ 顶层。agent 工作流套件（test/orchestrator/**，测 .agents/ 编排器与
-    // 守卫 hook）拆到 vitest.workflow.config.ts，经 `npm run test:workflow` 单独运行——
-    // 产品门禁不再为其支付 ~40s（方案 A）。两 config 的「同构」现指 isolate 与防死锁面
-    // （watchdog）；maxWorkers 与 testTimeout 允许分域异构（maxWorkers 产品 1 / 编排 4，
-    // 后者经 B3 实验证据 docs/archive/test-orch-parallel-exp.md 定档；testTimeout 产品 20s /
+    // 产品套件 = test/ 顶层。Dockmaster 编排套件（test/orchestrator/**）已归独立母仓，相关文件
+    // 与 vitest.workflow.config.ts 暂时保留但不随 npm test / CI 运行。两 config 的「同构」现指
+    // isolate 与防死锁面（watchdog）；maxWorkers 与 testTimeout 允许分域异构（maxWorkers 产品 1 /
+    // 编排 4，后者经 B3 实验证据 docs/archive/test-orch-parallel-exp.md 定档；testTimeout 产品 20s /
     // 编排 60s——编排用例为 mock worker 的子进程链、合法耗时 15-25s，20s 贴边假红，理由
     // 见 vitest.workflow.config.ts 头注），各域按自身风险面独立定档
-    // （门禁 test/config-isomorphism.test.ts 已同步剔除两者）。
+    // （门禁 test/orchestrator/config-isomorphism.test.ts 已同步剔除两者）。
     include: ['test/*.test.ts'],
     testTimeout: 20000,
     env: {
@@ -73,13 +72,6 @@ export default defineConfig({
     // 改缺省；编排套件的并行定档见 vitest.workflow.config.ts 头注。
     maxWorkers: Number(process.env.VITEST_MAX_WORKERS || 1),
     reporters: ['default', './test/vitest-watchdog.mjs'],
-    // 宿主仓只读护栏（globalSetup 哨兵，两套件同享——isomorphism 门禁要求两 config 的
-    // test 段同构，护栏只能挂 base 由 workflow spread 继承）：跑前对锚定宿主仓
-    // （--git-common-dir 语义，linked worktree 内锚主仓）快照分支引用 / worktree 注册 /
-    // 队列卡，跑完对账，越界即红。背景（2026-11-16 自毁事故）：与队列卡同名的 linked
-    // worktree 内跑编排套件时，并发 finish 清理段把正在跑套件的 worktree 连根删掉
-    // （实验室逐形状复现）——哨兵不定位责任方，只钉死「套件窗口内宿主仓零改动」事实。
-    globalSetup: ['./test/orchestrator/host-guard.mjs'],
     // 常开 setup：sync 域 PBKDF2 测试降迭代（test/setup-fast-kdf.ts 头注有依据与还原方式）
     setupFiles: ['./test/setup-fast-kdf.ts', ...(watchdog ? (['./test/watchdog-heartbeat.mjs'] as string[]) : [])],
     silent: 'passed-only',

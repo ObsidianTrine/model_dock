@@ -484,8 +484,8 @@ function execAction(action) {
       console.log('  命令：npm test（tsc 测试门禁 + 产品套件全量，约 3-4 分钟）');
       return runNpm(['test']);
     case 'orch-full':
-      console.log('  命令：npm run test:workflow（编排套件全量，约 2-4 分钟）');
-      return runNpm(['run', 'test:workflow']);
+      console.log('  命令：vitest -c vitest.workflow.config.ts（编排套件全量，遗留手动，约 2-4 分钟）');
+      return runVitest(['run', '-c', 'vitest.workflow.config.ts', '--reporter=dot']);
     case 'orch-smoke':
       console.log(`  命令：node node_modules/vitest/vitest.mjs run -c vitest.workflow.config.ts（${action.files.length} 个文件，目标 ≤60s）`);
       return runVitest(['run', '-c', 'vitest.workflow.config.ts', ...action.files]);

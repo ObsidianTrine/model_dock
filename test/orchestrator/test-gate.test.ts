@@ -10,8 +10,8 @@ import {
   buildPlan,
   matchRule,
   dedup,
-  parseArgs,
-} from '../scripts/gate/test-gate.mjs'
+  parseArgs
+} from '../../scripts/gate/test-gate.mjs'
 
 // 纯函数单测：夹具全部用文件列表字符串，不起子进程、不跑真 vitest、无临时目录。
 
@@ -114,7 +114,7 @@ describe('冒烟子集不变量', () => {
     const banned = [
       'test/orchestrator/autoapprove.test.ts',
       'test/orchestrator/notify-digest.test.ts',
-      'test/orchestrator/reviewing-recovery.test.ts',
+      'test/orchestrator/reviewing-recovery.test.ts'
     ]
     expect(ORCH_SMOKE_FILES.filter((f: string) => banned.includes(f))).toEqual([])
   })
@@ -135,7 +135,7 @@ describe('contractExtras 跨域契约联动', () => {
       'src/gateway/state.ts',
       'src/providers/pricing-core.ts',
       '.agents/scripts/orchestrator/cost.mjs',
-      '.agents/scripts/orchestrator/budget.mjs',
+      '.agents/scripts/orchestrator/budget.mjs'
     ]) {
       const ext = contractExtras([trigger])
       expect(ext.orch).toEqual(CONTRACT_ORCH_TESTS)

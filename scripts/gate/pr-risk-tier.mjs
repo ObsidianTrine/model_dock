@@ -3,9 +3,9 @@
 // 设计来源：Anthropic《How the Claude Code team does code review》
 //（https://claude.dev/blog/solving-code-review-at-anthropic/）——「改动决定档位，而不是作者」。
 //
-// 规则来源（对齐既有编排配置，不另造清单）：
-//   .agents/workflow.json 的 corePaths（网关核心/配置存储/密钥/路径锚点/CLI 入口）→ 高
-//   .agents/workflow.json 的 releasePaths（CI 工作流与发布构建面）→ 高
+// 规则来源（产品侧自持，不依赖外部仓/编排配置）：
+//   核心路径（网关核心/配置存储/密钥/路径锚点/CLI 入口）→ 高
+//   发布路径（CI 工作流与发布构建面）→ 高
 //   本脚本补充：安装器/SEA 配置、密钥注入面（gateway/proxy.ts）、访问控制面 → 高；
 //               文档/模板/约定类 → 低；其余默认中。
 //
@@ -17,12 +17,23 @@
 //
 // 退出码恒为 0（分级是信息不是门禁；门禁由 CI 与分支保护承担）。
 
-import { readFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { execFileSync } from 'node:child_process'
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..')
+/** 产品侧高风险路径清单（原 .agents/workflow.json corePaths/releasePaths 的产品自持副本）。 */
+export const DEFAULT_RISK_RULES = {
+  corePaths: [
+    'src/cli.ts',
+    'src/gateway/server.ts',
+    'src/gateway/state.ts',
+    'src/gateway/relay.ts',
+    'src/config/store.ts',
+    'src/config/secrets.ts',
+    'src/util/paths.ts'
+  ],
+  releasePaths: ['.github/workflows/', 'scripts/build/build-sea.mjs', 'scripts/build/build-all.mjs']
+}
 const TIER_ORDER = { low: 0, medium: 1, high: 2 }
 const TIER_BADGE = { low: '🟢', medium: '🟡', high: '🔴' }
 const TIER_REQUIREMENT = {
@@ -42,7 +53,7 @@ export function matchPattern(pattern, file) {
   return f === p
 }
 
-/** 组装分级规则；corePaths/releasePaths 来自 .agents/workflow.json，其余为本仓库补充面。 */
+/** 组装分级规则；corePaths/releasePaths 由本脚本产品侧内嵌，其余为本仓库补充面。 */
 export function buildRules({ corePaths = [], releasePaths = [] } = {}) {
   const rules = []
   const push = (tier, rule, patterns) => {
@@ -57,15 +68,7 @@ export function buildRules({ corePaths = [], releasePaths = [] } = {}) {
   ])
   push('high', '密钥注入面：上游转发注入真实 key', ['src/gateway/proxy.ts'])
   push('high', '访问控制面', ['.github/CODEOWNERS'])
-  push('low', '文档', [
-    '*.md',
-    'docs/**',
-    '.agents/conventions/**',
-    '.agents/workflows/**',
-    '.agents/review-evals/**',
-    'LICENSE',
-    '.gitignore'
-  ])
+  push('low', '文档', ['*.md', 'docs/**', 'LICENSE', '.gitignore'])
   push('low', 'issue / PR 模板', ['.github/ISSUE_TEMPLATE/**', '.github/PULL_REQUEST_TEMPLATE.md'])
   return rules
 }
@@ -91,19 +94,6 @@ export function classifyRisk(files, rules) {
   return { tier, hits, unmatched }
 }
 
-function loadWorkflowConfig() {
-  try {
-    const raw = JSON.parse(readFileSync(join(ROOT, '.agents', 'workflow.json'), 'utf8'))
-    return {
-      corePaths: Array.isArray(raw.corePaths) ? raw.corePaths : [],
-      releasePaths: Array.isArray(raw.releasePaths) ? raw.releasePaths : []
-    }
-  } catch {
-    process.stderr.write('warn: 读取 .agents/workflow.json 失败，仅用内置补充规则分级\n')
-    return {}
-  }
-}
-
 function markdown({ tier, hits, unmatched }) {
   const lines = [`## 风险分级：${{ low: '低', medium: '中', high: '高' }[tier]} ${TIER_BADGE[tier]}`, '']
   if (hits.length) {
@@ -119,7 +109,9 @@ function markdown({ tier, hits, unmatched }) {
   lines.push('')
   lines.push(`**该等级要求**：${TIER_REQUIREMENT[tier]}`)
   lines.push('')
-  lines.push('> 自动判定：`scripts/gate/pr-risk-tier.mjs`（规则对齐 `.agents/workflow.json` 的 corePaths / releasePaths）。等级含义与调整方法见 docs/ops/ai-review-system.md「风险分级」。')
+  lines.push(
+    '> 自动判定：`scripts/gate/pr-risk-tier.mjs`（产品侧内嵌 corePaths / releasePaths）。等级含义与调整方法见 docs/ops/ai-review-system.md「风险分级」。'
+  )
   return lines.join('\n')
 }
 
@@ -162,7 +154,10 @@ async function main() {
     return
   }
   const stdin = await readStdin()
-  let files = stdin.split('\n').map((l) => l.trim()).filter(Boolean)
+  let files = stdin
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
   if (!files.length && process.stdin.isTTY) {
     const base = argv.includes('--base') ? argv[argv.indexOf('--base') + 1] : 'develop'
     files = execFileSync('git', ['diff', '--name-only', `${base}...HEAD`], {
@@ -177,7 +172,7 @@ async function main() {
     console.log('没有读到改动文件列表：用管道传入 git diff --name-only 的输出，或加 --base 本地取 diff。')
     return
   }
-  const rules = buildRules(loadWorkflowConfig())
+  const rules = buildRules(DEFAULT_RISK_RULES)
   const result = classifyRisk(files, rules)
   if (argv.includes('--tier-only')) console.log(result.tier)
   else if (argv.includes('--json')) console.log(JSON.stringify(result, null, 2))

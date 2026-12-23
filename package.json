@@ -34,13 +34,11 @@
     "dev": "tsx src/cli.ts",
     "dev:watch": "tsx watch src/cli.ts",
     "test": "tsc -p tsconfig.test.json --noEmit && vitest run",
-    "test:workflow": "vitest run --reporter=dot -c vitest.workflow.config.ts",
     "test:coverage": "vitest run --coverage",
     "bench:cold": "node scripts/devtools/bench-cold-start.mjs",
     "prepack": "npm run build",
     "gen:ui-min": "node scripts/gen/gen-ui-min.mjs",
     "gen:ui-ts": "node scripts/gen/gen-ui-ts.mjs",
-    "typecheck:agents": "node scripts/gate/typecheck-agents.mjs",
     "lint": "eslint src",
     "format": "prettier --write .",
     "format:check": "prettier --check ."

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { REPO_ROOT } from './helpers.js'
+import { REPO_ROOT } from '../helpers.js'
 
 /**
  * agents 工具链类型检查的棘轮基线门禁：`tsconfig.agents.json` 覆盖 `.agents/scripts/**` 与
@@ -11,8 +11,8 @@ import { REPO_ROOT } from './helpers.js'
  * 基线（总数打平但错误码构成变了同样红，防「修 3 个又新加 3 个」静默打平）。基线数字因此
  * 永远是实测值、不会漂成注释里的一串旧数字。
  *
- * 判定逻辑只在 `scripts/gate/typecheck-agents.mjs` 一处（`npm run typecheck:agents`，CI 接线用它），
- * 本测试是它的本地回放：子进程跑同一个入口，非零即红，并把其诊断原样带出来。
+ * 判定逻辑只在 `scripts/gate/typecheck-agents.mjs` 一处（遗留手动入口；npm script 已随
+ * Dockmaster 拆出移除），本测试是它的本地回放：子进程跑同一个入口，非零即红，并把其诊断原样带出来。
  *
  * 测法（调整错误/改基线时按此重新实测，别手写数字）：
  *   node node_modules/@typescript/native7/bin/tsc -p tsconfig.agents.json --noEmit --pretty false
@@ -48,40 +48,33 @@ describe('agents 工具链类型检查棘轮基线', () => {
     expect(include.some((p) => p.startsWith('.agents/scripts/'))).toBe(true)
     expect(include.some((p) => p.startsWith('scripts/'))).toBe(true)
 
-    // 独立 npm script 是 CI 接线的抓手，被删/改名则本门禁无处可跑
-    const pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8')) as {
-      scripts: Record<string, string>
-    }
-    expect(pkg.scripts['typecheck:agents'] ?? '').toContain('typecheck-agents.mjs')
+    // npm script 已随 Dockmaster 拆出移除；遗留门禁脚本文件仍保留供手动回放
+    expect(fs.existsSync(GATE_SCRIPT), `门禁脚本缺失：${GATE_SCRIPT}`).toBe(true)
   })
 
-  it(
-    'tsc 错误数与 typecheck-agents-baseline.json 一致（新增即红，修好要下调）',
-    () => {
-      expect(fs.existsSync(GATE_SCRIPT), `门禁脚本缺失：${GATE_SCRIPT}`).toBe(true)
-      expect(fs.existsSync(BASELINE_PATH), `基线文件缺失：${BASELINE_PATH}`).toBe(true)
-      const baseline = JSON.parse(fs.readFileSync(BASELINE_PATH, 'utf8')) as {
-        total: number
-        byCode: Record<string, number>
-      }
-      expect(baseline.total > 0, '基线 total 必须为正数（实测值），不写 0').toBe(true)
-      expect(baseline.total, '基线 total 必须等于逐错误码计数之和').toBe(
-        Object.values(baseline.byCode).reduce((a, b) => a + b, 0)
-      )
+  it('tsc 错误数与 typecheck-agents-baseline.json 一致（新增即红，修好要下调）', () => {
+    expect(fs.existsSync(GATE_SCRIPT), `门禁脚本缺失：${GATE_SCRIPT}`).toBe(true)
+    expect(fs.existsSync(BASELINE_PATH), `基线文件缺失：${BASELINE_PATH}`).toBe(true)
+    const baseline = JSON.parse(fs.readFileSync(BASELINE_PATH, 'utf8')) as {
+      total: number
+      byCode: Record<string, number>
+    }
+    expect(baseline.total > 0, '基线 total 必须为正数（实测值），不写 0').toBe(true)
+    expect(baseline.total, '基线 total 必须等于逐错误码计数之和').toBe(
+      Object.values(baseline.byCode).reduce((a, b) => a + b, 0)
+    )
 
-      const res = spawnSync(process.execPath, [GATE_SCRIPT], {
-        cwd: REPO_ROOT,
-        encoding: 'utf8',
-        maxBuffer: 256 * 1024 * 1024,
-        timeout: 120_000,
-      })
+    const res = spawnSync(process.execPath, [GATE_SCRIPT], {
+      cwd: REPO_ROOT,
+      encoding: 'utf8',
+      maxBuffer: 256 * 1024 * 1024,
+      timeout: 120_000
+    })
 
-      expect(
-        res.status,
-        `typecheck:agents 未通过（基线 ${baseline.total} 处）：\n` +
-          `${(res.stdout ?? '').trim()}\n${(res.stderr ?? '').trim()}`
-      ).toBe(0)
-    },
-    120_000
-  )
+    expect(
+      res.status,
+      `typecheck:agents 未通过（基线 ${baseline.total} 处）：\n` +
+        `${(res.stdout ?? '').trim()}\n${(res.stderr ?? '').trim()}`
+    ).toBe(0)
+  }, 120_000)
 })

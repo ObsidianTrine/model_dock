@@ -5,7 +5,7 @@ name: claude-review
 #
 #   risk-tier        确定性风险分级（零 API 消耗）：按改动文件打 risk:* label；
 #                    opened/reopened 时评论一次判定依据。分级规则 = scripts/gate/pr-risk-tier.mjs
-#                    （对齐 .agents/workflow.json 的 corePaths / releasePaths）。
+#                    （产品侧内嵌 corePaths / releasePaths）。
 #   auto-review      AI 审查（只读）：读 REVIEW.md 审查纪律，自验证每条发现、不重复既往
 #                    评论、复查只看新增 diff、风格/清理类不报、存量问题标 [存量]。
 #   security-review  AI 安全审查（可阻塞）：独立会话专查安全面；顶层评论 SECURITY-VERDICT
