@@ -158,7 +158,7 @@ jobs:
         run: |
           gh pr diff --name-only "$PR" | node scripts/gate/pr-risk-tier.mjs --markdown > risk-tier.md
           cat risk-tier.md
-      - uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
+      - uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         if: steps.keyguard.outputs.skip != 'true' && steps.guard.outputs.skip != 'true'
         env:
           # 端点/模型/key 全部来自仓库配置（Secrets + Variables），供应商无关、零默认值
@@ -246,7 +246,7 @@ jobs:
           case "$msg" in
             "[dependabot-fix]"*|"[ci-autofix]"*) echo "skip=true" >> "$GITHUB_OUTPUT" ;;
           esac
-      - uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
+      - uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         if: steps.keyguard.outputs.skip != 'true' && steps.guard.outputs.skip != 'true'
         env:
           ANTHROPIC_BASE_URL: ${{ vars.CLAUDE_BASE_URL }}
@@ -341,7 +341,7 @@ jobs:
         if: steps.keyguard.outputs.skip != 'true'
         with:
           fetch-depth: 0
-      - uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
+      - uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         if: steps.keyguard.outputs.skip != 'true'
         env:
           # 端点/模型/key 全部来自仓库配置（Secrets + Variables），供应商无关、零默认值
