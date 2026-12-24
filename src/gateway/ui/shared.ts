@@ -73,6 +73,7 @@ export const UI_JS_SHARED = `  function esc(s) {
             if (j && j.modeldock && j.modeldock.hint) m = m + '（' + j.modeldock.hint + '）'
             var err = new Error(m)
             err.status = res.status
+            err.code = (j && j.modeldock && j.modeldock.code) || '' // 机器可读码（price_gap 等）：调用方分流二次确认
             throw err
           }
           if (j === null) throw new Error(t('网关返回了非 JSON 响应，请刷新页面重试', 'The gateway returned a non-JSON response; refresh the page and retry'))

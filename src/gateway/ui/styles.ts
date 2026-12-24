@@ -392,6 +392,7 @@ a{color:var(--accent)}
 .testline{font-size:var(--fs-sm);margin-top:6px}
 .testline.ok{color:var(--ok)}
 .testline.err{color:var(--err)}
+.testline.warn{color:var(--warn)}
 .testres{font-size:var(--fs-xs);margin-right:10px;color:var(--muted);white-space:nowrap;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
 .testres.ok{color:var(--ok)}
 .testres.err{color:var(--err)}

@@ -43,8 +43,8 @@ export interface ProviderConfig {
   /** 模型级容灾映射（同服务商内）：上游模型 ID → 备用模型 ID。仅额度耗尽类错误（HTTP 402 或
    *  429 且错误体带额度特征）且该服务候选链走完后触发，改发同服务的备用模型重试；
    *  未映射的模型永不触发（审查/规划等质量敏感角色的模型保护由此天然成立）。
-   *  写入口（CLI/控制台）校验价格闸门：两模型 input/output 单价差均 ≤5% 才允许配置；
-   *  config.toml 手编只做形状校验（migrate），价格闸门不拦启动。 */
+   *  写入口（CLI/控制台）检查价格闸：两模型 input/output 单价差超 5% 或查不到价时弹提醒，
+   *  确认后放行（CLI --force）——防呆非红线；config.toml 手编只做形状校验（migrate），价格闸不拦启动。 */
   model_fallback?: Record<string, string>
   /** 探针代表模型（可选，probe-model-select）：探针套件与被动聚合用哪个模型代表本服务发请求
    *  （健康结论按 服务×key×模型 三元组记录）。贵模型当代表探针不划算时，可指定为便宜模型。

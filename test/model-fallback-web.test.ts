@@ -1,6 +1,7 @@
 // Web 控制台模型级容灾（model_fallback）编辑面 HTTP 层测试：
-// ① /service/update 的 model_fallback 分支：合法映射过 resolveModelFallback（价格闸门/目录成员/
-//    查环）落盘；价格超限/目录外/环 → 400 + modeldock.hint 信封；null/空表 → 删除字段；
+// ① /service/update 的 model_fallback 分支：合法映射过 resolveModelFallback（价格闸/目录成员/
+//    查环）落盘；价格闸命中（价差超限/查不到价）→ 409 + modeldock.code 信封（UI 二次确认分流），
+//    带 ack_price_gap 重提放行；目录外/环 → 400 + modeldock.hint 信封；null/空表 → 删除字段；
 //    字段缺省 → 不动（回填失败的弹层不得整表清空既有映射）；
 // ② /service/model-fallback 按需回填端点：返回已存映射（未配置返回 null）；未知服务 → 400。
 // 照 web-key-pool.test.ts 的网关 HTTP 测试模式（buildRuntime + createGatewayServer + 随机端口）；
@@ -105,7 +106,7 @@ describe('Web /service/update 的 model_fallback 分支', () => {
     }
   })
 
-  it('价格差超限：400 + hint 信封，不落盘', async () => {
+  it('价格差超限未确认：409 + modeldock.code=price_gap + hint 信封，不落盘', async () => {
     const h = fakeHome()
     let close: () => void = () => {}
     try {
@@ -113,11 +114,51 @@ describe('Web /service/update 的 model_fallback 分支', () => {
       const g = await startGateway(fbCfg())
       close = g.close
       const resp = await post(g.gwPort, 'service/update', { provider: 'up', model_fallback: { m1: 'm3' } })
-      expect(resp.status).toBe(400)
+      expect(resp.status).toBe(409)
       const j: any = await resp.json()
       expect(String(j.error?.message ?? '')).toContain('超限')
-      expect(String(j.modeldock?.hint ?? '')).toContain('同价位')
+      expect(String(j.modeldock?.hint ?? '')).toContain('再次确认')
+      expect(j.modeldock?.code).toBe('price_gap')
       expect(modelFallbackOnDisk('up')).toBeUndefined()
+    } finally {
+      close()
+      h.restore()
+    }
+  })
+
+  it('ack_price_gap 确认重提：200 落盘（防呆确认放行）', async () => {
+    const h = fakeHome()
+    let close: () => void = () => {}
+    try {
+      await saveConfig(fbCfg())
+      const g = await startGateway(fbCfg())
+      close = g.close
+      const resp = await post(g.gwPort, 'service/update', { provider: 'up', model_fallback: { m1: 'm3' }, ack_price_gap: true })
+      expect(resp.status).toBe(200)
+      expect(((await resp.json()) as any).ok).toBe(true)
+      expect(modelFallbackOnDisk('up')).toEqual({ m1: 'm3' })
+    } finally {
+      close()
+      h.restore()
+    }
+  })
+
+  it('查不到价未确认：409 + modeldock.code=price_unknown；ack 重提放行', async () => {
+    const h = fakeHome()
+    let close: () => void = () => {}
+    try {
+      const cfg = fbCfg()
+      cfg.providers.up.models = { ...cfg.providers.up.models, mx: { source: 'manual' } } // mx 在目录内但无价目
+      await saveConfig(cfg)
+      const g = await startGateway(cfg)
+      close = g.close
+      const resp = await post(g.gwPort, 'service/update', { provider: 'up', model_fallback: { m1: 'mx' } })
+      expect(resp.status).toBe(409)
+      const j: any = await resp.json()
+      expect(j.modeldock?.code).toBe('price_unknown')
+      expect(modelFallbackOnDisk('up')).toBeUndefined()
+      const resp2 = await post(g.gwPort, 'service/update', { provider: 'up', model_fallback: { m1: 'mx' }, ack_price_gap: true })
+      expect(resp2.status).toBe(200)
     } finally {
       close()
       h.restore()

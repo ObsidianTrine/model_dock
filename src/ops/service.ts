@@ -142,8 +142,9 @@ export function resolveFallbackChain(
 
 /** 模型级容灾映射校验与归一（纯函数，无 I/O，查价经 ctx 注入）：
  *  形状（模型ID→模型ID 非空串）、自映射/环、目录成员（目录非空时 source/target 都须在册，防
- *  typo；目录未管理容忍字面量）、价格闸门（两模型 input/output 价差均 ≤5%，查不到价 fail-closed
- *  拒绝并提示补 pricing.json）。违者抛 ConfigError（hint 可操作）。undefined/空表返回 undefined。 */
+ *  typo；目录未管理容忍字面量）违者抛 ConfigError（hint 可操作）。价格闸门（两模型 input/output
+ *  价差均 ≤5%，查不到价同算）是防呆不是红线：未确认抛 ConfigError（code 'price_gap'/'price_unknown'，
+ *  UI/CLI 据此走二次确认）；ackPriceGap 确认后放行，警告文案收集进 warnings。undefined/空表返回 undefined。 */
 export interface ModelFallbackCtx {
   /** 该服务的模型目录；缺省/空 = 目录未管理，容忍字面量映射 */
   models?: Record<string, ModelMeta>
@@ -151,6 +152,11 @@ export interface ModelFallbackCtx {
   lookupPrice: (model: string) => { input: number; output: number } | null
   /** 价格容差（缺省 0.05 = 双向 5%） */
   tolerance?: number
+  /** 确认放行价格闸（UI 二次确认后重提 / CLI --force）：true 时价差超限与查不到价不再抛错，
+   *  改推一条警告进 warnings。缺省 false = 首次提交按原口径抛带 code 的 ConfigError */
+  ackPriceGap?: boolean
+  /** 价格闸警告收集器（ackPriceGap 时填充，调用方负责展示/打印） */
+  warnings?: string[]
 }
 
 export function resolveModelFallback(
@@ -193,21 +199,32 @@ export function resolveModelFallback(
     }
     const fromPrice = ctx.lookupPrice(from)
     const toPrice = ctx.lookupPrice(to)
+    // 价格闸是防呆非红线：未确认抛 ConfigError（code 供 UI/CLI 二次确认分流），确认后警告放行
+    const gateWarn = (code: string, msg: string, hint: string): void => {
+      if (ctx.ackPriceGap) {
+        ctx.warnings?.push(msg)
+        return
+      }
+      throw new ConfigError(msg, hint, code)
+    }
     if (!fromPrice || !toPrice) {
       const missing = !fromPrice ? from : to
-      throw new ConfigError(
+      gateWarn(
+        'price_unknown',
         t('无法校验模型容灾价格：{model} 查不到单价（input/output）', 'Cannot validate model fallback pricing: no unit price found for {model} (input/output)', { model: missing }),
-        t('在 ~/.modeldock/pricing.json 补充 {model} 的 {{"input": …, "output": …}}（USD/百万 token）后重试', 'Add {{"input": …, "output": …}} (USD per M tokens) for {model} in ~/.modeldock/pricing.json and retry', { model: missing })
+        t('在 ~/.modeldock/pricing.json 补充 {model} 的 {{"input": …, "output": …}}（USD/百万 token）后重试；确要跳过校验强行配置，请再次确认（CLI 加 --force）', 'Add {{"input": …, "output": …}} (USD per M tokens) for {model} in ~/.modeldock/pricing.json and retry; to configure anyway, confirm again (CLI: add --force)', { model: missing })
       )
-    }
-    const r = priceDiffRatios(fromPrice, toPrice)
-    const tol = ctx.tolerance ?? 0.05
-    if (!priceWithinTolerance(fromPrice, toPrice, tol)) {
-      const pct = (x: number) => (x === Number.POSITIVE_INFINITY ? '∞' : `${(x * 100).toFixed(1)}%`)
-      throw new ConfigError(
-        t('模型容灾价格差超限：{from} → {to} input 差 {ri}、output 差 {ro}（上限 {tol}）', 'Model fallback price gap too wide: {from} → {to} input {ri}, output {ro} (limit {tol})', { from, to, ri: pct(r.input), ro: pct(r.output), tol: `${(tol * 100).toFixed(0)}%` }),
-        t('选同价位档的模型作容灾目标；确要跨档请直接用 profile 备用链的「服务ID:模型ID」条目显式配置', 'Pick a same-tier fallback model; to cross tiers intentionally, use an explicit "serviceId:modelId" entry in the profile fallback chain instead')
-      )
+    } else {
+      const r = priceDiffRatios(fromPrice, toPrice)
+      const tol = ctx.tolerance ?? 0.05
+      if (!priceWithinTolerance(fromPrice, toPrice, tol)) {
+        const pct = (x: number) => (x === Number.POSITIVE_INFINITY ? '∞' : `${(x * 100).toFixed(1)}%`)
+        gateWarn(
+          'price_gap',
+          t('模型容灾价格差超限：{from} → {to} input 差 {ri}、output 差 {ro}（上限 {tol}）', 'Model fallback price gap too wide: {from} → {to} input {ri}, output {ro} (limit {tol})', { from, to, ri: pct(r.input), ro: pct(r.output), tol: `${(tol * 100).toFixed(0)}%` }),
+          t('选同价位档的模型作容灾目标；确要跨档容灾，请再次确认（CLI 加 --force）', 'Pick a same-tier fallback model; to cross tiers intentionally, confirm again (CLI: add --force)')
+        )
+      }
     }
     map[from] = to
   }

@@ -570,7 +570,7 @@ describe('cmdModelFallback', () => {
     }
   })
 
-  it('价格差超限：exit(1)，报错含「超限」与提示行，且不落盘', async () => {
+  it('价格差超限未 --force：exit(1)，报错含「超限」与 --force 提示行，且不落盘', async () => {
     const h = fakeHome()
     stubExit()
     captureConsole()
@@ -579,9 +579,48 @@ describe('cmdModelFallback', () => {
       await seedFbProvider()
       await expect(cmdModelFallback('fb', 'm1', 'm3', {})).rejects.toBeInstanceOf(ExitError)
       expect(errs.join('\n')).toContain('超限')
-      expect(errs.join('\n')).toContain('提示')
+      expect(errs.join('\n')).toContain('--force')
       const cfg = await loadConfig()
       expect(cfg.providers['fb']!.model_fallback).toBeUndefined()
+    } finally {
+      h.restore()
+    }
+  })
+
+  it('价格差超限 --force：落盘 + 黄字警告随行（确认放行）', async () => {
+    const h = fakeHome()
+    captureConsole()
+    try {
+      seedPrices({ m1: { input: 1, output: 2 }, m3: { input: 10, output: 20 } })
+      await seedFbProvider()
+      await cmdModelFallback('fb', 'm1', 'm3', { force: true })
+      const cfg = await loadConfig()
+      expect(cfg.providers['fb']!.model_fallback).toEqual({ m1: 'm3' })
+      const out = logs.join('\n')
+      expect(out).toContain('已配置模型容灾：m1 → m3')
+      expect(out).toContain('警告')
+      expect(out).toContain('超限')
+    } finally {
+      h.restore()
+    }
+  })
+
+  it('--rm 不被价格闸拦：剩余映射价差超限仍删除并警告（清理动作防呆让路）', async () => {
+    const h = fakeHome()
+    captureConsole()
+    try {
+      seedPrices({ m1: { input: 1, output: 2 }, m2: { input: 1, output: 2 }, m3: { input: 10, output: 20 } })
+      await seedFbProvider()
+      // 预置两条映射：m1→m2 合法、m3→m2 跨档（价差超限）——删 m1 后剩余 m3→m2 超限但不得拦删除
+      await mutateConfig((c) => {
+        c.providers['fb']!.model_fallback = { m1: 'm2', m3: 'm2' }
+      })
+      await cmdModelFallback('fb', undefined, undefined, { rm: 'm1' })
+      const cfg = await loadConfig()
+      expect(cfg.providers['fb']!.model_fallback).toEqual({ m3: 'm2' })
+      const out = logs.join('\n')
+      expect(out).toContain('已删除模型容灾映射：m1')
+      expect(out).toContain('警告')
     } finally {
       h.restore()
     }
