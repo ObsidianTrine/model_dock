@@ -498,20 +498,26 @@ export async function hServiceUpdate(c: AdminCtx): Promise<void> {
   }
   // 模型级容灾映射（同服务内 model→model）：字段缺省=不动（与 fallback 链同口径——回填失败的
   // 弹层/旧客户端不带字段时不得整表清空）；显式 null/空表=删除字段；非空表整体过
-  // resolveModelFallback（价格闸门双向 ≤5%、自映射/环、目录成员，与 CLI 同一校验口径），
-  // ConfigError 经 errorReply 还原 400+hint 信封（fallback 校验同款）
+  // resolveModelFallback（价格闸门、自映射/环、目录成员，与 CLI 同一校验口径）。
+  // 价格闸是防呆非红线：未确认时抛的 ConfigError 带 code（price_gap/price_unknown），这里还原成
+  // 409 + modeldock.code 信封，UI 据此走「再点一次确认保存」二段式；带 ack_price_gap 重提即放行
+  // （警告收集进 mfWarnings 随审计留痕）。其余 ConfigError 仍走 400+hint（fallback 校验同款）
   let mfProvided = false
   let newModelFallback: Record<string, string> | undefined
+  const mfWarnings: string[] = []
   if (b.model_fallback !== undefined) {
     mfProvided = true
     try {
       newModelFallback = resolveModelFallback(b.model_fallback, id, {
         models: p.models,
         lookupPrice: (m) => lookupPrice(id, m),
+        ackPriceGap: b.ack_price_gap === true,
+        warnings: mfWarnings,
       })
     } catch (e) {
       const r = errorReply(e)
-      return sendError(res, r.status, r.message, r.hint)
+      const priceGate = r.code === 'price_gap' || r.code === 'price_unknown'
+      return sendError(res, priceGate ? 409 : r.status, r.message, r.hint, r.code)
     }
   }
   // 探针代表模型（probe-model-select）：字段缺省=不动（弹层/旧客户端不带字段不得误清）；
@@ -622,6 +628,7 @@ export async function hServiceUpdate(c: AdminCtx): Promise<void> {
     typeof b.default_model === 'string' ? bi('默认模型 → {model}', 'Default model → {model}', { model: b.default_model || bi('(清除)', '(cleared)') }) : '',
     Array.isArray(newFallback) ? bi('备用服务 {n} 个', '{n} fallback services', { n: newFallback.length }) : '',
     mfProvided ? bi('模型容灾 {n} 条', '{n} model-fallback entries', { n: newModelFallback ? Object.keys(newModelFallback).length : 0 }) : '',
+    mfWarnings.length ? bi('价格差已确认放行 {n} 条', '{n} price-gap warnings acknowledged', { n: mfWarnings.length }) : '',
     ...bakedParts,
   ].filter(Boolean) as Array<Bilingual | ''>
   audit(bi('编辑服务', 'Edit service'), id, changes.length ? biJoin('，', ', ', changes) : bi('无字段变更', 'No fields changed'))

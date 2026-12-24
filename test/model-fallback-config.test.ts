@@ -72,7 +72,7 @@ describe('resolveModelFallback（模型级容灾映射校验）', () => {
     expect(resolveModelFallback({ a: 'b', b: 'c' }, 'v', ctx({ lookupPrice: priceTable({ ...ab, c: P(1, 1) }) }))).toEqual({ a: 'b', b: 'c' })
   })
 
-  it('查不到价 fail-closed：报错点名缺价模型并提示补 pricing.json', () => {
+  it('查不到价未确认：报错带 code=price_unknown，点名缺价模型并提示补 pricing.json', () => {
     const e = (() => {
       try {
         resolveModelFallback({ 'glm-5.3-flash': 'glm-5.2' }, 'v', ctx({ lookupPrice: priceTable({ 'glm-5.3-flash': P(2, 8) }) }))
@@ -84,14 +84,44 @@ describe('resolveModelFallback（模型级容灾映射校验）', () => {
     expect(e).toBeInstanceOf(ConfigError)
     expect(e?.message).toContain('glm-5.2')
     expect(e?.hint).toContain('pricing.json')
+    expect(e?.code).toBe('price_unknown')
   })
 
-  it('价格差超限：报错带两档百分比与上限；闸门边界值放行', () => {
+  it('价格差超限未确认：报错带 code=price_gap、两档百分比与上限；闸门边界值放行', () => {
     const dearer = { 'glm-5.3-flash': P(2, 8), 'glm-5.2': P(2, 9) } // output 差 12.5%
-    expect(() => resolveModelFallback({ 'glm-5.3-flash': 'glm-5.2' }, 'v', ctx({ lookupPrice: priceTable(dearer) }))).toThrow(/超限|too wide/)
+    const e = (() => {
+      try {
+        resolveModelFallback({ 'glm-5.3-flash': 'glm-5.2' }, 'v', ctx({ lookupPrice: priceTable(dearer) }))
+        return null
+      } catch (err) {
+        return err as ConfigError
+      }
+    })()
+    expect(e).toBeInstanceOf(ConfigError)
+    expect(e?.message).toMatch(/超限|too wide/)
+    expect(e?.code).toBe('price_gap')
     // 边界 5%：整数价（10/200 与 40/800 均精确等于 0.05）；十进制噪声由闸门 epsilon 兜住（见算式测试）
     const edge = { 'glm-5.3-flash': P(200, 800), 'glm-5.2': P(210, 840) }
     expect(resolveModelFallback({ 'glm-5.3-flash': 'glm-5.2' }, 'v', ctx({ lookupPrice: priceTable(edge) }))).toBeDefined()
+  })
+
+  it('ackPriceGap 确认放行：价差超限与查不到价不再抛错，警告收集进 warnings', () => {
+    const dearer = { 'glm-5.3-flash': P(2, 8), 'glm-5.2': P(2, 9) } // output 差 12.5%
+    const warnings: string[] = []
+    expect(
+      resolveModelFallback({ 'glm-5.3-flash': 'glm-5.2' }, 'v', ctx({ lookupPrice: priceTable(dearer), ackPriceGap: true, warnings }))
+    ).toEqual({ 'glm-5.3-flash': 'glm-5.2' })
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0]).toMatch(/超限|too wide/)
+    // 查不到价同口径：确认后放行 + 警告
+    const w2: string[] = []
+    expect(
+      resolveModelFallback({ 'glm-5.3-flash': 'glm-5.2' }, 'v', ctx({ lookupPrice: priceTable({ 'glm-5.3-flash': P(2, 8) }), ackPriceGap: true, warnings: w2 }))
+    ).toEqual({ 'glm-5.3-flash': 'glm-5.2' })
+    expect(w2).toHaveLength(1)
+    expect(w2[0]).toContain('glm-5.2')
+    // ack 只放行价格闸：自映射等真错误仍拦
+    expect(() => resolveModelFallback({ a: 'a' }, 'v', ctx({ lookupPrice: () => P(1, 1), ackPriceGap: true }))).toThrow(/不能指向自身|cannot point to itself/)
   })
 
   it('目录成员：目录非空时 source/target 都须在册（防 typo）；目录未管理容忍字面量', () => {

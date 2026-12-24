@@ -8,10 +8,14 @@ import { CONFIG_VERSION, emptyConfig, PROBE_CONCURRENCY_MAX, PROBE_CONCURRENCY_M
 export class ConfigError extends Error {
   /** 可操作修复建议（CLI 统一出口打「提示: …」、网关 errorReply 放 modeldock.hint） */
   hint?: string
-  constructor(msg: string, hint?: string) {
+  /** 机器可读错误码（网关 errorReply 放 modeldock.code）：'price_gap' / 'price_unknown' =
+   *  价格闸类可确认放行错误，UI/CLI 据此走「二次确认/ --force」而非普通报错 */
+  code?: string
+  constructor(msg: string, hint?: string, code?: string) {
     super(msg)
     this.name = 'ConfigError'
     this.hint = hint
+    this.code = code
   }
 }
 

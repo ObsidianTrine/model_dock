@@ -456,8 +456,8 @@ function fallbackTriggerNote(): string {
  *  sync.ts untouchedLine 同款写法） */
 function fallbackUsage(): string {
   return t(
-    '用法：modeldock model fallback <providerId> <fromModel> <toModel>（配置）；--rm <fromModel>（删除）；--list（列出）',
-    'Usage: modeldock model fallback <providerId> <fromModel> <toModel> (set); --rm <fromModel> (remove); --list (list)'
+    '用法：modeldock model fallback <providerId> <fromModel> <toModel>（配置，--force 确认放行价格闸）；--rm <fromModel>（删除）；--list（列出）',
+    'Usage: modeldock model fallback <providerId> <fromModel> <toModel> (set; --force acknowledges the price gate); --rm <fromModel> (remove); --list (list)'
   )
 }
 
@@ -465,7 +465,7 @@ export async function cmdModelFallback(
   providerId: string,
   fromModel: string | undefined,
   toModel: string | undefined,
-  opts: { rm?: string; list?: boolean }
+  opts: { rm?: string; list?: boolean; force?: boolean }
 ): Promise<void> {
   const cfg = await loadCfg()
   if (!cfg.providers[providerId]) {
@@ -497,6 +497,9 @@ export async function cmdModelFallback(
     if (!from) exitWithError(t('要删除的模型 ID 不能为空', 'The model ID to remove cannot be empty'), fallbackUsage())
     let had = false
     let emptied = false
+    // 删除不被价格闸拦（防呆不能挡清理动作）：剩余映射的价差只警告（含已 --force 存量的跨档映射），
+    // 查环/形状等真错误仍照拦（手编坏映射在此暴露）
+    const rmWarnings: string[] = []
     try {
       await mutateConfig((c) => {
         const p = c.providers[providerId]
@@ -504,8 +507,12 @@ export async function cmdModelFallback(
         const next = { ...(p.model_fallback ?? {}) }
         had = from in next
         delete next[from]
-        // 删空后整字段移除；剩余映射整体复检（价格闸门/查环与配置口径一致，手编的坏映射也在此拦下）
-        const resolved = resolveModelFallback(next, providerId, modelFallbackCtx(providerId, p.models))
+        // 删空后整字段移除；剩余映射整体复检（查环/形状与配置口径一致，手编的坏映射也在此拦下）
+        const resolved = resolveModelFallback(next, providerId, {
+          ...modelFallbackCtx(providerId, p.models),
+          ackPriceGap: true,
+          warnings: rmWarnings,
+        })
         if (resolved) p.model_fallback = resolved
         else delete p.model_fallback
         emptied = !resolved
@@ -513,6 +520,7 @@ export async function cmdModelFallback(
     } catch (e) {
       exitWithThrown(e)
     }
+    for (const w of rmWarnings) console.log(c.yellow(t('警告（已放行）：{msg}', 'Warning (allowed): {msg}', { msg: w })))
     if (!had) {
       console.log(c.yellow(t('该服务本没有「{from}」的映射（无改动）', 'This service has no mapping for "{from}" (nothing changed)', { from })))
       return
@@ -529,13 +537,20 @@ export async function cmdModelFallback(
   if (!from || !to) {
     exitWithError(t('模型 ID 不能为空', 'Model IDs cannot be empty'), fallbackUsage())
   }
+  // --force 确认放行价格闸（跨档容灾/查不到价）：警告收集后随成功行黄字提示；未 --force 撞闸
+  // 走 exitWithThrown（ConfigError hint 已注明「确要跨档请再次确认（CLI 加 --force）」）
+  const setWarnings: string[] = []
   try {
     await mutateConfig((c) => {
       const p = c.providers[providerId]
       if (!p) throw new Error(t('provider「{id}」不存在', 'provider "{id}" does not exist', { id: providerId }))
       const next = { ...(p.model_fallback ?? {}), [from]: to }
-      // 对套用变更后的最终映射整体跑校验（价格闸门双向 ≤5%、自映射/环、目录成员），过闸才落盘
-      const resolved = resolveModelFallback(next, providerId, modelFallbackCtx(providerId, p.models))
+      // 对套用变更后的最终映射整体跑校验（价格闸、自映射/环、目录成员），过闸才落盘
+      const resolved = resolveModelFallback(next, providerId, {
+        ...modelFallbackCtx(providerId, p.models),
+        ackPriceGap: opts.force === true,
+        warnings: setWarnings,
+      })
       if (resolved) p.model_fallback = resolved
       else delete p.model_fallback
     })
@@ -543,6 +558,7 @@ export async function cmdModelFallback(
     exitWithThrown(e)
   }
   console.log(c.green(t('✓ 已配置模型容灾：{from} → {to}', '✓ Model failover configured: {from} → {to}', { from, to })))
+  for (const w of setWarnings) console.log(c.yellow(t('警告（已 --force 放行）：{msg}', 'Warning (allowed via --force): {msg}', { msg: w })))
   console.log(c.gray(fallbackTriggerNote()))
 }
 

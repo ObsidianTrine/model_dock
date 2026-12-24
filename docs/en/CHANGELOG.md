@@ -7,6 +7,10 @@ This file records ModelDock's version history. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Improved
+
+- **The model-failover price warning no longer blocks adding a mapping**: picking a cross-tier backup model (or one with no known price) used to reject the save outright; now a price-gap warning is shown and you can save after confirming — click "Click again to confirm save" in the console, or add `--force` on the CLI. Without confirmation nothing is written, so the guardrail keeps its meaning; removing a mapping is no longer blocked by price gaps among the remaining entries.
+
 ### Fixed
 
 - **A batch of robustness hardening for the gateway and console (review close-out)**: ① per-client limits `rpm = 0` / `daily_tokens = 0` are now understood as "unlimited" (matching the concurrency cap's 0 = unlimited convention) — previously 0 acted as a zero cap and cut the client off entirely; ② upstream 429s absorbed by local backoff retries now count into the sea-state statistics — a service answering 429 on every attempt and succeeding only on retry previously showed a 0% rate-limit ratio, blinding the storm gate; ③ queued requests leave the concurrency queue immediately when their client disconnects, instead of holding their FIFO spot until timeout; ④ the console and mobile page 304 cache-negotiation responses no longer carry a "do not store" marker (which evicted the just-cached page, making the page cache work only intermittently); ⑤ Windows firewall status query and one-click allow now handle install paths containing apostrophes (a username like O'Brien previously reported "not allowed" forever and the allow always failed); ⑥ a failed config pull-import no longer burns the one-time ticket, so it can be retried in place; ⑦ usage queries reject out-of-range dates like `2026-13-45` (previously silently rolled over to a different date); ⑧ editing a service now validates "default model" against the model list just like the probe model (a dangling default model used to keep sending traffic to nonexistent models); ⑨ nearby-computer pull targets now enforce a character whitelist on addresses.

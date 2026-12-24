@@ -95,6 +95,7 @@ export function buildProgram(): Command {
     .description(t('模型级容灾映射（同服务内：主模型额度耗尽时改发备用模型重试）', 'Model-level failover map (within one service: retry with a backup model when the primary runs out of quota)'))
     .option('--rm <fromModel>', t('删除一条映射', 'Remove a mapping'))
     .option('--list', t('列出当前映射', 'List current mappings'))
+    .option('--force', t('确认放行价格闸（价差超限/查不到价仍配置，警告随行）', 'Acknowledge the price gate (configure despite a wide price gap or missing prices; warnings printed)'))
     .action(async (pid, from, to, o) => (await import('./providers.js')).cmdModelFallback(pid, from, to, o))
 
   const profile = prog.command('profile').description(t('路由 profile：用谁 + 用哪个模型 + 模型别名', 'Routing profile: which provider + which model + model aliases'))

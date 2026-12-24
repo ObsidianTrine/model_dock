@@ -1039,11 +1039,23 @@ export const UI_JS_EDIT = `  var editing = null
       .catch(function () { /* 未载入态：保存不带该字段（服务端缺省=不动） */ })
     $('#efMsg').textContent = ''
     $('#efMsg').className = 'testline'
+    disarmSave() // 换服务重开弹层：价格闸武装态归零，不带上一条映射的确认语境
     editM.open()
   }
 
   function closeEdit() {
     editM.close() // editing=null 在 onClose 钩子（✕/取消/遮罩/Esc 同一条路径）
+  }
+
+  // 价格闸二段确认（防呆非红线）：保存撞价格闸（409 code=price_gap/price_unknown）时把「保存」
+  // 武装成「再点一次确认保存」（复用「清空模型」arm 模式）；二次点击且映射未改动才带 ack_price_gap
+  // 放行——映射指纹变过 = 警告过期，按首次提交重新警告。无超时还原：msg 槽常驻警告文本、按钮
+  // 文案即确认语境；换服务开弹层时 disarm 归零。
+  var efSaveArm = null // { key }：武装时的映射指纹；null = 未武装
+  function disarmSave() {
+    efSaveArm = null
+    var btn = $('#efSave')
+    if (btn) { btn.removeAttribute('data-arm'); btn.textContent = t('保存', 'Save') }
   }
 
   $('#efSave').onclick = function () {
@@ -1090,10 +1102,16 @@ export const UI_JS_EDIT = `  var editing = null
     if (efModelB.isDefaultDirty() && dm && collected.models[dm]) body.default_model = dm
     // 兜底：用户改过默认但所选已被删除 → 默认落到剩余第一行
     else if (efModelB.isDefaultDirty() && Object.keys(collected.models).length) body.default_model = Object.keys(collected.models)[0]
+    // 价格闸二段确认：武装中且映射未改动 → 本次带 ack_price_gap 放行；映射改过则武装过期，
+    // 按首次提交重新走警告（指纹=提交的映射 JSON，键序稳定）
+    var mfKey = JSON.stringify(body.model_fallback === undefined ? null : body.model_fallback)
+    if (efSaveArm && efSaveArm.key === mfKey) body.ack_price_gap = true
+    else if (efSaveArm) disarmSave()
     $('#efSave').disabled = true
     $('#efMsg').textContent = t('保存中…', 'Saving…')
     api('/service/update', { method: 'POST', body: JSON.stringify(body) })
       .then(function () {
+        disarmSave()
         closeEdit()
         $('#efSave').disabled = false
         toast('✓ ' + t('服务信息已更新，立即生效', 'Service updated; effective immediately'), true)
@@ -1101,6 +1119,17 @@ export const UI_JS_EDIT = `  var editing = null
       })
       .catch(function (e) {
         $('#efSave').disabled = false
+        // 价格闸命中（409 code）：武装「再点一次确认保存」+ msg 槽写警告明细（弹层提示归宿），
+        // 不落「保存失败」——二次确认放行是预期续接动作，非失败终态
+        if (e && (e.code === 'price_gap' || e.code === 'price_unknown')) {
+          var btn = $('#efSave')
+          efSaveArm = { key: mfKey }
+          btn.setAttribute('data-arm', '1')
+          btn.textContent = t('再点一次确认保存', 'Click again to confirm save')
+          $('#efMsg').textContent = e.message
+          $('#efMsg').className = 'testline warn'
+          return
+        }
         $('#efMsg').textContent = t('保存失败：', 'Save failed: ') + e.message
         $('#efMsg').className = 'testline err'
       })

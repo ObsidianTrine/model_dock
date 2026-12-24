@@ -73,7 +73,7 @@ function expectsBody(req: http.IncomingMessage): boolean {
   return String(req.headers['transfer-encoding'] ?? '').toLowerCase().includes('chunked')
 }
 
-export function sendError(res: http.ServerResponse, status: number, message: string, hint?: string): void {
+export function sendError(res: http.ServerResponse, status: number, message: string, hint?: string, code?: string): void {
   // 请求体未读完即应答 → 连接不可复用（Node 会销毁 socket，客户端每次断一次 keep-alive）。
   // 此前只特判 413；429 限额、401/403 鉴权失败与 admin 早退校验同样在 readBody 之前应答，
   // 按「预期有 body 且未读到 end」判定（2026-11-02 复查 P3-6；夜间复审③收窄：无 body 的
@@ -84,6 +84,8 @@ export function sendError(res: http.ServerResponse, status: number, message: str
   const rid = res.getHeader('x-modeldock-request-id')
   const modeldock: Record<string, string> = {}
   if (hint) modeldock.hint = hint
+  // 机器可读错误码（如价格闸的 price_gap/price_unknown）：UI 据此分流「二次确认」而非普通报错
+  if (code) modeldock.code = code
   if (typeof rid === 'string' && rid) modeldock.requestId = rid
   res.writeHead(status, { 'content-type': 'application/json' })
   res.end(JSON.stringify({ error: { message }, ...(Object.keys(modeldock).length ? { modeldock } : {}) }))
@@ -93,9 +95,9 @@ export function sendError(res: http.ServerResponse, status: number, message: str
  *  写配置/密钥锁超时的 ConfigError/SecretsError、adapter 的 AdapterError 一旦漏出端点局部
  *  try/catch 都会被顶层吞成 500「网关内部错误」；这里统一还原为正确状态码与可操作提示。
  *  （err-taxonomy：五类业务错误的 hint 收口为类型字段，duck 读 hint 的逃逸口一并移除。） */
-export function errorReply(e: unknown): { status: number; message: string; hint?: string } {
+export function errorReply(e: unknown): { status: number; message: string; hint?: string; code?: string } {
   if (e instanceof UpstreamError) return { status: e.status, message: e.message, hint: e.hint }
-  if (e instanceof ConfigError) return { status: 400, message: e.message, hint: e.hint }
+  if (e instanceof ConfigError) return { status: 400, message: e.message, hint: e.hint, code: e.code }
   if (e instanceof SecretsError) return { status: 400, message: e.message, hint: e.hint }
   if (e instanceof AdapterError) return { status: 400, message: e.message, hint: e.hint }
   if (e instanceof UpdateError) return { status: 500, message: e.message, hint: e.hint }
