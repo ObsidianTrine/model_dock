@@ -160,6 +160,7 @@ After a release you never manually download and reinstall again: `modeldock upda
 
 - **When it triggers**: only on quota-exhaustion errors (HTTP 402, or a 429 with a quota-flavored body) and only after the service's backup chain is exhausted; **unmapped models never trigger** — quality-sensitive roles such as reviewers and planners are never silently swapped.
 - **Price protection**: when the backup model's unit prices differ from the primary's by more than ±5% on input or output (or no price is found), a warning is shown — you can still save after confirming (CLI: add `--force`); without confirmation nothing is written. Hand-edited config.toml only gets a shape check.
+- **Half-open recovery**: when the 15-minute meltdown expires, traffic does not swing back to the primary all at once — one request per minute is let through as a probe: on success everything recovers, on another quota error the meltdown re-arms for 15 more minutes; meanwhile the rest of the traffic keeps riding the backup model instead of hammering the exhausted upstream.
 
 Configure it (changes hot-apply immediately): `modeldock model fallback <service-id> <primary> <backup>` (`--list` shows existing mappings, `--rm <primary>` removes one); in the console use the "Model failover" block of the edit-service dialog. Model IDs come from the service catalog: run `modeldock model list <service-id>` to inspect. Or write it in config.toml by hand:
 

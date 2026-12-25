@@ -444,7 +444,10 @@ export async function hMetrics(c: AdminCtx): Promise<void> {
   // 模型级熔断投影（model_fallback 域，ModelHealthState）：与 provider 级 meltdown 段同形，
   // 多 model 维度。键 = `${providerId}\u0000${model}`（state/routing.ts recordModelOutcome 记账），
   // 纯内存读；只露熔断中的条目（TTL 过期/已解除不出现，缺席 = 该模型无在熔断）。
-  const model_meltdown: Array<{ provider: string; model: string; class: string; until: string; remaining_ms: number }> = []
+  // probe_count = 该键半开探针放行累计（modelMeltdownGate/markModelProbe 计数，单调不清零）：
+  // 熔断重建后 >0 即「曾半开探过、失败重熔断」的痕迹；半开窗口内（TTL 已过期）本段按缺席
+  // 语义不露条目，探针流量特征看 model_fallback 段改发计数即可。
+  const model_meltdown: Array<{ provider: string; model: string; class: string; until: string; remaining_ms: number; probe_count: number }> = []
   for (const [key, h] of rt.modelHealth ?? []) {
     if (h.meltdown_until == null || h.meltdown_until <= now) continue
     const sep = key.indexOf('\u0000')
@@ -454,6 +457,7 @@ export async function hMetrics(c: AdminCtx): Promise<void> {
       class: h.meltdown_cls ?? 'unknown',
       until: new Date(h.meltdown_until).toISOString(),
       remaining_ms: h.meltdown_until - now,
+      probe_count: rt.modelProbeCounts?.get(key) ?? 0,
     })
   }
   // 模型级容灾改发计数投影（model_fallback 域，ModelFallbackCounter）：与 model_meltdown 同形

@@ -118,9 +118,11 @@ export function isMeltdown(rt: GatewayRuntime, providerId: string, now = Date.no
 
 /** 模型粒度熔断记账：与 provider 级 recordOutcome 分工——quota（额度耗尽）档在 (provider, model)
  *  粒度记账（relay 对配了 model_fallback 的 provider 分流调用，provider 级窗口经 modelScoped
- *  不累计）；ok 重置窗口并解熔断；connect/429/5xx 档忽略不计（provider 级健康问题归
- *  recordOutcome，模型粒度只回答「这个模型在这家是否额度耗尽」）。阈值与 provider 级 quota
- *  同源：60s 窗 3 次 → 熔断 15min（额度不会分钟级恢复）。 */
+ *  不累计）；ok 重置窗口并解熔断（顺带清半开探针标记，全量回摆）；connect/429/5xx 档忽略
+ *  不计（provider 级健康问题归 recordOutcome，模型粒度只回答「这个模型在这家是否额度耗尽」）。
+ *  阈值与 provider 级 quota 同源：60s 窗 3 次 → 熔断 15min（额度不会分钟级恢复）。
+ *  半开期（熔断 TTL 已过期）收到 quota 失败 → 跳过窗口计数立即重熔断 15min——熔断器
+ *  「half-open 一失败即回 OPEN」标准语义：探针刚证实额度未恢复，再攒 3 次只会放大回摆抖动。 */
 export function recordModelOutcome(
   rt: GatewayRuntime,
   providerId: string,
@@ -140,9 +142,18 @@ export function recordModelOutcome(
     h.errWindow = { t0: now, count: 0 }
     h.meltdown_until = undefined
     h.meltdown_cls = undefined
+    h.probeAt = undefined
     return
   }
   if (r.cls !== 'quota') return // connect/429/5xx 忽略（见函数注）
+  if (h.meltdown_until != null && h.meltdown_until <= now) {
+    // 半开期探针失败：立即重熔断（TTL 重算），清探针标记、重置错误窗口从头累计
+    h.meltdown_until = now + 900_000
+    h.meltdown_cls = 'quota'
+    h.probeAt = undefined
+    h.errWindow = { t0: now, count: 0 }
+    return
+  }
   const w = h.errWindow
   if (now - w.t0 > 60_000) {
     w.t0 = now
@@ -153,14 +164,68 @@ export function recordModelOutcome(
   if (w.count >= thr) {
     h.meltdown_until = now + cool
     h.meltdown_cls = 'quota'
+    h.probeAt = undefined
   }
 }
 
 /** (provider, model) 是否处于模型粒度熔断期：model_fallback 预改写与链尾合成的闸门。
- *  TTL 过期即 false——预改写据此自然恢复试回主模型。 */
+ *  TTL 过期即 false——预改写据此自然恢复试回主模型。备用模型角色与链尾合成维持此裸判定；
+ *  主模型角色的半开探针三态语义见 modelMeltdownGate。 */
 export function isModelMeltdown(rt: GatewayRuntime, providerId: string, model: string, now = Date.now()): boolean {
   const h = rt.modelHealth?.get(`${providerId}\u0000${model}`)
   return !!h && h.meltdown_until != null && h.meltdown_until > now
+}
+
+// ===== 半开探针（流量伴飞恢复）：TTL 过期后不再全体流量瞬间回摆主模型——每 60s 只放一个
+// 真实请求当探针，其余继续按熔断语义改写/快速失败；探针成功全量恢复（ok 记账即达成），
+// 失败立即重熔断 15min（recordModelOutcome 半开分支）。否则回摆期每请求白撞一次 402，
+// 要重新攒满 3 次才再熔断——反复抖动、浪费上游往返。60s 常量起步不进 config：探针是伴飞
+// 请求本身（无独立上游开销），频宽只影响回摆观察速度，调参价值低于配置面噪音。
+
+/** 半开探针最小间隔：距上次探针放行不足此值时继续按熔断语义（probe-wait），不放第二个探针 */
+export const MODEL_PROBE_INTERVAL_MS = 60_000
+
+/** 半开探针放行登记：probeAt=now（条目不存在则建）+ 探针累计计数 +1（纯观测面，见
+ *  GatewayRuntime.modelProbeCounts）。由 modelMeltdownGate 在返回 'probe' 的同一同步段内
+ *  调用（Node 单线程，闸内登记无竞态）；导出供测试直灌。 */
+export function markModelProbe(rt: GatewayRuntime, providerId: string, model: string, now = Date.now()): void {
+  if (!rt.modelHealth) rt.modelHealth = new Map()
+  const key = `${providerId}\u0000${model}`
+  let h = rt.modelHealth.get(key)
+  if (!h) {
+    h = { errWindow: { t0: now, count: 0 } }
+    rt.modelHealth.set(key, h)
+  }
+  h.probeAt = now
+  if (!rt.modelProbeCounts) rt.modelProbeCounts = new Map()
+  rt.modelProbeCounts.set(key, (rt.modelProbeCounts.get(key) ?? 0) + 1)
+}
+
+/** 主模型角色的熔断三态闸（半开探针判定 + 放行登记一体）：
+ *  - 'melting'：TTL 未过期——照旧按熔断语义改写/快速失败；
+ *  - 'probe'：TTL 已过期且距上次探针 ≥ 60s——本请求放行主模型当探针（闸内同步登记
+ *    probeAt=now 并计数，本函数有副作用即源于此）；
+ *  - 'probe-wait'：TTL 已过期但探针窗口内——继续按熔断语义，不撞主模型；
+ *  - 'none'：无熔断记录（或已解熔断）——一切照旧。
+ *  只给主模型角色（M1 预改写闸门的被改写方 / M3 快速失败对象）用；备用模型角色维持裸
+ *  isModelMeltdown（链尾合成处不改，避免双模型同时探的复杂度）。 */
+export type ModelMeltdownGateVerdict = 'melting' | 'probe' | 'probe-wait' | 'none'
+
+export function modelMeltdownGate(
+  rt: GatewayRuntime,
+  providerId: string,
+  model: string,
+  now = Date.now()
+): ModelMeltdownGateVerdict {
+  const h = rt.modelHealth?.get(`${providerId}\u0000${model}`)
+  if (!h || h.meltdown_until == null) return 'none'
+  if (h.meltdown_until <= now) {
+    // 半开期（TTL 已过期）：探针窗口内继续熔断语义，窗口外放行本请求当探针（闸内登记）
+    if (h.probeAt != null && now - h.probeAt < MODEL_PROBE_INTERVAL_MS) return 'probe-wait'
+    markModelProbe(rt, providerId, model, now)
+    return 'probe'
+  }
+  return 'melting'
 }
 
 /** 模型级容灾改发计数（只观测，不参与熔断/门禁判定）：relay 两个改发决策点各计一次——
