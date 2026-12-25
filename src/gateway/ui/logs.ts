@@ -33,6 +33,7 @@ export const UI_JS_LOGS = `  var logsLastGood = ''
       case 'queue_full': return t('并发排队超时', 'concurrency queue timeout')
       case 'connect_failed': return t('连接失败', 'connection failed')
       case 'headers_timeout': return t('响应头超时', 'response headers timeout')
+      case 'reset_after_send': return t('连接重置(可能已送达)', 'connection reset (possibly delivered)')
       case 'quota': return t('额度耗尽', 'quota exhausted')
       case 'upstream_4xx': return t('上游 4xx', 'upstream 4xx')
       case 'upstream_5xx': return t('上游 5xx', 'upstream 5xx')

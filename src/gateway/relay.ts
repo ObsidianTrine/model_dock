@@ -124,9 +124,11 @@ export class UpstreamError extends Error {
   hint?: string
   /** 传输层失败分类：true = 连接层失败（请求未送达上游，可安全改发重试）；'timeout' = 请求已送达
    *  上游但等响应头超时（非流式长推理 > headers_timeout_ms 即触发）——上游可能已处理（甚至已计费）
-   *  该请求，禁止自动改发重放（重复计费面），也不计入 connect 熔断（上游没挂，只是慢）；是否切换
-   *  候选由 failover_status_codes 白名单显式授权。false/undefined = 已送达的应用层错误（禁止重放）。
-   *  边界：ECONNRESET 若发生在响应读取阶段，上游可能已处理（甚至已计费）该请求——此处不据此判定重放安全性。 */
+ *  该请求，禁止自动改发重放（重复计费面），也不计入 connect 熔断（上游没挂，只是慢）；是否切换
+ *  候选由 failover_status_codes 白名单显式授权。false/undefined = 已送达的应用层错误（禁止重放）。
+ *  边界：ECONNRESET/EPIPE 归 transport=true（可切）但属重放边界歧义——可能已送达计费，定案为
+ *  默认切换 + reset_after_send 留痕 + [gateway] failover_on_reset=false 严格不重放（见
+ *  isResetLikeError 注与 docs/ops/known-issues.md 定案记录）。 */
   transport?: boolean | 'timeout'
   /** true = 候选本身不可用（key 缺失 / 协议端点缺失等配置级问题，请求未发出）：跳到下一候选而不是中止整条链 */
   candidateSkip?: boolean
@@ -146,6 +148,13 @@ export class UpstreamError extends Error {
   attemptNote?: string
   /** failover 链已发生的逐候选记录（链中途抛出时经错误对象带出到日志，见 forwardWithFailover） */
   attempts?: LogAttempt[]
+  /** 链上最后实际尝试候选的 providerId（forwardWithFailover 错误出口经 attachLastCandidate 填写，
+   *  含未出网的本地跳过——「最后试图用谁」也是对账事实）：dataplane 错误落账 provider 列优先取它，
+   *  此前固定写 profile 基准服务，failover 后与真实最后尝试对象不符；缺席回退旧口径 */
+  lastProviderId?: string
+  /** 链上最后实际尝试候选实际发送的模型名（别名/兜底改写后，resolveModelFinal 产物）：
+   *  dataplane 错误落账 model 列优先取它；缺席回退 profile.default_model */
+  lastModel?: string
   constructor(status: number, message: string, hint?: string) {
     super(message)
     this.name = 'UpstreamError'
@@ -242,6 +251,27 @@ export function isHeadersTimeoutError(e: unknown): boolean {
   const err = e as { code?: string; cause?: { code?: string } }
   const code = err?.code ?? err?.cause?.code
   return code === 'UND_ERR_HEADERS_TIMEOUT'
+}
+
+/** ECONNRESET/EPIPE 分类（连接被对端重置/写管道破裂）：与「从未送达」的连接失败（ECONNREFUSED
+ *  等）不同，reset 可能发生在请求体已完整送达之后——上游可能已处理甚至已计费，据此重放=可能
+ *  重复计费。业界（Envoy/Higress）无法根治此歧义，本网关定案：默认保持切换（reset 绝大多数
+ *  发生在连接/请求早期），attempt note 记 reset_after_send 留痕可审计；计费敏感可用
+ *  [gateway] failover_on_reset = false 严格不重放（见 docs/ops/known-issues.md 定案记录）。
+ *  导出供单测断言分类口径。 */
+export function isResetLikeError(e: unknown): boolean {
+  const err = e as { code?: string; cause?: { code?: string } }
+  const code = err?.code ?? err?.cause?.code
+  return code === 'ECONNRESET' || code === 'EPIPE'
+}
+
+/** 错误出口统一挂「链上最后实际尝试候选」的 providerId 与实际发送模型：dataplane 错误落账的
+ *  provider/model 列据此优先取值（此前固定写 profile 基准服务/默认模型，failover 后失真）。
+ *  非 UpstreamError（裸 abort 错误等）静默跳过——落账侧自行回退 profile 基准口径。 */
+function attachLastCandidate(e: unknown, providerId: string, model?: string): void {
+  if (!(e instanceof UpstreamError)) return
+  e.lastProviderId = providerId
+  if (model !== undefined) e.lastModel = model
 }
 
 /** 组装上游请求头：剥离 hop-by-hop 与客户端凭据，按 provider 协议注入真实 key。
@@ -676,8 +706,15 @@ export async function forwardToUpstream(
       } catch (e) {
         // 客户端已断开：中止错误原样上抛（不包 502、不重试——上游连接由 undici 对 signal 的响应就地释放）
         if (opts.signal?.aborted) throw e
-        // B2：拒绝类连接错误保留立即重试；超时类（已等满超时窗口）不再重试，直接抛出走 failover（最坏等待 2×→1×）
-        if (attempt < opts.retries && isConnectError(e) && !isConnectTimeoutError(e)) continue
+        // reset 类（ECONNRESET/EPIPE）细分留痕：可能发生在请求体已送达之后——上游可能已处理甚至
+        // 已计费（isResetLikeError 注）。attemptNote 随错误带出，链循环 classifyAttemptError 据此
+        // 记 reset_after_send（区别于 connect_failed），[gateway] failover_on_reset=false 严格模式
+        // 据此识别「不再重放」的边界
+        const resetLike = isResetLikeError(e)
+        const resetNoRetry = resetLike && rt.config.gateway?.failover_on_reset === false
+        // B2：拒绝类连接错误保留立即重试；超时类（已等满超时窗口）不再重试，直接抛出走 failover（最坏等待 2×→1×）；
+        // reset 类在严格模式下同样不原地重发——「严格不重放」必须覆盖同候选立即重试才成立（其它传输错误照常）
+        if (attempt < opts.retries && isConnectError(e) && !isConnectTimeoutError(e) && !resetNoRetry) continue
         // 响应头超时单独分类（transport='timeout'）：请求已送达、可能已计费——禁重放、不计 connect 熔断（三态见 UpstreamError.transport 注）
         const headersTimeout = isHeadersTimeoutError(e)
         // 连接超时类已等满整个窗口（error-hints-audit ③）：排查口径与拒绝类分开——「连不上」查网络，「连上无响应」查上游过慢/挂死
@@ -696,6 +733,8 @@ export async function forwardToUpstream(
               : t('检查网络/代理（modeldock config edit 里 provider.proxy），或 modeldock test 直接验证', 'Check network/proxy (provider.proxy in modeldock config edit), or verify directly with modeldock test')
         )
         errNew.transport = headersTimeout ? 'timeout' : true
+        // reset 与 headers/连接超时错误码互斥，走到这里必是 transport=true 档（与下方硬包一致）
+        if (resetLike && !headersTimeout && !timeoutLike) errNew.attemptNote = 'reset_after_send'
         throw errNew
       }
     }
@@ -1209,8 +1248,17 @@ export async function forwardWithFailover(
     if (!final || !catalog || !isNonEmptyRecord(catalog)) return true
     return catalog[final] !== undefined
   }
+  // 当前候选实际会发送的模型名（别名/兜底改写后，resolveModelFinal 与改写层同源）：错误出口
+  // attachLastCandidate 的 model 实参。mfGate 吸收改写不在其中（错误路径拿不到改写层产物）——
+  // 预改写命中的请求随后在熔断快速失败前的错误上模型名可能差一档，属边缘边缘，接受
+  const modelFor = (cand: OrderedCandidate): string | undefined =>
+    resolveModelFinal(cand.target, bodyScan === null ? undefined : bodyScan.value)
+  // 链上最后实际尝试的候选（每轮迭代开头更新，含未出网的本地跳过/排队超时）：各错误出口
+  // attachLastCandidate 的数据源——链尾出口在循环外，只能从它回看
+  let lastTried: OrderedCandidate | undefined
   for (let i = 0; i < cands.length; i++) {
     const c = cands[i]
+    lastTried = c
     // 并发闸（P0②）：转发前对实际选中候选的 provider 取槽；满载排队 ≤ queue_wait_ms。
     // 槽位生命周期到响应结束（成功路径挂在返回值上由 server.ts 释放）；失败路径就地释放
     let slot: ProviderSlot | undefined
@@ -1229,8 +1277,10 @@ export async function forwardWithFailover(
           }
           const qe = queueTimeoutError(e, rt.config.providers[c.providerId])
           qe.attempts = attempts
+          attachLastCandidate(qe, c.providerId, modelFor(c)) // 链尾 429 也落「最后试图用谁」
           throw qe
         }
+        attachLastCandidate(e, c.providerId, modelFor(c)) // 排队中断开：已视图用该候选（落 499 日志 provider 列）
         throw e // 客户端断开（aborted）：原样上抛，handleRequest 落 499
       }
     }
@@ -1408,15 +1458,24 @@ export async function forwardWithFailover(
       slot?.release() // 异常路径必须释放槽，否则该 provider 永久少一个并发额度
       slot = undefined
       // 客户端已断开：中止错误不记熔断、不迭代下一候选，直接终止整条链
-      if (opts.signal?.aborted) throw e
+      if (opts.signal?.aborted) {
+        attachLastCandidate(e, c.providerId, modelFor(c)) // 中断时的在途候选落 provider/model 列（499 日志）
+        throw e
+      }
       lastErr = e
+      attachLastCandidate(e, c.providerId, modelFor(c)) // 链中/链尾抛出点的 provider/model 列数据源
       const ms = Date.now() - t0
       // 响应头超时（transport='timeout'）：请求已送达、可能已计费——禁按「未送达」自动改发、不计 connect 熔断；
       // 是否切换由 failover_status_codes 白名单显式授权（包装 status=502，还有剩余候选才切；三态见 UpstreamError.transport 注）
       const timeoutTransport = e instanceof UpstreamError && e.transport === 'timeout'
       const whitelistSwitch =
         timeoutTransport && i < cands.length - 1 && (switchable?.has((e as UpstreamError).status) ?? false)
-      const skip = e instanceof UpstreamError && (e.transport === true || e.candidateSkip === true)
+      // reset 严格模式（failover_on_reset=false，见 isResetLikeError 注）：reset 类传输错误
+      // 不再切下一候选（可能已送达计费）；attemptNote=reset_after_send 是包装点打的唯一边界标记
+      const resetStrict =
+        e instanceof UpstreamError && e.transport === true && e.attemptNote === 'reset_after_send' &&
+        rt.config.gateway?.failover_on_reset === false
+      const skip = e instanceof UpstreamError && (e.transport === true || e.candidateSkip === true) && !resetStrict
       // 未出网的本地跳过不进海况分桶（P2-12）：total 是 error_rate 与风暴闸 429 率的分母，
       // 混入会稀释两率；真实出网失败（transport/timeout/真实 status）照记。熔断侧不变
       //（cls 缺席本就不累计窗口，见 routing.ts recordOutcome skipSea 注）
@@ -1424,6 +1483,11 @@ export async function forwardWithFailover(
       recordOutcome(rt, c.providerId, { ok: false, cls: isTransportFailure(e) ? 'connect' : undefined, ms, skipSea: localSkip })
       const note = classifyAttemptError(e)
       attempts.push(note ? { provider: c.providerId, note, ms } : { provider: c.providerId, ms })
+      if (resetStrict) {
+        // 计费敏感严格模式：就地终止整条链，落进循环后方的既有链尾终端出口（502 down_all +
+        // cause=connect_failed + attempts 随行，attempts 内该候选已带 reset_after_send note 可审计）
+        break
+      }
       // 切换闸门（catch 路径，同上方 gated 口径）：传输层失败/白名单超时本要改发下一候选，但剩余
       // 全不容时改发必进墙（下一候选会替我们吃下 Unsupported-model 400 掩盖真因）——原样上抛当前
       // 错误（502 连接/超时或候选不可用 hint），保住客户端可重试语义。链尾候选不在此拦（skip_all
@@ -1472,5 +1536,6 @@ export async function forwardWithFailover(
   e.routeReason = 'down_all'
   e.cause = 'connect_failed'
   e.attempts = attempts
+  if (lastTried) attachLastCandidate(e, lastTried.providerId, modelFor(lastTried))
   throw e
 }
