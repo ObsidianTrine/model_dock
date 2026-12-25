@@ -5,6 +5,12 @@
 
 This file records ModelDock's version history. The format follows [Keep a Changelog](https://keepachangelog.com/en-US/1.1.0/).
 
+## [Unreleased]
+
+### Improved
+
+- **Removed the ci-autofix auto-repair bot**: the bot watched for failing test runs on the main branches and attempted automated fixes via a PR — over its entire lifetime it never produced a single fix PR, because every main-branch test failure was an infrastructure issue (mac build runners cancelled for capacity), leaving nothing for code to fix; each misfire only spent model-call budget and added red noise to the Actions page. The three regression gates (feature-branch full-suite merge gate, layered PR review, "no green, no tag" releases) are unaffected.
+
 ## [1.9.3] - 2026-12-25
 
 Failover gets a full round of polish: half-open meltdown recovery, confirm-to-cross-tier price gate, configurable connection-reset policy, and console interaction alignment — plus request-log column fixes and a batch of gateway/key hardening.

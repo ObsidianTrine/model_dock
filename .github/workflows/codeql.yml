@@ -18,8 +18,7 @@ name: codeql
 #   登记前本 workflow 照常跑、只是不阻塞合并，见 docs/ops/ai-review-system.md。
 #
 #   防回环：本 workflow 只读分析，不评论、不修码、不开 PR——不产生 PR head 提交（claude-review
-#   的 bot 前缀 guard 不会遇上它）、不触发 ci-autofix / dependabot-fix（两者只认 test workflow
-#   失败），无回环面。
+#   的 bot 前缀 guard 不会遇上它）、不触发 dependabot-fix（只认 test workflow 失败），无回环面。
 #
 #   permissions 最小化：workflow 级只给 contents: read；security-events: write（上传 SARIF）
 #   与 actions: read（CodeQL action 读取 workflow run 元数据，官方模板所需）收敛到 job 级
