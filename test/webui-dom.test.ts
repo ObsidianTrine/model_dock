@@ -474,6 +474,82 @@ describe('桌面控制台 DOM（happy-dom 挂载）', () => {
     }
   })
 
+  it('模型容灾块：底部草稿行添加映射（头部无按钮、源下拉排除已用源），未选完/自映射 msg 槽拒绝；保存带整体映射表', async () => {
+    const updateCalls: Array<Record<string, unknown>> = []
+    const prev = globalThis.fetch
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+      const p = String(url).split('?')[0]
+      if (p === '/_modeldock/service/model-fallback') {
+        const raw = '{"ok":true,"id":"alpha","model_fallback":{}}'
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true, id: 'alpha', model_fallback: {} }), text: () => Promise.resolve(raw) })
+      }
+      if (p === '/_modeldock/service/update' && init?.method === 'POST') {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>
+        updateCalls.push(body)
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }), text: () => Promise.resolve('{"ok":true}') })
+      }
+      return (prev as (u: string, i?: RequestInit) => unknown)(String(url), init)
+    })
+    const prevModels = OVERVIEW_FIXTURE.services[0].models
+    try {
+      OVERVIEW_FIXTURE.services[0].models = [
+        { id: 'm1', display_name: 'M1' },
+        { id: 'm2', display_name: 'M2' },
+        { id: 'm3', display_name: 'M3' },
+      ]
+      mountPage()
+      await flush()
+      ;(document.querySelector('[data-edit="alpha"]') as HTMLElement)!.click()
+      await flush()
+      // 结构对齐备用服务块（2026-12-25）：头部无按钮，底部 .addrow 草稿行（源/备下拉 + 添加）
+      expect(document.querySelector('#efMfHost .fsec-row button')).toBeNull()
+      const fromSel = document.getElementById('efMfNewFrom') as HTMLSelectElement
+      const toSel = document.getElementById('efMfNewTo') as HTMLSelectElement
+      const addBtn = document.getElementById('efMfAdd') as HTMLElement
+      expect(fromSel).not.toBeNull()
+      expect(toSel).not.toBeNull()
+      expect(addBtn).not.toBeNull()
+      expect(document.getElementById('efMfRows')?.textContent ?? '').toContain('暂无映射')
+      // 未选完直接点添加：msg 槽拒绝、不生成行（弹层提示归宿，不走 toast）
+      addBtn.click()
+      await flush()
+      const msg = document.getElementById('efMsg')
+      expect(msg?.className).toContain('err')
+      expect(msg?.textContent ?? '').toContain('先选源模型与备用模型再添加')
+      expect(document.querySelectorAll('#efMfRows .fbrow').length).toBe(0)
+      // 选 m1→m2 添加：成行、草稿复位、源下拉排除已用源（m1 不再可选）
+      fromSel.value = 'm1'
+      toSel.value = 'm2'
+      addBtn.click()
+      await flush()
+      expect(document.querySelectorAll('#efMfRows .fbrow').length).toBe(1)
+      expect((document.getElementById('efMfNewFrom') as HTMLSelectElement).value).toBe('')
+      const fromSel2 = document.getElementById('efMfNewFrom') as HTMLSelectElement
+      expect(fromSel2.textContent).not.toContain('m1')
+      expect(fromSel2.textContent).toContain('m2')
+      // 自映射拒绝（m2→m2）：行数不变，msg 槽文案与 collect 校验同源
+      ;(document.getElementById('efMfNewFrom') as HTMLSelectElement).value = 'm2'
+      ;(document.getElementById('efMfNewTo') as HTMLSelectElement).value = 'm2'
+      addBtn.click()
+      await flush()
+      expect(msg?.textContent ?? '').toContain('不能指向自身')
+      expect(document.querySelectorAll('#efMfRows .fbrow').length).toBe(1)
+      // 添加第二行 m2→m3 后保存：整体替换语义落 body.model_fallback
+      ;(document.getElementById('efMfNewFrom') as HTMLSelectElement).value = 'm2'
+      ;(document.getElementById('efMfNewTo') as HTMLSelectElement).value = 'm3'
+      addBtn.click()
+      await flush()
+      expect(document.querySelectorAll('#efMfRows .fbrow').length).toBe(2)
+      ;(document.getElementById('efSave') as HTMLElement)!.click()
+      await flush()
+      const last = updateCalls[updateCalls.length - 1]
+      expect(last.model_fallback).toEqual({ m1: 'm2', m2: 'm3' })
+    } finally {
+      OVERVIEW_FIXTURE.services[0].models = prevModels
+      vi.stubGlobal('fetch', prev)
+    }
+  })
+
   it('请求日志面板：8 列含操作列、错误行链路两行化（跳过原因可见）、全行复制按钮、筛选 tab 切换记忆', async () => {
     // 2026-11-08 真实事故形态：bigmodel（openai-only）被 candidateSkip 跳过 → 改发 coding-plan 404
     LOGS_FIXTURE.logs = [

@@ -838,6 +838,9 @@ export const UI_JS_EDIT = `  var editing = null
 
   // 模型级容灾块（同服务内 主模型→备用模型）：与 createFallbackBlock 同构（行列表 + 增删行，
   // 保存收集成 { [from]: to } 整体替换）。行内双下拉选项 = 该服务的模型目录（两侧同源，同服务内映射）。
+  // 添加交互 2026-12-25 对齐备用服务块：头部无按钮，底部 .addrow 草稿行（源/备下拉 + 添加）——
+  // 草稿行选定两侧才成行，不再「点添加追加空行」（空行残留曾让保存报「有未选完的行」）；
+  // 源下拉排除已成源的模型，删行/加行后排除集随动。
   // 宿主 div 由工厂自挂：editM 的 bodyHtml 静态定义在 modals.ts（块宿主域，这里不动它），
   // 启动期在 efFbHost 之后补插一次 <div id="efMfHost">（createModal 在启动期已建好弹层 DOM），
   // 之后 beginLoad 只重写块内容。loaded=该服务的映射回填已成功返回；false 时保存不带
@@ -860,37 +863,74 @@ export const UI_JS_EDIT = `  var editing = null
       return out
     }
     function mfRowHtml(from, to) {
-      return '<div class="mrow fbrow">' +
+      return '<div class="mrow fbrow" data-from="' + esc(from) + '" data-to="' + esc(to) + '">' +
         '<select data-mf-from>' + mfOpts('from', from) + '</select>' +
         '<select data-mf-to>' + mfOpts('to', to) + '</select>' +
         '<span class="fbops"><button type="button" class="del" title="' + t('移除', 'Remove') + '">' + icon('close', 12) + '</button></span></div>'
     }
+    // 行值落位走 .value 属性赋值（探针下拉 pmSel.value 同款）：happy-dom 解析 innerHTML 时不认
+    // <option selected> 属性、select 落到首个非空选项（真浏览器无此问题）——测试环境与真浏览器
+    // 双端一致的唯一可靠口径是插入后按 data-from/data-to 设属性
+    function syncRowValues(host) {
+      Array.prototype.forEach.call(host.querySelectorAll('.fbrow'), function (r) {
+        var fs = r.querySelector('[data-mf-from]')
+        var ts = r.querySelector('[data-mf-to]')
+        if (fs) fs.value = r.getAttribute('data-from') || ''
+        if (ts) ts.value = r.getAttribute('data-to') || ''
+      })
+    }
     function html() {
       return '<div class="fsec-row">' +
         '<label class="fsec" data-i18n="模型容灾（主模型额度耗尽时改发备用模型重试）||Model failover (retries with a backup model when the primary runs out of quota)">模型容灾（主模型额度耗尽时改发备用模型重试）</label>' +
-        '<button class="btn small" type="button" id="' + gid('MfAdd') + '" data-i18n="添加||Add">添加</button>' +
         '</div>' +
         '<div class="mtable fbtable">' +
         '<div class="mhead"><span data-i18n="源模型||Source model">源模型</span><span data-i18n="备用模型||Backup model">备用模型</span><span></span></div>' +
         '<div id="' + gid('MfRows') + '"></div>' +
-        '</div>'
+        '<div class="addrow">' +
+        '<select id="' + gid('MfNewFrom') + '"></select>' +
+        '<select id="' + gid('MfNewTo') + '"></select>' +
+        '<button class="btn small" type="button" id="' + gid('MfAdd') + '" data-i18n="添加||Add">添加</button>' +
+        '</div></div>'
     }
     function renderRows(map) {
       var host = document.getElementById(gid('MfRows'))
       if (!host) return
       host.innerHTML = Object.keys(map || {}).map(function (from) { return mfRowHtml(from, map[from]) }).join('') ||
         '<div class="mempty">' + t('暂无映射——未映射的模型永不触发容灾。', 'No mappings yet — unmapped models never trigger failover.') + '</div>'
+      syncRowValues(host)
+    }
+    // 草稿行填充（对齐 createFallbackBlock 的 populateAdd 防呆深度）：源下拉排除已成为源模型的项
+    // （一条映射一个源；删行/加行后排除集随动），备用下拉全量（自映射由添加校验拦）。
+    // 整体重建两下拉（选择态不保留）——与备用服务块同款简化，换语言重开弹层时本就重建。
+    function populateAdd() {
+      var fromSel = document.getElementById(gid('MfNewFrom'))
+      var toSel = document.getElementById(gid('MfNewTo'))
+      if (!fromSel || !toSel) return
+      var used = {}
+      Array.prototype.forEach.call(root.querySelectorAll('#' + gid('MfRows') + ' .fbrow'), function (r) {
+        var v = r.querySelector('[data-mf-from]')
+        if (v && v.value) used[v.value] = true
+      })
+      var fromOpts = '<option value="">' + t('源模型…', 'Source model…') + '</option>'
+      ;(st.models || []).forEach(function (m) {
+        if (used[m.id]) return
+        fromOpts += '<option value="' + esc(m.id) + '">' + esc(m.id) + '</option>'
+      })
+      fromSel.innerHTML = fromOpts
+      toSel.innerHTML = mfOpts('to', '')
     }
     function beginLoad(models) {
       st.models = models || []
       st.loaded = false
       root.innerHTML = html()
       renderRows(null)
+      populateAdd()
       applyI18nTree(root)
     }
     function applyMap(map) {
       st.loaded = true
       renderRows(map)
+      populateAdd()
     }
     function collect() {
       var out = {}
@@ -912,21 +952,38 @@ export const UI_JS_EDIT = `  var editing = null
       var tg = e.target
       if (!tg || !tg.closest) return
       if (tg.id === gid('MfAdd')) {
+        // 草稿行「添加」（与备用服务块同款交互）：两侧选定才成行，不再追加空行——
+        // 消灭「点了添加又反悔，保存时报有未选完的行」的空行残留问题
         if (!(st.models || []).length) {
           opts.msg(t('该服务模型目录为空：先在「模型」块添加模型，或留空目录后用 config.toml 手编映射', 'The model catalog of this service is empty: add models in the "Models" block first, or leave the catalog empty and edit mappings in config.toml'), 'err')
+          return
+        }
+        var from = (document.getElementById(gid('MfNewFrom')).value || '').trim()
+        var to = (document.getElementById(gid('MfNewTo')).value || '').trim()
+        if (!from || !to) {
+          opts.msg(t('先选源模型与备用模型再添加', 'Pick both the source and the backup model first'), 'err')
+          return
+        }
+        if (from === to) {
+          opts.msg(t('模型容灾映射不能指向自身（{model}）', 'Model failover mapping cannot point to itself ({model})', { model: from }), 'err')
           return
         }
         var host = document.getElementById(gid('MfRows'))
         if (host.querySelector('.mempty')) host.innerHTML = ''
         var wrap = document.createElement('div')
-        wrap.innerHTML = mfRowHtml('', '')
+        wrap.innerHTML = mfRowHtml(from, to)
         host.appendChild(wrap.firstChild)
+        syncRowValues(host)
+        populateAdd()
         opts.msg('', '')
         return
       }
       var r = tg.closest('.fbrow')
       if (!r) return
-      if (tg.closest('.del')) r.remove()
+      if (tg.closest('.del')) {
+        r.remove()
+        populateAdd() // 排除集随删行刷新：被删的源模型回归草稿下拉
+      }
     })
     return {
       beginLoad: beginLoad, applyMap: applyMap, collect: collect,
