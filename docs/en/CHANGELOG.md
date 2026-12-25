@@ -5,7 +5,9 @@
 
 This file records ModelDock's version history. The format follows [Keep a Changelog](https://keepachangelog.com/en-US/1.1.0/).
 
-## [Unreleased]
+## [1.9.3] - 2026-12-25
+
+Failover gets a full round of polish: half-open meltdown recovery, confirm-to-cross-tier price gate, configurable connection-reset policy, and console interaction alignment — plus request-log column fixes and a batch of gateway/key hardening.
 
 ### Improved
 
@@ -809,6 +811,7 @@ ModelDock's first public release: bring every AI client's upstream configuration
 [1.8.2]: https://github.com/ObsidianTrine/model_dock/compare/v1.8.1...v1.8.2
 [1.8.1]: https://github.com/ObsidianTrine/model_dock/compare/v1.8.0...v1.8.1
 [Unreleased]: https://github.com/ObsidianTrine/model_dock/compare/v1.9.2...HEAD
+[1.9.3]: https://github.com/ObsidianTrine/model_dock/compare/v1.9.2...v1.9.3
 [1.9.2]: https://github.com/ObsidianTrine/model_dock/compare/v1.9.1...v1.9.2
 [1.9.1]: https://github.com/ObsidianTrine/model_dock/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/ObsidianTrine/model_dock/compare/v1.8.3...v1.9.0

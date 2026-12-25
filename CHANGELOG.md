@@ -5,7 +5,9 @@
 
 本文件记录 ModelDock 的版本变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
-## [未发布]
+## [1.9.3] - 2026-12-25
+
+模型容灾与故障切换全面打磨：熔断到期半开恢复、跨档确认放行、连接重置策略可配、控制台添加交互对齐，外加请求日志纠偏与一批网关/密钥健壮性加固。
 
 ### 改进
 
@@ -807,6 +809,7 @@ ModelDock 首个公开发布版本：把所有 AI 客户端的上游配置收进
 
 ---
 [未发布]: https://github.com/ObsidianTrine/model_dock/compare/v1.9.2...HEAD
+[1.9.3]: https://github.com/ObsidianTrine/model_dock/compare/v1.9.2...v1.9.3
 [1.9.2]: https://github.com/ObsidianTrine/model_dock/compare/v1.9.1...v1.9.2
 [1.9.1]: https://github.com/ObsidianTrine/model_dock/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/ObsidianTrine/model_dock/compare/v1.8.3...v1.9.0
