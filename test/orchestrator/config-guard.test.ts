@@ -11,12 +11,12 @@ import {
   clearConfigBaselines,
   resetConfigBaseline,
   workflowConfigHash,
-} from '../../.agents/scripts/orchestrator/config-guard.mjs'
+} from '../../.dockmaster/scripts/orchestrator/config-guard.mjs'
 
 function mkRepo(workflow: Record<string, unknown> = { baseBranch: 'develop' }): { root: string; wf: string; cleanup: () => void } {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cfg-guard-'))
-  fs.mkdirSync(path.join(root, '.agents'), { recursive: true })
-  const wf = path.join(root, '.agents', 'workflow.json')
+  fs.mkdirSync(path.join(root, '.dockmaster'), { recursive: true })
+  const wf = path.join(root, '.dockmaster', 'workflow.json')
   fs.writeFileSync(wf, JSON.stringify(workflow))
   return { root, wf, cleanup: () => fs.rmSync(root, { recursive: true, force: true }) }
 }

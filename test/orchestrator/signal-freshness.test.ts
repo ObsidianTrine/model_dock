@@ -9,8 +9,8 @@
 import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
-import { LANDED_BY, isLandedDraft, sweepLandedDrafts } from '../../.agents/scripts/orchestrator/drafts-gc.mjs'
-import { cardCoversStreak, cardRunRefs, ciFailureStreak, runScan, scanCI } from '../../.agents/scripts/orchestrator/scan.mjs'
+import { LANDED_BY, isLandedDraft, sweepLandedDrafts } from '../../.dockmaster/scripts/orchestrator/drafts-gc.mjs'
+import { cardCoversStreak, cardRunRefs, ciFailureStreak, runScan, scanCI } from '../../.dockmaster/scripts/orchestrator/scan.mjs'
 import { cardText, git, mkRepo, runOrch, runOrchInproc } from './helpers.js'
 
 /** 已落地提案卡夹具（对齐实证卡形态：标注行 + 常规五段卡体）。 */
@@ -91,7 +91,7 @@ describe('信号新鲜度 > 已落地提案识别与归档', () => {
   it('sweepLandedDrafts：两张实证已落地卡迁入 drafts/superseded/（landed 标注），普通卡不动', () => {
     const repo = mkRepo()
     try {
-      const draftsDir = path.join(repo.root, '.agents', 'orchestrator', 'drafts')
+      const draftsDir = path.join(repo.root, '.dockmaster', 'state', 'drafts')
       fs.mkdirSync(draftsDir, { recursive: true })
       fs.writeFileSync(path.join(draftsDir, 'fix-relay-headers-timeout.md'), landedCard('fix-relay-headers-timeout'))
       fs.writeFileSync(path.join(draftsDir, 'fix-secrets-dpapi-lock-scope.md'), landedCard('fix-secrets-dpapi-lock-scope'))
@@ -119,7 +119,7 @@ describe('信号新鲜度 > 已落地提案识别与归档', () => {
       const src = path.join(repo.root, 'src')
       fs.mkdirSync(src, { recursive: true })
       fs.writeFileSync(path.join(src, 'a.ts'), '// TODO: 正常信号照常出卡\nexport {}\n')
-      const draftsDir = path.join(repo.root, '.agents', 'orchestrator', 'drafts')
+      const draftsDir = path.join(repo.root, '.dockmaster', 'state', 'drafts')
       fs.mkdirSync(draftsDir, { recursive: true })
       fs.writeFileSync(path.join(draftsDir, 'fix-relay-headers-timeout.md'), landedCard('fix-relay-headers-timeout'))
       const out = runOrch(repo.root, 'scan --todo')
@@ -143,13 +143,13 @@ describe('信号新鲜度 > 已落地提案识别与归档', () => {
   it('propose 信号输入过滤：已落地卡不进 planner prompt（两轮巡检之间的窗口期兜底）', async () => {
     const repo = mkRepo()
     try {
-      const draftsDir = path.join(repo.root, '.agents', 'orchestrator', 'drafts')
+      const draftsDir = path.join(repo.root, '.dockmaster', 'state', 'drafts')
       fs.mkdirSync(draftsDir, { recursive: true })
       fs.writeFileSync(path.join(draftsDir, 'fix-relay-headers-timeout.md'), landedCard('fix-relay-headers-timeout'))
       fs.writeFileSync(path.join(draftsDir, 'scan-todo-alive.md'), cardText({ id: 'scan-todo-alive', created_by: 'scanner' }))
       const out = await runOrchInproc(repo.root, 'propose --backend mock')
       expect(out.status).toBe(0)
-      const logsDir = path.join(repo.root, '.agents', 'orchestrator', 'logs')
+      const logsDir = path.join(repo.root, '.dockmaster', 'state', 'logs')
       const inputs: string[] = []
       for (const s of fs.readdirSync(logsDir).filter((d) => d.startsWith('planner-'))) {
         const decDir = path.join(logsDir, s, 'decisions')
@@ -224,7 +224,7 @@ describe('信号新鲜度 > CI 失败 streak 级去重', () => {
     const repo = mkRepo()
     try {
       git(repo.root, 'remote add origin https://github.com/foo/bar.git')
-      const draftsDir = path.join(repo.root, '.agents', 'orchestrator', 'drafts')
+      const draftsDir = path.join(repo.root, '.dockmaster', 'state', 'drafts')
       fs.mkdirSync(draftsDir, { recursive: true })
       fs.writeFileSync(path.join(draftsDir, 'scan-ci-a49876e0.md'), legacyCiCard('scan-ci-a49876e0', 18427, 'a49876e0', 'ci: u'))
       fs.writeFileSync(path.join(draftsDir, 'scan-ci-50bd710a.md'), legacyCiCard('scan-ci-50bd710a', 18433, '50bd710a', 'ci: v'))
@@ -248,7 +248,7 @@ describe('信号新鲜度 > CI 失败 streak 级去重', () => {
     const repo = mkRepo()
     try {
       git(repo.root, 'remote add origin https://github.com/foo/bar.git')
-      const root = path.join(repo.root, '.agents', 'orchestrator', 'queue')
+      const root = path.join(repo.root, '.dockmaster', 'state', 'queue')
       fs.mkdirSync(path.join(root, 'pending'), { recursive: true })
       fs.writeFileSync(path.join(root, 'pending', 'scan-ci-a49876e0.md'), legacyCiCard('scan-ci-a49876e0', 18427, 'a49876e0', 'ci: u'))
       const runs = [run(18440, 'f7e0d1c9', 'failure'), run(18433, '50bd710a', 'failure'), run(18427, 'a49876e0', 'failure')]

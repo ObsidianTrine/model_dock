@@ -9,7 +9,7 @@ import os from 'node:os'
 import path from 'node:path'
 
 const WORKTREE_ROOT = path.resolve(process.cwd()) // vitest 的 cwd = 仓库根（worktree 内）
-const AGENT_INIT = path.join(WORKTREE_ROOT, '.agents', 'scripts', 'agent-init.mjs')
+const AGENT_INIT = path.join(WORKTREE_ROOT, '.dockmaster', 'scripts', 'agent-init.mjs')
 
 interface RunResult {
   status: number
@@ -23,11 +23,11 @@ function runInit(fixture: string, args: string[] = []): RunResult {
   return { status: r.status ?? 1, stdout: r.stdout ?? '', stderr: r.stderr ?? '' }
 }
 
-/** 最小目标项目夹具：.agents/scripts 占位（init 只探测存在性）+ 可选 package.json / lockfile / .github / 任意附加文件。 */
+/** 最小目标项目夹具：.dockmaster/scripts 占位（init 只探测存在性）+ 可选 package.json / lockfile / .github / 任意附加文件。 */
 function mkFixture(opts: { packageJson?: Record<string, unknown>; lockfile?: string; github?: boolean; zcode?: string; claude?: string; agentsMd?: boolean; extraFiles?: string[] } = {}): { root: string; cleanup: () => void } {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-init-'))
-  fs.mkdirSync(path.join(root, '.agents', 'scripts'), { recursive: true })
-  fs.writeFileSync(path.join(root, '.agents', 'scripts', 'feature-branch.mjs'), '// fixture stub\n')
+  fs.mkdirSync(path.join(root, '.dockmaster', 'scripts'), { recursive: true })
+  fs.writeFileSync(path.join(root, '.dockmaster', 'scripts', 'feature-branch.mjs'), '// fixture stub\n')
   if (opts.packageJson) fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify(opts.packageJson))
   if (opts.lockfile) fs.writeFileSync(path.join(root, opts.lockfile), '')
   if (opts.github) fs.mkdirSync(path.join(root, '.github', 'workflows'), { recursive: true })
@@ -59,7 +59,7 @@ describe('agent-init > workflow.json 生成', () => {
     try {
       const r = runInit(f.root, ['--defaults'])
       expect(r.status).toBe(0)
-      const cfg = readJson(path.join(f.root, '.agents', 'workflow.json'))
+      const cfg = readJson(path.join(f.root, '.dockmaster', 'workflow.json'))
       expect(cfg).toMatchObject({
         version: 1,
         projectName: 'my-app',
@@ -85,7 +85,7 @@ describe('agent-init > workflow.json 生成', () => {
     try {
       const r = runInit(f.root, ['--defaults', '--base-branch', 'main', '--protected-ports', '7000, 7001', '--review-notes', '端口 7000 红线', '--env-prefix', 'MYTEAM'])
       expect(r.status).toBe(0)
-      const cfg = readJson(path.join(f.root, '.agents', 'workflow.json'))
+      const cfg = readJson(path.join(f.root, '.dockmaster', 'workflow.json'))
       expect(cfg.baseBranch).toBe('main')
       expect(cfg.protectedPorts).toEqual(['7000', '7001'])
       expect(cfg.reviewNotes).toBe('端口 7000 红线')
@@ -100,7 +100,7 @@ describe('agent-init > workflow.json 生成', () => {
     try {
       const r = runInit(py.root, ['--defaults'])
       expect(r.status).toBe(0)
-      const cfg = readJson(path.join(py.root, '.agents', 'workflow.json'))
+      const cfg = readJson(path.join(py.root, '.dockmaster', 'workflow.json'))
       expect(cfg.testCmd).toBe('pytest')
       expect(cfg.setupCmd).toBe('uv sync')
       expect(cfg.buildCmd).toBeUndefined() // Python 缺省无构建门禁
@@ -112,7 +112,7 @@ describe('agent-init > workflow.json 生成', () => {
     try {
       const r = runInit(setupPy.root, ['--defaults'])
       expect(r.status).toBe(0)
-      const cfg = readJson(path.join(setupPy.root, '.agents', 'workflow.json'))
+      const cfg = readJson(path.join(setupPy.root, '.dockmaster', 'workflow.json'))
       expect(cfg.testCmd).toBe('pytest') // setup.py 也是 Python 探测标记
     } finally {
       setupPy.cleanup()
@@ -121,7 +121,7 @@ describe('agent-init > workflow.json 生成', () => {
     try {
       const r = runInit(cpp.root, ['--defaults'])
       expect(r.status).toBe(0)
-      const cfg = readJson(path.join(cpp.root, '.agents', 'workflow.json'))
+      const cfg = readJson(path.join(cpp.root, '.dockmaster', 'workflow.json'))
       // build-then-test 数组（resolveTestCmd 数组形态）：ctest 只跑 build/ 已有产物，缺 build 会拿陈旧产物误报
       expect(cfg.testCmd).toEqual(['cmake --build build', 'ctest --test-dir build --output-on-failure'])
       expect(cfg.setupCmd).toContain('cmake -S')
@@ -129,7 +129,7 @@ describe('agent-init > workflow.json 生成', () => {
       // 显式 flag 优先于语言缺省
       const r2 = runInit(cpp.root, ['--defaults', '--force', '--test-cmd', 'custom-test-runner'])
       expect(r2.status).toBe(0)
-      expect(readJson(path.join(cpp.root, '.agents', 'workflow.json')).testCmd).toBe('custom-test-runner')
+      expect(readJson(path.join(cpp.root, '.dockmaster', 'workflow.json')).testCmd).toBe('custom-test-runner')
     } finally {
       cpp.cleanup()
     }
@@ -137,7 +137,7 @@ describe('agent-init > workflow.json 生成', () => {
     try {
       const r = runInit(meson.root, ['--defaults'])
       expect(r.status).toBe(0)
-      const cfg = readJson(path.join(meson.root, '.agents', 'workflow.json'))
+      const cfg = readJson(path.join(meson.root, '.dockmaster', 'workflow.json'))
       expect(cfg.testCmd).toContain('meson test')
       expect(cfg.setupCmd).toContain('meson setup')
     } finally {
@@ -150,7 +150,7 @@ describe('agent-init > workflow.json 生成', () => {
     try {
       const r = runInit(f.root, ['--defaults'])
       expect(r.status).toBe(0)
-      const cfg = readJson(path.join(f.root, '.agents', 'workflow.json'))
+      const cfg = readJson(path.join(f.root, '.dockmaster', 'workflow.json'))
       expect(cfg.testCmd).toBeUndefined()
       expect(r.stdout).toContain('testCmd 未配置')
       // AGENTS.md 骨架测试命令位留占位符，不出现 npm 字面
@@ -166,7 +166,7 @@ describe('agent-init > workflow.json 生成', () => {
     const f = mkFixture({ packageJson: { name: 'my-app', scripts: {} } })
     try {
       expect(runInit(f.root, ['--defaults']).status).toBe(0)
-      const wfPath = path.join(f.root, '.agents', 'workflow.json')
+      const wfPath = path.join(f.root, '.dockmaster', 'workflow.json')
       const before = fs.readFileSync(wfPath, 'utf8')
       const r2 = runInit(f.root, ['--defaults'])
       expect(r2.status).toBe(1)

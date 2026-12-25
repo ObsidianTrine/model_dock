@@ -14,11 +14,11 @@ import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { mkRepo, git } from './helpers.js'
-import { killTree } from '../../.agents/scripts/orchestrator/kill-tree.mjs'
+import { killTree } from '../../.dockmaster/scripts/orchestrator/kill-tree.mjs'
 
 const norm = (s: string) => s.replace(/\r\n/g, '\n')
 
-// stub 门禁：按 STUB_MODE 驱动撞窗场景；cwd = worktree，marker 落 <wt>/.agents/orchestrator/
+// stub 门禁：按 STUB_MODE 驱动撞窗场景；cwd = worktree，marker 落 <wt>/.dockmaster/state/
 // （契约路径，同 host-guard.mjs）。attempts 计数放 node_modules/（gitignored，不脏 worktree）。
 // 注意整份源码内不用反引号与 ${}（本文件以模板字符串内联，避免转义地狱）。
 const STUB_SRC = `// 测试 stub 门禁（finish-collision.test.ts 专用）：行为由 STUB_MODE env 驱动。
@@ -35,7 +35,7 @@ const n = prev + 1
 fs.writeFileSync(attemptsFile, String(n))
 
 const mode = process.env.STUB_MODE || 'pass'
-const runtimeDir = path.join(process.cwd(), '.agents', 'orchestrator')
+const runtimeDir = path.join(process.cwd(), '.dockmaster', 'state')
 const marker = path.join(runtimeDir, '.orch-collision.flag')
 
 function writeMarker(summary, ageMs) {
@@ -56,7 +56,7 @@ if (mode === 'marker-lock-hold') {
   // 每跑都写新鲜 marker + 持久伪造任务锁（测试侧删锁才算静默）并 exit 1：把 finish 钉在
   // 撞窗等待里，供「等待期间心跳/锁归属」用例观测 .finish.lock
   writeMarker('stub-collision-hold')
-  const lockDir = path.join(process.env.STUB_REPO_ROOT, '.agents', 'orchestrator')
+  const lockDir = path.join(process.env.STUB_REPO_ROOT, '.dockmaster', 'state')
   fs.mkdirSync(lockDir, { recursive: true })
   fs.writeFileSync(path.join(lockDir, '.run-stub-task.lock'), JSON.stringify({
     pid: process.pid, task: 'stub-task', cmd: 'run', acquired_at: new Date().toISOString(), beat: Date.now(),
@@ -72,7 +72,7 @@ if (mode === 'marker-then-pass' && n === 1) {
   // 首跑写新鲜 marker 并 exit 1；可选伪造新鲜锁 + detached 子进程延时删锁（覆盖等待轮询）
   writeMarker('stub-collision-once')
   if (process.env.STUB_LOCK_LIVE_MS) {
-    const lockDir = path.join(process.env.STUB_REPO_ROOT, '.agents', 'orchestrator')
+    const lockDir = path.join(process.env.STUB_REPO_ROOT, '.dockmaster', 'state')
     fs.mkdirSync(lockDir, { recursive: true })
     const lockPath = path.join(lockDir, '.run-stub-task.lock')
     fs.writeFileSync(lockPath, JSON.stringify({
@@ -95,7 +95,7 @@ function makeRepoWithStub() {
 }
 
 function runFinish(repo: string, task: string, extraEnv: Record<string, string> = {}, spawnTimeout = 120_000) {
-  const script = path.join(repo, '.agents', 'scripts', 'feature-branch.mjs')
+  const script = path.join(repo, '.dockmaster', 'scripts', 'feature-branch.mjs')
   const t0 = Date.now()
   const r = spawnSync(process.execPath, [script, 'finish', task], {
     cwd: repo,
@@ -107,7 +107,7 @@ function runFinish(repo: string, task: string, extraEnv: Record<string, string> 
 }
 
 function startAndCommit(repo: string, id: string) {
-  const script = path.join(repo, '.agents', 'scripts', 'feature-branch.mjs')
+  const script = path.join(repo, '.dockmaster', 'scripts', 'feature-branch.mjs')
   const s = spawnSync(process.execPath, [script, 'start', id], {
     cwd: repo,
     encoding: 'utf8',
@@ -115,7 +115,7 @@ function startAndCommit(repo: string, id: string) {
     env: { ...process.env },
   })
   if (s.status !== 0) throw new Error(`start failed: ${s.stdout}\n${s.stderr}`)
-  const wt = path.join(repo, '.agents', 'worktrees', id)
+  const wt = path.join(repo, '.dockmaster', 'worktrees', id)
   fs.appendFileSync(path.join(wt, 'README.md'), '\nchange\n')
   git(wt, 'add -A')
   git(wt, 'commit -m work')
@@ -124,15 +124,15 @@ function startAndCommit(repo: string, id: string) {
 
 // 手工伪造新鲜任务锁（心跳 beat = now → taskLockLooksLive 判活）：不真起持锁进程
 function writeLiveLock(repo: string, taskId: string) {
-  const dir = path.join(repo, '.agents', 'orchestrator')
+  const dir = path.join(repo, '.dockmaster', 'state')
   fs.mkdirSync(dir, { recursive: true })
   fs.writeFileSync(path.join(dir, `.run-${taskId}.lock`), JSON.stringify({
     pid: process.pid, task: taskId, cmd: 'run', acquired_at: new Date().toISOString(), beat: Date.now(),
   }))
 }
 
-const markerOf = (repo: string, task: string) => path.join(repo, '.agents', 'worktrees', task, '.agents', 'orchestrator', '.orch-collision.flag')
-const attemptsOf = (repo: string, task: string) => path.join(repo, '.agents', 'worktrees', task, 'node_modules', '.stub-attempts')
+const markerOf = (repo: string, task: string) => path.join(repo, '.dockmaster', 'worktrees', task, '.dockmaster', 'state', '.orch-collision.flag')
+const attemptsOf = (repo: string, task: string) => path.join(repo, '.dockmaster', 'worktrees', task, 'node_modules', '.stub-attempts')
 
 // —— 撞窗等待期间 finish 锁的存活与归属（DM-04）——
 // 场景：finish A 持 .finish.lock 进入撞窗等待。等待必须让出事件循环（心跳 setInterval 才续得上
@@ -147,7 +147,7 @@ interface AsyncFinish {
 
 // 后台起一个真实 finish（非 spawnSync）：本进程持 .finish.lock 期间测试侧并行观测/干预
 function startFinishAsync(repo: string, task: string, extraEnv: Record<string, string> = {}): AsyncFinish {
-  const script = path.join(repo, '.agents', 'scripts', 'feature-branch.mjs')
+  const script = path.join(repo, '.dockmaster', 'scripts', 'feature-branch.mjs')
   const child = spawn(process.execPath, [script, 'finish', task], {
     cwd: repo,
     env: { ...process.env, FINISH_LOCK_WAIT_SECONDS: '0', STUB_REPO_ROOT: repo, STUB_MODE: 'marker-lock-hold', FINISH_COLLISION_POLL_MS: '1000', ...extraEnv },
@@ -172,8 +172,8 @@ async function waitUntil(what: string, pred: () => boolean, timeoutMs: number) {
   }
 }
 
-const finishLockPath = (repo: string) => path.join(repo, '.agents', 'worktrees', '.finish.lock')
-const stubTaskLockPath = (repo: string) => path.join(repo, '.agents', 'orchestrator', '.run-stub-task.lock')
+const finishLockPath = (repo: string) => path.join(repo, '.dockmaster', 'worktrees', '.finish.lock')
+const stubTaskLockPath = (repo: string) => path.join(repo, '.dockmaster', 'state', '.run-stub-task.lock')
 
 function readFinishLock(repo: string): { pid?: number; beat?: number } | null {
   try {

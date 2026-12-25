@@ -1,7 +1,7 @@
 # Changelog
 
 **English** ｜ [简体中文](../../CHANGELOG.md)
-<!-- i18n-slot: append new-language links on the line above; convention: .agents/conventions/docs-writing.md -->
+<!-- i18n-slot: append new-language links on the line above; convention: .dockmaster/conventions/docs-writing.md -->
 
 This file records ModelDock's version history. The format follows [Keep a Changelog](https://keepachangelog.com/en-US/1.1.0/).
 
@@ -345,7 +345,7 @@ Cost accounting ships: "how much did it cost" is visible end to end, backed by t
 
 - **Per-model cost at the gateway**: token usage in forwarding logs is converted to US dollars at per-model prices — the console status line gains a today-usage badge (requests / tokens / estimated cost, hover for details); the `GET /_modeldock/usage` aggregation gains `cost` and `unpriced_models` fields; `POST /_modeldock/pricing-lookup` serves batch price lookups for the orchestrator (admin-authenticated).
 - **Two-level price sources**: bundled official list prices from models.dev (8,000+ models, refreshed with the catalog); when discounted/plan pricing differs, override in `~/.modeldock/pricing.json` (keys = model name or `provider/model`, unit = USD per million tokens). Models without a matched price are counted as $0 and listed as a reminder — prices are never guessed.
-- **Voyage fuel ledger**: `reconcile` and `stats --cost` report per-task measured cost alongside the token ledger; the sail report gains a fuel section (total + per-card breakdown), and `sail --max-cost-usd N` sets a fuel cap — measured cost at or above the cap hauls in the sail (stops only; never switches engines). Cost accounting requires `gatewayAdmin: true` in `.agents/workflow.json` (prices via the gateway admin face; enabled in this repo).
+- **Voyage fuel ledger**: `reconcile` and `stats --cost` report per-task measured cost alongside the token ledger; the sail report gains a fuel section (total + per-card breakdown), and `sail --max-cost-usd N` sets a fuel cap — measured cost at or above the cap hauls in the sail (stops only; never switches engines). Cost accounting requires `gatewayAdmin: true` in `.dockmaster/workflow.json` (prices via the gateway admin face; enabled in this repo).
 - **Task tiers and data-plane limits**: profiles can carry a tier label, and failover only switches within the same tier (traffic of a high-priority service never falls to a lower-tier upstream); per-client limits — a requests-per-minute cap and a daily token-spend cap, with rejections that say exactly which limit was hit.
 - **New doctor checks**: log size and free disk space, config.toml parse errors naming the file, and detection of a misconfigured FAKE_HOME test environment.
 - **claude-code onboarding polish**: gateway mode disables telemetry and non-essential side-channel requests by default; legacy-client fallback lays out four tiered slots in the service directory (pick by name, not by number); modelPicker is version-gated (below 2.1.243 it automatically falls back to pinning via the `ANTHROPIC_MODEL` env var).

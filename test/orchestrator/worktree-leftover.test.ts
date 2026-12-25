@@ -1,4 +1,4 @@
-// feature-branch.mjs list 的残留目录检测：.agents/worktrees/ 下已注销的壳目录被点名
+// feature-branch.mjs list 的残留目录检测：.dockmaster/worktrees/ 下已注销的壳目录被点名
 // （只读不自动删）；活跃 worktree 与锁文件不误报。
 
 import { describe, expect, it } from 'vitest'
@@ -10,7 +10,7 @@ import { mkRepo } from './helpers.js'
 const WORKTREE_ROOT = path.resolve(process.cwd()) // vitest cwd = worktree 根
 
 function runList(repo: string): { status: number | null; output: string } {
-  const fb = path.join(WORKTREE_ROOT, '.agents', 'scripts', 'feature-branch.mjs')
+  const fb = path.join(WORKTREE_ROOT, '.dockmaster', 'scripts', 'feature-branch.mjs')
   const r = spawnSync(process.execPath, [fb, 'list'], { cwd: repo, encoding: 'utf8', timeout: 60_000 })
   return { status: r.status, output: `${r.stdout ?? ''}${r.stderr ?? ''}` }
 }
@@ -19,7 +19,7 @@ describe('feature-branch list > 残留 worktree 壳目录检测', () => {
   it('已注销壳目录被点名 + 清理指引；git 登记的活跃 worktree 与锁文件不误报', () => {
     const repo = mkRepo()
     try {
-      const wtDir = path.join(repo.root, '.agents', 'worktrees')
+      const wtDir = path.join(repo.root, '.dockmaster', 'worktrees')
       fs.mkdirSync(wtDir, { recursive: true })
 
       // 壳目录：git worktree list 已注销（从未登记），Windows EPERM 清理失败产物的形状
@@ -65,7 +65,7 @@ describe('feature-branch list > 残留 worktree 壳目录检测', () => {
   it('只有壳目录（无任何活跃任务）：No active 提示之后仍给出残留警告（早退不吞检测）', () => {
     const repo = mkRepo()
     try {
-      const wtDir = path.join(repo.root, '.agents', 'worktrees')
+      const wtDir = path.join(repo.root, '.dockmaster', 'worktrees')
       fs.mkdirSync(path.join(wtDir, 'orphan-shell'), { recursive: true })
       const r = runList(repo.root)
       expect(r.status).toBe(0)

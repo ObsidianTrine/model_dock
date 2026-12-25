@@ -8,10 +8,10 @@ import os from 'node:os'
 import path from 'node:path'
 import { AddressInfo } from 'node:net'
 import { createUsageTap } from '../../src/gateway/usage.js'
-import { fetchGatewayUsageSummary, gatewayLogsDir, parseMergedBranchCommits, parseMergedBranchIds, readGatewayLog, reconcileAll, reconcileCardStates, reconcileTask, upstreamSeaState } from '../../.agents/scripts/orchestrator/reconcile.mjs'
-import { ensureQueue } from '../../.agents/scripts/orchestrator/queue.mjs'
-import { loadWorkflowConfig } from '../../.agents/scripts/workflow-config.mjs'
-import { appendEvent, logDir, toIsoLocal } from '../../.agents/scripts/orchestrator/events.mjs'
+import { fetchGatewayUsageSummary, gatewayLogsDir, parseMergedBranchCommits, parseMergedBranchIds, readGatewayLog, reconcileAll, reconcileCardStates, reconcileTask, upstreamSeaState } from '../../.dockmaster/scripts/orchestrator/reconcile.mjs'
+import { ensureQueue } from '../../.dockmaster/scripts/orchestrator/queue.mjs'
+import { loadWorkflowConfig } from '../../.dockmaster/scripts/workflow-config.mjs'
+import { appendEvent, logDir, toIsoLocal } from '../../.dockmaster/scripts/orchestrator/events.mjs'
 import { cardText, eventsOf, git, mkRepo, runOrch, runOrchInproc, OBS_FIXTURE } from './helpers.js'
 import { fakeHome } from '../helpers.js'
 
@@ -35,7 +35,7 @@ async function autoMergeTask(repo: string, id: string): Promise<{ start: string;
   runOrch(repo, `run ${id} --backend mock`, { ORCH_MOCK_FILE: `docs/notes-${id}.md` })
   const eventsOf = (id2: string) =>
     fs
-      .readFileSync(path.join(repo, '.agents', 'orchestrator', 'logs', id2, 'events.jsonl'), 'utf8')
+      .readFileSync(path.join(repo, '.dockmaster', 'state', 'logs', id2, 'events.jsonl'), 'utf8')
       .split('\n')
       .filter(Boolean)
       .map((l) => JSON.parse(l))
@@ -86,7 +86,7 @@ describe('orchestrator reconcile > 狗粮对账', () => {
       writeGatewayEntry(mid, { input_tokens: 200, output_tokens: 20 })
       writeGatewayEntry(toIsoLocal(new Date(new Date(start).getTime() - 3600_000)), { input_tokens: 999999, output_tokens: 1 })
       writeGatewayEntry(end, undefined, 500)
-      const r = await reconcileTask(repo.root, 'r1', path.join(repo.root, '.agents', 'orchestrator', 'queue'))
+      const r = await reconcileTask(repo.root, 'r1', path.join(repo.root, '.dockmaster', 'state', 'queue'))
       expect(r.skipped).toBe(false)
       expect(r.gateway.requests).toBe(2)
       expect(r.gateway.tokensIn).toBe(1000 + 500 + 50 + 200) // 缓存读+缓存建都计入输入
@@ -104,7 +104,7 @@ describe('orchestrator reconcile > 狗粮对账', () => {
     const repo = mkRepo()
     try {
       await autoMergeTask(repo.root, 'r2')
-      const r = await reconcileTask(repo.root, 'r2', path.join(repo.root, '.agents', 'orchestrator', 'queue'))
+      const r = await reconcileTask(repo.root, 'r2', path.join(repo.root, '.dockmaster', 'state', 'queue'))
       expect(r.viaGateway).toBe(false)
       expect(r.gateway.requests).toBe(0)
     } finally {
@@ -124,7 +124,7 @@ describe('orchestrator reconcile > 狗粮对账', () => {
       midnight.setHours(0, 0, 0, 0)
       const start = midnight.getTime() - 4 * 60_000
       const end = midnight.getTime() + 8 * 60_000
-      const dir = path.join(repo.root, '.agents', 'orchestrator', 'logs', 'mid-r1')
+      const dir = path.join(repo.root, '.dockmaster', 'state', 'logs', 'mid-r1')
       fs.mkdirSync(dir, { recursive: true })
       fs.writeFileSync(
         path.join(dir, 'events.jsonl'),
@@ -137,7 +137,7 @@ describe('orchestrator reconcile > 狗粮对账', () => {
       )
       writeGatewayEntry(toIsoLocal(new Date(midnight.getTime() + 60_000)), { input_tokens: 1000, output_tokens: 100 })
       writeGatewayEntry(toIsoLocal(new Date(midnight.getTime() + 360_000)), { input_tokens: 2000, output_tokens: 200 })
-      const r = await reconcileTask(repo.root, 'mid-r1', path.join(repo.root, '.agents', 'orchestrator', 'queue'))
+      const r = await reconcileTask(repo.root, 'mid-r1', path.join(repo.root, '.dockmaster', 'state', 'queue'))
       expect(r.skipped).toBe(false)
       expect(r.gateway.requests, JSON.stringify(r.gateway)).toBe(2)
       expect(r.gateway.tokensIn).toBe(3000)
@@ -174,7 +174,7 @@ describe('orchestrator reconcile > 狗粮对账', () => {
 describe('orchestrator reconcile > 可计费口径（billable，与 max_tokens 熔断同口径）', () => {
   /** 手写任务事件流（reconcileTask 只读 logs/<id>/events.jsonl；writeFileSync 覆盖整文件）。 */
   function writeEvents(repo: string, id: string, evts: Array<Record<string, unknown>>) {
-    const dir = path.join(repo, '.agents', 'orchestrator', 'logs', id)
+    const dir = path.join(repo, '.dockmaster', 'state', 'logs', id)
     fs.mkdirSync(dir, { recursive: true })
     fs.writeFileSync(path.join(dir, 'events.jsonl'), evts.map((e) => JSON.stringify({ ts: toIsoLocal(new Date()), seq: 0, ...e })).join('\n') + '\n')
   }
@@ -188,7 +188,7 @@ describe('orchestrator reconcile > 可计费口径（billable，与 max_tokens �
         { type: 'budget_snapshot', tokens_in: 950_000, tokens_out: 50_000, tokens_billable: 500_000, tokens_cache_read: 900_000 },
       ])
       writeGatewayEntry(toIsoLocal(new Date(Date.now() - 30_000)), { input_tokens: 900_000, output_tokens: 40_000, cache_read_tokens: 850_000, cache_creation_tokens: 10_000, billable_tokens: 100_000 })
-      const r = await reconcileTask(repo.root, 'bill-r1', path.join(repo.root, '.agents', 'orchestrator', 'queue'))
+      const r = await reconcileTask(repo.root, 'bill-r1', path.join(repo.root, '.dockmaster', 'state', 'queue'))
       expect(r.scope).toBe('billable')
       expect(r.selfBillable).toBe(500_000)
       expect(r.gatewayBillable).toBe(100_000)
@@ -212,7 +212,7 @@ describe('orchestrator reconcile > 可计费口径（billable，与 max_tokens �
         { type: 'budget_snapshot', tokens_in: 900_000, tokens_out: 100_000 },
       ])
       writeGatewayEntry(toIsoLocal(new Date(Date.now() - 30_000)), { input_tokens: 800_000, output_tokens: 100_000, cache_read_tokens: 100_000, cache_creation_tokens: 0 })
-      const r = await reconcileTask(repo.root, 'bill-r2', path.join(repo.root, '.agents', 'orchestrator', 'queue'))
+      const r = await reconcileTask(repo.root, 'bill-r2', path.join(repo.root, '.dockmaster', 'state', 'queue'))
       expect(r.scope).toBe('legacy')
       expect(r.selfBillable).toBeNull()
       expect(r.gatewayBillable).toBeNull()
@@ -233,7 +233,7 @@ describe('orchestrator reconcile > 可计费口径（billable，与 max_tokens �
         { type: 'budget_snapshot', tokens_in: 950_000, tokens_out: 50_000, tokens_billable: 500_000, tokens_cache_read: 900_000 },
       ])
       writeGatewayEntry(toIsoLocal(new Date(Date.now() - 30_000)), { input_tokens: 100, output_tokens: 100, billable_tokens: 150 })
-      const r = await reconcileTask(repo.root, 'bill-r3', path.join(repo.root, '.agents', 'orchestrator', 'queue'))
+      const r = await reconcileTask(repo.root, 'bill-r3', path.join(repo.root, '.dockmaster', 'state', 'queue'))
       expect(r.scope).toBe('legacy')
       expect(r.selfBillable).toBeNull()
       expect(r.gatewayBillable).toBeNull()
@@ -288,7 +288,7 @@ describe('orchestrator reconcile > 启用条件（gatewayLogDir 配置化，可�
         expect(gatewayLogsDir(loadWorkflowConfig(repo.root))).toBeNull()
         await submitCard(repo.root, 'r-off')
         runOrch(repo.root, 'run r-off --backend mock', { ORCH_MOCK_FILE: 'docs/notes-r-off.md' })
-        const r = await reconcileTask(repo.root, 'r-off', path.join(repo.root, '.agents', 'orchestrator', 'queue'))
+        const r = await reconcileTask(repo.root, 'r-off', path.join(repo.root, '.dockmaster', 'state', 'queue'))
         expect(r.skipped).toBe(true)
         expect(r.reason).toContain('gatewayLogDir')
         // CLI 全量路径：未启用 → 显式说明（而非误导性的「尚无已合并任务可对账」）
@@ -305,7 +305,7 @@ describe('orchestrator reconcile > 启用条件（gatewayLogDir 配置化，可�
     const logs = fs.mkdtempSync(path.join(os.tmpdir(), 'gw-logs-'))
     const repo = mkRepo()
     try {
-      const wfPath = path.join(repo.root, '.agents', 'workflow.json')
+      const wfPath = path.join(repo.root, '.dockmaster', 'workflow.json')
       const wf = JSON.parse(fs.readFileSync(wfPath, 'utf8'))
       wf.gatewayLogDir = logs
       fs.writeFileSync(wfPath, JSON.stringify(wf))
@@ -392,7 +392,7 @@ describe('orchestrator reconcile > 状态对账（卡状态 vs git 现实）', (
   it('已合并未落位（running/blocked）+ 账面合并但 git 无实证（squash/改史）双向对账', () => {
     const repo = mkRepo()
     try {
-      const root = path.join(repo.root, '.agents', 'orchestrator', 'queue')
+      const root = path.join(repo.root, '.dockmaster', 'state', 'queue')
       ensureQueue(root)
       const put = (state: string, id: string) => fs.writeFileSync(path.join(root, state, `${id}.md`), cardText({ id }, '状态对账测试'))
       put('running', 'st-merged') // 分支已合并、卡滞留 running/（状态机被人工旁路）
@@ -427,7 +427,7 @@ describe('orchestrator reconcile > 状态对账（卡状态 vs git 现实）', (
     // 卡面自声明）：无标记的卡照常告警，假合并检测面不放宽。
     const repo = mkRepo()
     try {
-      const root = path.join(repo.root, '.agents', 'orchestrator', 'queue')
+      const root = path.join(repo.root, '.dockmaster', 'state', 'queue')
       ensureQueue(root)
       const put = (state: string, id: string) => fs.writeFileSync(path.join(root, state, `${id}.md`), cardText({ id }, 'scratch 结算对账'))
       put('merged', 'st-scratch') // scratch_only 合法零提交结算：无合并实证是预期形态
@@ -445,7 +445,7 @@ describe('orchestrator reconcile > 状态对账（卡状态 vs git 现实）', (
   it('--fix-states：落位 merged/ 并写 state_reconciled 事件；白名单外状态走兜底 rename', () => {
     const repo = mkRepo()
     try {
-      const root = path.join(repo.root, '.agents', 'orchestrator', 'queue')
+      const root = path.join(repo.root, '.dockmaster', 'state', 'queue')
       ensureQueue(root)
       fs.writeFileSync(path.join(root, 'running', 'st-fix.md'), cardText({ id: 'st-fix' }, '落位测试'))
       mergeFeatureBranch(repo.root, 'st-fix')
@@ -466,7 +466,7 @@ describe('orchestrator reconcile > 状态对账（卡状态 vs git 现实）', (
     // 标题与真合并同形但 ^1..^2 计数恰为 0——旧判据（标题正则存在性）会把它当已合并误捕。
     const repo = mkRepo()
     try {
-      const root = path.join(repo.root, '.agents', 'orchestrator', 'queue')
+      const root = path.join(repo.root, '.dockmaster', 'state', 'queue')
       ensureQueue(root)
       // st-zero 分支先建在 init（≠ develop tip）：commit-tree 对重复双亲会去重成单亲，
       // 第二亲必须指向不同提交才能造出双亲空合并
@@ -501,7 +501,7 @@ describe('orchestrator reconcile > 状态对账（卡状态 vs git 现实）', (
   it('分支现存门：真合并但同名分支重建到 base tip（重做开局/id 复用）→ 列 suspect 不 fix', () => {
     const repo = mkRepo()
     try {
-      const root = path.join(repo.root, '.agents', 'orchestrator', 'queue')
+      const root = path.join(repo.root, '.dockmaster', 'state', 'queue')
       ensureQueue(root)
       mergeFeatureBranch(repo.root, 'st-re')
       // 重做开局：同名分支重建到 develop tip（零自有提交）——卡代表重做中的新工作，
@@ -524,7 +524,7 @@ describe('orchestrator reconcile > 状态对账（卡状态 vs git 现实）', (
   it('CLI 端到端：状态对账排在用量对账之后；--fix-states 生效且幂等', async () => {
     const repo = mkRepo()
     try {
-      const root = path.join(repo.root, '.agents', 'orchestrator', 'queue')
+      const root = path.join(repo.root, '.dockmaster', 'state', 'queue')
       ensureQueue(root)
       fs.writeFileSync(path.join(root, 'running', 'st-cli.md'), cardText({ id: 'st-cli' }, 'CLI 端到端'))
       mergeFeatureBranch(repo.root, 'st-cli')
@@ -740,7 +740,7 @@ describe('orchestrator reconcile > 实测账 /usage 优先（A3）', () => {
   /** 手写任务事件流（worker_spawned → merged 窗口；不带 tokens_billable = 旧口径自报账）。 */
   function writePlainEvents(repo: string, id: string) {
     const now = Date.now()
-    const dir = path.join(repo, '.agents', 'orchestrator', 'logs', id)
+    const dir = path.join(repo, '.dockmaster', 'state', 'logs', id)
     fs.mkdirSync(dir, { recursive: true })
     fs.writeFileSync(
       path.join(dir, 'events.jsonl'),
@@ -757,7 +757,7 @@ describe('orchestrator reconcile > 实测账 /usage 优先（A3）', () => {
   /** 带可计费字段的新口径事件流。 */
   function writeBillableEvents(repo: string, id: string) {
     const now = Date.now()
-    const dir = path.join(repo, '.agents', 'orchestrator', 'logs', id)
+    const dir = path.join(repo, '.dockmaster', 'state', 'logs', id)
     fs.mkdirSync(dir, { recursive: true })
     fs.writeFileSync(
       path.join(dir, 'events.jsonl'),
@@ -778,7 +778,7 @@ describe('orchestrator reconcile > 实测账 /usage 优先（A3）', () => {
     setUsageEnv(m.url)
     try {
       writePlainEvents(repo.root, 'usage-r1')
-      const r = await reconcileTask(repo.root, 'usage-r1', path.join(repo.root, '.agents', 'orchestrator', 'queue'))
+      const r = await reconcileTask(repo.root, 'usage-r1', path.join(repo.root, '.dockmaster', 'state', 'queue'))
       expect(r.skipped).toBe(false)
       expect(r.source).toBe('gateway-usage')
       expect(r.gateway.requests).toBe(2) // ok 计数（成功转发）
@@ -815,7 +815,7 @@ describe('orchestrator reconcile > 实测账 /usage 优先（A3）', () => {
         path.join(gatewayLogsDir()!, `gateway-${ts.slice(0, 10)}.jsonl`),
         JSON.stringify({ ts, harness: 'zcode', profile: 'p', provider: 'up', model: 'm1', path: '/v1/messages', status: 200, usage: { input_tokens: 900_000, output_tokens: 40_000, cache_read_tokens: 850_000, cache_creation_tokens: 10_000, billable_tokens: 100_000 } }) + '\n',
       )
-      const r = await reconcileTask(repo.root, 'usage-bill', path.join(repo.root, '.agents', 'orchestrator', 'queue'))
+      const r = await reconcileTask(repo.root, 'usage-bill', path.join(repo.root, '.dockmaster', 'state', 'queue'))
       expect(m.hits()).toBe(1) // 端点被咨询一次；响应缺 billable_tokens（旧版网关）→ 不可信服务 billable 对账
       expect(r.source).toBeUndefined() // 文件路径
       expect(r.scope).toBe('billable')
@@ -839,7 +839,7 @@ describe('orchestrator reconcile > 实测账 /usage 优先（A3）', () => {
     setUsageEnv(m.url)
     try {
       writeBillableEvents(repo.root, 'usage-http')
-      const r = await reconcileTask(repo.root, 'usage-http', path.join(repo.root, '.agents', 'orchestrator', 'queue'))
+      const r = await reconcileTask(repo.root, 'usage-http', path.join(repo.root, '.dockmaster', 'state', 'queue'))
       expect(m.hits()).toBe(1) // 一次窗口查询：tokens + billable + cost 同响应，不重复打两次
       expect(r.source).toBe('gateway-usage')
       expect(r.scope).toBe('billable')
@@ -875,7 +875,7 @@ describe('orchestrator reconcile > 实测账 /usage 优先（A3）', () => {
         path.join(gatewayLogsDir()!, `gateway-${ts.slice(0, 10)}.jsonl`),
         JSON.stringify({ ts, harness: 'zcode', profile: 'p', provider: 'up', model: 'm1', path: '/v1/messages', status: 200, usage: { input_tokens: 900_000, output_tokens: 40_000, cache_read_tokens: 850_000, cache_creation_tokens: 10_000, billable_tokens: 100_000 } }) + '\n',
       )
-      const r = await reconcileTask(repo.root, 'usage-partial', path.join(repo.root, '.agents', 'orchestrator', 'queue'))
+      const r = await reconcileTask(repo.root, 'usage-partial', path.join(repo.root, '.dockmaster', 'state', 'queue'))
       expect(m.hits()).toBe(1) // partial=true：求和只是可得部分 → 不可信服务 billable 对账
       expect(r.source).toBeUndefined() // 文件路径
       expect(r.scope).toBe('billable')
@@ -902,7 +902,7 @@ describe('orchestrator reconcile > 实测账 /usage 优先（A3）', () => {
         path.join(gatewayLogsDir()!, `gateway-${ts.slice(0, 10)}.jsonl`),
         JSON.stringify({ ts, harness: 'zcode', profile: 'p', provider: 'up', model: 'm1', path: '/v1/messages', status: 200, usage: { input_tokens: 1000, output_tokens: 100, cache_read_tokens: 0, cache_creation_tokens: 0 } }) + '\n',
       )
-      const r = await reconcileTask(repo.root, 'usage-dead', path.join(repo.root, '.agents', 'orchestrator', 'queue'))
+      const r = await reconcileTask(repo.root, 'usage-dead', path.join(repo.root, '.dockmaster', 'state', 'queue'))
       expect(r.skipped).toBe(false)
       expect(r.source).toBeUndefined()
       expect(r.gateway.requests).toBe(1)

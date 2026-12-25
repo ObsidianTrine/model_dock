@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
-import { DRIFT_THRESHOLD, evaluateDrift, readDegraded, clearDegraded, degradedFile } from '../../.agents/scripts/orchestrator/drift.mjs'
+import { DRIFT_THRESHOLD, evaluateDrift, readDegraded, clearDegraded, degradedFile } from '../../.dockmaster/scripts/orchestrator/drift.mjs'
 import { eventsOf, git, mkRepo, runOrch, cardText } from './helpers.js'
 
 function submitCard(repo: string, id: string, overrides: Record<string, unknown> = {}, body?: string) {
@@ -16,7 +16,7 @@ function submitCard(repo: string, id: string, overrides: Record<string, unknown>
 function autoMergeTask(repo: string, id: string) {
   submitCard(repo, id, { gate: 'L1', files_hint: ['docs/**'] })
   runOrch(repo, `run ${id} --backend mock`, { ORCH_MOCK_FILE: `docs/notes-${id}.md` })
-  expect(fs.existsSync(path.join(repo, '.agents', 'orchestrator', 'queue', 'merged', `${id}.md`))).toBe(true)
+  expect(fs.existsSync(path.join(repo, '.dockmaster', 'state', 'queue', 'merged', `${id}.md`))).toBe(true)
 }
 
 describe('orchestrator drift > 回溯失败率统计与自动降级', () => {
@@ -24,7 +24,7 @@ describe('orchestrator drift > 回溯失败率统计与自动降级', () => {
     const repo = mkRepo()
     try {
       autoMergeTask(repo.root, 'ok1')
-      const r = evaluateDrift(repo.root, `${repo.root}/.agents/orchestrator/queue`)
+      const r = evaluateDrift(repo.root, `${repo.root}/.dockmaster/state/queue`)
       expect(r.autoTotal).toBe(1)
       expect(r.autoReverted).toBe(0)
       expect(r.rate).toBe(0)
@@ -44,7 +44,7 @@ describe('orchestrator drift > 回溯失败率统计与自动降级', () => {
       for (const id of ['a1', 'a2', 'a3', 'a4']) autoMergeTask(repo.root, id)
       const bad = git(repo.root, 'log develop --format=%H --grep="Merge branch \'feature/a1\'"')
       git(repo.root, `revert -m 1 --no-edit ${bad.split('\n')[0]}`)
-      const r = evaluateDrift(repo.root, `${repo.root}/.agents/orchestrator/queue`)
+      const r = evaluateDrift(repo.root, `${repo.root}/.dockmaster/state/queue`)
       expect(r.autoReverted).toBe(1)
       expect(r.rate).toBeGreaterThan(DRIFT_THRESHOLD)
       const d = readDegraded(repo.root)
@@ -62,12 +62,12 @@ describe('orchestrator drift > 回溯失败率统计与自动降级', () => {
       for (const id of ['b1', 'b2', 'b3', 'b4', 'b5']) autoMergeTask(repo.root, id)
       const bad = git(repo.root, 'log develop --format=%H --grep="Merge branch \'feature/b1\'"')
       git(repo.root, `revert -m 1 --no-edit ${bad.split('\n')[0]}`)
-      const r = evaluateDrift(repo.root, `${repo.root}/.agents/orchestrator/queue`)
+      const r = evaluateDrift(repo.root, `${repo.root}/.dockmaster/state/queue`)
       expect(r.rate).toBe(0.2)
       expect(r.degraded).toBeNull() // 0.2 不大于 0.2
       // 人为降级后再次 evaluate，degraded_at 不变
       fs.writeFileSync(degradedFile(repo.root), JSON.stringify({ degraded_at: '2026-01-01T00:00:00.000Z', reason: '手工放置' }))
-      evaluateDrift(repo.root, `${repo.root}/.agents/orchestrator/queue`)
+      evaluateDrift(repo.root, `${repo.root}/.dockmaster/state/queue`)
       expect(readDegraded(repo.root).degraded_at).toBe('2026-01-01T00:00:00.000Z')
       clearDegraded(repo.root)
     } finally {
@@ -82,13 +82,13 @@ describe('orchestrator drift > 回溯失败率统计与自动降级', () => {
       for (const id of ['c1', 'c2']) autoMergeTask(repo.root, id)
       const bad = git(repo.root, 'log develop --format=%H --grep="Merge branch \'feature/c1\'"')
       git(repo.root, `revert -m 1 --no-edit ${bad.split('\n')[0]}`)
-      const wfPath = path.join(repo.root, '.agents', 'workflow.json')
+      const wfPath = path.join(repo.root, '.dockmaster', 'workflow.json')
       const writeWf = (patch: Record<string, unknown>) => {
         const wf = JSON.parse(fs.readFileSync(wfPath, 'utf8'))
         fs.writeFileSync(wfPath, JSON.stringify({ ...wf, ...patch }))
       }
       writeWf({ driftThreshold: 0.3 })
-      const strict = evaluateDrift(repo.root, `${repo.root}/.agents/orchestrator/queue`)
+      const strict = evaluateDrift(repo.root, `${repo.root}/.dockmaster/state/queue`)
       expect(strict.threshold).toBe(0.3)
       expect(strict.degraded).not.toBeNull()
       expect(strict.degraded.reason).toContain('超阈值 30%')
@@ -96,7 +96,7 @@ describe('orchestrator drift > 回溯失败率统计与自动降级', () => {
       // 非法值（0 / 超 1 / 非数值）一律回落缺省 0.2——漂移监控不可关闭
       for (const bad of [0, 1.5, 'off', null]) {
         writeWf({ driftThreshold: bad })
-        expect(evaluateDrift(repo.root, `${repo.root}/.agents/orchestrator/queue`).threshold).toBe(0.2)
+        expect(evaluateDrift(repo.root, `${repo.root}/.dockmaster/state/queue`).threshold).toBe(0.2)
       }
       clearDegraded(repo.root)
     } finally {
@@ -112,7 +112,7 @@ describe('orchestrator drift > 回溯失败率统计与自动降级', () => {
       // revert 落在 main（该仓库的合并目标）：baseBranch 透传后必须能检出
       const bad = git(repo.root, 'log main --format=%H --grep="Merge branch \'feature/m1\'"')
       git(repo.root, `revert -m 1 --no-edit ${bad.split('\n')[0]}`)
-      const r = evaluateDrift(repo.root, `${repo.root}/.agents/orchestrator/queue`)
+      const r = evaluateDrift(repo.root, `${repo.root}/.dockmaster/state/queue`)
       expect(r.autoTotal).toBe(2)
       expect(r.autoReverted).toBe(1) // 旧实现恒 0（detectReverted 查不存在的 develop 分支报错→false）
       expect(r.rate).toBe(0.5)
@@ -127,12 +127,12 @@ describe('orchestrator drift > 降级期间自动合并回人工', () => {
   it('degraded.json 存在时 gate=L1 + L0 改动也不自动，转 awaiting-human', () => {
     const repo = mkRepo()
     try {
-      fs.mkdirSync(path.join(repo.root, '.agents', 'orchestrator'), { recursive: true })
+      fs.mkdirSync(path.join(repo.root, '.dockmaster', 'state'), { recursive: true })
       fs.writeFileSync(degradedFile(repo.root), JSON.stringify({ degraded_at: new Date().toISOString(), reason: '测试降级' }))
       submitCard(repo.root, 'during', { gate: 'L1', files_hint: ['docs/**'] })
       const run = runOrch(repo.root, 'run during --backend mock', { ORCH_MOCK_FILE: 'docs/notes.md' })
       expect(run.stdout).toContain('awaiting-human')
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'queue', 'awaiting-human', 'during.md'))).toBe(true)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'queue', 'awaiting-human', 'during.md'))).toBe(true)
       const types = eventsOf(repo.root, 'during').map((e) => e.type)
       expect(types).not.toContain('auto_merge')
       expect(eventsOf(repo.root, 'during').find((e) => e.type === 'awaiting_human')?.reason).toBe('drift_degraded')

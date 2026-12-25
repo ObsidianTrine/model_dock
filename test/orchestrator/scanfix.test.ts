@@ -5,8 +5,8 @@ import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { buildFixCardText, fixCardId, isScanCardId, scanAutoFixAfterFailure } from '../../.agents/scripts/orchestrator/scanfix.mjs'
-import { checkAcceptanceQuality, ensureQueue, loadCard, queueRoot } from '../../.agents/scripts/orchestrator/queue.mjs'
+import { buildFixCardText, fixCardId, isScanCardId, scanAutoFixAfterFailure } from '../../.dockmaster/scripts/orchestrator/scanfix.mjs'
+import { checkAcceptanceQuality, ensureQueue, loadCard, queueRoot } from '../../.dockmaster/scripts/orchestrator/queue.mjs'
 import { cardText } from './helpers.js'
 
 const SCAN_CARD_TEXT = [
@@ -45,7 +45,7 @@ function mkRepo(): { root: string; root_q: string; cleanup: () => void } {
 
 function seedFailedScan(repo: { root: string; root_q: string }, id = 'scan-ci-414aba6c', events: Array<Record<string, unknown>> = []) {
   fs.writeFileSync(path.join(repo.root_q, 'failed', `${id}.md`), SCAN_CARD_TEXT.replace('id: scan-ci-414aba6c', `id: ${id}`))
-  const dir = path.join(repo.root, '.agents', 'orchestrator', 'logs', id)
+  const dir = path.join(repo.root, '.dockmaster', 'state', 'logs', id)
   fs.mkdirSync(dir, { recursive: true })
   fs.writeFileSync(path.join(dir, 'events.jsonl'), events.map((e) => JSON.stringify(e)).join('\n') + '\n')
 }
@@ -120,7 +120,7 @@ describe('orchestrator scanfix > scanAutoFixAfterFailure（drain 落位点接线
       const text = fs.readFileSync(path.join(repo.root_q, 'pending', 'fix-scan-ci-abc.md'), 'utf8')
       expect(text).toContain('id: fix-scan-ci-abc')
       expect(text).toContain('8687') // 失败摘要进了卡
-      const events = fs.readFileSync(path.join(repo.root, '.agents', 'orchestrator', 'logs', 'scan-ci-abc', 'events.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l))
+      const events = fs.readFileSync(path.join(repo.root, '.dockmaster', 'state', 'logs', 'scan-ci-abc', 'events.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l))
       const ev = events.at(-1) as Record<string, unknown>
       expect(ev.type).toBe('scan_autofix')
       expect(ev.fix).toBe('fix-scan-ci-abc')
@@ -175,7 +175,7 @@ describe('orchestrator scanfix > scanAutoFixAfterFailure（drain 落位点接线
       expect(String(r.reason)).toContain('L0 校验') // scanAutoFixPass 把 reason 落 warn 行，整批继续
       expect(fs.existsSync(path.join(repo.root_q, 'pending', `fix-${id}.md`))).toBe(false)
       // 跳过路径不落 scan_autofix 事件（创建成功才留痕）
-      const evPath = path.join(repo.root, '.agents', 'orchestrator', 'logs', id, 'events.jsonl')
+      const evPath = path.join(repo.root, '.dockmaster', 'state', 'logs', id, 'events.jsonl')
       expect(fs.existsSync(evPath)).toBe(false)
     } finally {
       repo.cleanup()

@@ -6,8 +6,8 @@ import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { resolveLayout, pathUnderRoots, hasCodeExt, LEGACY_LAYOUT } from '../../.agents/scripts/orchestrator/layout.mjs'
-import { loadWorkflowConfig } from '../../.agents/scripts/workflow-config.mjs'
+import { resolveLayout, pathUnderRoots, hasCodeExt, LEGACY_LAYOUT } from '../../.dockmaster/scripts/orchestrator/layout.mjs'
+import { loadWorkflowConfig } from '../../.dockmaster/scripts/workflow-config.mjs'
 import {
   buildWorkerPrompt,
   buildPlannerPrompt,
@@ -18,7 +18,7 @@ import {
   buildArbitrationPrompt,
   buildResearchDimsPrompt,
   buildPushReviewPrompt,
-} from '../../.agents/scripts/orchestrator/prompt.mjs'
+} from '../../.dockmaster/scripts/orchestrator/prompt.mjs'
 import { mkRepo } from './helpers.js'
 
 /** 临时目录当 repoRoot：无 workflow.json → 全缺省（onboardingDocs 回落 AGENTS.md）。 */
@@ -80,9 +80,9 @@ describe('workflow-config descriptor v2 键解析', () => {
 
   it('显式配置全链生效（python 形态 + pip-audit + CI 名）', () => {
     const repo = bareDir()
-    fs.mkdirSync(path.join(repo, '.agents'), { recursive: true })
+    fs.mkdirSync(path.join(repo, '.dockmaster'), { recursive: true })
     fs.writeFileSync(
-      path.join(repo, '.agents', 'workflow.json'),
+      path.join(repo, '.dockmaster', 'workflow.json'),
       JSON.stringify({
         layout: { testRoots: ['tests/'], codeExts: ['.py'], commentSyntax: ['#'] },
         onboardingDocs: ['CONTRIBUTING.md'],
@@ -125,14 +125,14 @@ describe('onboardingDocs 降级守卫（可移植红线：无 AGENTS.md 不崩�
   })
 
   it('reviewNotes 配置时降级文案带上红线原文', () => {
-    const repo = bareDir({ '.agents/workflow.json': JSON.stringify({ reviewNotes: '不许绕过 build 系统' }) })
+    const repo = bareDir({ '.dockmaster/workflow.json': JSON.stringify({ reviewNotes: '不许绕过 build 系统' }) })
     const planner = buildPlannerPrompt('修一个问题', repo)
     expect(planner).toContain('不许绕过 build 系统')
   })
 
   it('onboardingDocs 多文档：分节注入且 label 串接', () => {
     const repo = bareDir({
-      '.agents/workflow.json': JSON.stringify({ onboardingDocs: ['AGENTS.md', 'CONTRIBUTING.md'] }),
+      '.dockmaster/workflow.json': JSON.stringify({ onboardingDocs: ['AGENTS.md', 'CONTRIBUTING.md'] }),
       'AGENTS.md': '# AGENTS\n\n约定 A。\n',
       'CONTRIBUTING.md': '# CONTRIBUTING\n\n约定 B。\n',
     })
@@ -202,7 +202,7 @@ describe('pushReviewNotes 纪律归键', () => {
 
   it('配置即整组替换（项目对自己的 push 审查口径负全责）', () => {
     const repo = bareDir({
-      '.agents/workflow.json': JSON.stringify({ pushReviewNotes: ['红线一：不许引入 pybind11', '红线二：测试必须三平台'] }),
+      '.dockmaster/workflow.json': JSON.stringify({ pushReviewNotes: ['红线一：不许引入 pybind11', '红线二：测试必须三平台'] }),
     })
     const p = buildPushReviewPrompt({ ...base, repoRoot: repo })
     expect(p).toContain('- 红线一：不许引入 pybind11')
@@ -215,7 +215,7 @@ describe('pushReviewNotes 纪律归键', () => {
     const p1 = buildPushReviewPrompt({ ...base, repoRoot: plain })
     expect(p1).toContain('- 只报有把握的真问题')
     expect(p1).not.toContain('8687')
-    const withNotes = bareDir({ '.agents/workflow.json': JSON.stringify({ reviewNotes: '禁止 raw socket' }) })
+    const withNotes = bareDir({ '.dockmaster/workflow.json': JSON.stringify({ reviewNotes: '禁止 raw socket' }) })
     const p2 = buildPushReviewPrompt({ ...base, repoRoot: withNotes })
     expect(p2).toContain('- 一票否决红线（出现即 P0）：禁止 raw socket。')
   })

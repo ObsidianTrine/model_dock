@@ -12,8 +12,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { cardText, mkRepo, readCard, runDrainWithoutNode, runOrch } from './helpers.js'
-import { appendEvent, invalidateSeqCache, readEvents } from '../../.agents/scripts/orchestrator/events.mjs'
-import { audit, evaluateCommand, setAuditFile } from '../../.agents/scripts/policy.mjs'
+import { appendEvent, invalidateSeqCache, readEvents } from '../../.dockmaster/scripts/orchestrator/events.mjs'
+import { audit, evaluateCommand, setAuditFile } from '../../.dockmaster/scripts/policy.mjs'
 
 const REPO = path.resolve(process.cwd()) // vitest cwd = worktree 根
 const TMP_DIRS: string[] = []
@@ -43,7 +43,7 @@ const fakeGitScript = [
 ].join('\n')
 
 function runGuardHook(opts: { fakeBranch: string; gitCounter: string; fakeRoot: string; filePath?: string; hatch?: boolean }): { status: number | null } {
-  const hook = path.join(REPO, '.agents', 'hooks', 'guard-develop.mjs')
+  const hook = path.join(REPO, '.dockmaster', 'hooks', 'guard-develop.mjs')
   // fake git 落 PATH 首位（遮蔽真 git）：hook 的 execFileSync('git') 按 PATH 解析到它
   const fakeDir = tmpDir('t15-path-')
   const fakeGit = path.join(fakeDir, 'git')

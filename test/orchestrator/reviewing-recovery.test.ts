@@ -14,10 +14,10 @@ import { cardText, eventsOf, mkRepo, readCard, runOrch } from './helpers.js'
 
 /** 模拟「审查阶段硬崩」的现场：卡移入 reviewing/，事件线留上次会话痕迹。 */
 function stageReviewingCrash(repoRoot: string, id: string): void {
-  const q = path.join(repoRoot, '.agents', 'orchestrator', 'queue')
+  const q = path.join(repoRoot, '.dockmaster', 'state', 'queue')
   fs.mkdirSync(path.join(q, 'reviewing'), { recursive: true })
   fs.renameSync(path.join(q, 'pending', `${id}.md`), path.join(q, 'reviewing', `${id}.md`))
-  const qdir = path.join(repoRoot, '.agents', 'orchestrator', 'logs', id)
+  const qdir = path.join(repoRoot, '.dockmaster', 'state', 'logs', id)
   fs.mkdirSync(qdir, { recursive: true })
   const lines = [
     { ts: '2026-10-31T00:00:00.000+08:00', seq: 1, type: 'task_accepted', backend: 'mock' },

@@ -21,7 +21,7 @@ import {
   fetchProviderModelFallback,
   precheckModelAvailability,
   resetAvailabilityCache,
-} from '../../.agents/scripts/orchestrator/availability.mjs'
+} from '../../.dockmaster/scripts/orchestrator/availability.mjs'
 
 beforeEach(() => resetAvailabilityCache())
 afterAll(() => resetAvailabilityCache())
@@ -491,7 +491,7 @@ describe('availability > run E2E（mock 后端 + mock admin 子进程）', () =>
         fs.writeFileSync(card, cardText({ id: 'avail-pass', tier: 'ahead-4' }))
         runOrch(repo.root, `submit "${card}"`)
         runOrch(repo.root, 'run avail-pass --backend mock', { ...RUN_ENV, ORCH_GATEWAY_BASE: m.url })
-        expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'queue', 'blocked', 'avail-pass.md'))).toBe(false) // 未被预检拉黑
+        expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'queue', 'blocked', 'avail-pass.md'))).toBe(false) // 未被预检拉黑
         expect(eventsOf(repo.root, 'avail-pass').some((e) => e.type === 'dispatch_held')).toBe(false)
         expect(eventsOf(repo.root, 'avail-pass').some((e) => e.type === 'worker_spawned')).toBe(true)
       } finally {
@@ -519,7 +519,7 @@ describe('availability > run E2E（mock 后端 + mock admin 子进程）', () =>
         const out = runOrch(repo.root, 'run avail-advisory --backend mock', { ...RUN_ENV, ORCH_GATEWAY_BASE: m.url })
         expect(out.status).toBe(0)
         expect(out.stdout).toContain('容灾兜底缺席')
-        expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'queue', 'blocked', 'avail-advisory.md'))).toBe(false) // advisory 不拉黑
+        expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'queue', 'blocked', 'avail-advisory.md'))).toBe(false) // advisory 不拉黑
         const events = eventsOf(repo.root, 'avail-advisory')
         expect(events.find((e) => e.type === 'dispatch_advisory')).toMatchObject({ reason: 'fallback_model_missing', provider: 'prov-glm', model: 'glm-5.3-flash', fallback_missing: ['glm-gone'] })
         expect(events.some((e) => e.type === 'dispatch_held')).toBe(false)

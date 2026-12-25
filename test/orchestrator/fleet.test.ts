@@ -15,8 +15,8 @@ import {
   fetchFleetState,
   observeFleetForRun,
   renderFleetLine,
-} from '../../.agents/scripts/orchestrator/fleet.mjs'
-import { resolveGatewayAdmin } from '../../.agents/scripts/orchestrator/tiers.mjs'
+} from '../../.dockmaster/scripts/orchestrator/fleet.mjs'
+import { resolveGatewayAdmin } from '../../.dockmaster/scripts/orchestrator/tiers.mjs'
 
 // admin 面 mock：/v1/health（免鉴权探活）+ /config（buildConfigView 投影）+ /metrics（providers/meltdown/concurrency）
 async function mockAdmin({ providers, harness, metricsProviders = {}, meltdown = [], concurrency }: { providers?: unknown; harness?: unknown; metricsProviders?: unknown; meltdown?: unknown[]; concurrency?: unknown } = {}) {

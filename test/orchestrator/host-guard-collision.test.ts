@@ -15,7 +15,7 @@ import path from 'node:path'
 import { startHostGuard } from './host-guard.mjs'
 
 /** 与 host-guard.mjs writeCollisionMarker 同一路径契约（字面量不得改）。 */
-const MARKER = path.join(process.cwd(), '.agents', 'orchestrator', '.orch-collision.flag')
+const MARKER = path.join(process.cwd(), '.dockmaster', 'state', '.orch-collision.flag')
 
 const GIT_READY = (() => {
   try {
@@ -62,22 +62,22 @@ function mkGitRepo(): Fixture {
   fs.writeFileSync(path.join(root, 'README.md'), '# collision fixture\n')
   g(['add', '-A'])
   g(['commit', '-m', 'init'])
-  fs.mkdirSync(path.join(root, '.agents', 'orchestrator', 'queue', 'blocked'), { recursive: true })
-  fs.writeFileSync(path.join(root, '.agents', 'orchestrator', 'queue', 'blocked', 'card-a.md'), '---\nid: card-a\n---\n')
+  fs.mkdirSync(path.join(root, '.dockmaster', 'state', 'queue', 'blocked'), { recursive: true })
+  fs.writeFileSync(path.join(root, '.dockmaster', 'state', 'queue', 'blocked', 'card-a.md'), '---\nid: card-a\n---\n')
   return { root, cleanup: () => rmRfRetry(root) }
 }
 
 /** 直接伪造任务锁 JSON（结构同 task-lock.mjs：{ pid, task, cmd, acquired_at, beat }）。 */
 function writeLock(repoRoot: string, taskId: string, info: Record<string, unknown>): void {
   fs.writeFileSync(
-    path.join(repoRoot, '.agents', 'orchestrator', `.run-${taskId}.lock`),
+    path.join(repoRoot, '.dockmaster', 'state', `.run-${taskId}.lock`),
     JSON.stringify(info),
   )
 }
 
 /** 制造对账漂移：队列卡 blocked → merged（模拟编排器流转）。 */
 function drift(repo: Fixture): void {
-  const q = path.join(repo.root, '.agents', 'orchestrator', 'queue')
+  const q = path.join(repo.root, '.dockmaster', 'state', 'queue')
   fs.mkdirSync(path.join(q, 'merged'), { recursive: true })
   fs.renameSync(path.join(q, 'blocked', 'card-a.md'), path.join(q, 'merged', 'card-a.md'))
 }

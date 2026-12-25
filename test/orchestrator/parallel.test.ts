@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
-import { hintsOverlap } from '../../.agents/scripts/policy.mjs'
+import { hintsOverlap } from '../../.dockmaster/scripts/policy.mjs'
 import { eventsOf, mkRepo, runOrch, cardText } from './helpers.js'
 
 function submitCard(repo: string, id: string, overrides: Record<string, unknown> = {}, body?: string) {
@@ -88,8 +88,8 @@ describe('orchestrator parallel > drain --workers 并发调度', () => {
       const out = runOrch(repo.root, 'drain --workers 2 --backend mock')
       expect(out.status).toBe(0)
       // 卡显式落位 blocked/（不悬 pending——否则每轮 pump 重复拉黑）
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'queue', 'blocked', 'bad-ui-p.md'))).toBe(true)
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'queue', 'pending', 'bad-ui-p.md'))).toBe(false)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'queue', 'blocked', 'bad-ui-p.md'))).toBe(true)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'queue', 'pending', 'bad-ui-p.md'))).toBe(false)
       // failed 事件留痕，reason 与串行同款可操作口径（可 resume）
       const failed = eventsOf(repo.root, 'bad-ui-p').find((e) => e.type === 'failed') as Record<string, unknown> | undefined
       expect(String(failed?.reason)).toContain('pending')
@@ -98,8 +98,8 @@ describe('orchestrator parallel > drain --workers 并发调度', () => {
       expect(out.stdout).toContain('拉黑')
       // 异分区好卡照常闭环（mock 全流程 → awaiting-human / merged）
       const settled = [
-        ...fs.readdirSync(path.join(repo.root, '.agents', 'orchestrator', 'queue', 'awaiting-human')),
-        ...fs.readdirSync(path.join(repo.root, '.agents', 'orchestrator', 'queue', 'merged')),
+        ...fs.readdirSync(path.join(repo.root, '.dockmaster', 'state', 'queue', 'awaiting-human')),
+        ...fs.readdirSync(path.join(repo.root, '.dockmaster', 'state', 'queue', 'merged')),
       ]
       expect(settled).toContain('good-p.md')
     } finally {
@@ -120,7 +120,7 @@ describe('orchestrator parallel > drain --max 烧钱上限', () => {
       // （child exit 异步事件插不进同步 for 循环），--max 形同虚设。发射数以 drain 头计数。
       expect((out.stdout.match(/═══ drain /g) ?? []).length).toBe(1)
       expect(out.stdout).toContain('已达 --max 1 轮上限')
-      const pendingDir = path.join(repo.root, '.agents', 'orchestrator', 'queue', 'pending')
+      const pendingDir = path.join(repo.root, '.dockmaster', 'state', 'queue', 'pending')
       expect(fs.existsSync(path.join(pendingDir, 'm2.md'))).toBe(true)
       expect(fs.existsSync(path.join(pendingDir, 'm3.md'))).toBe(true)
       expect(eventsOf(repo.root, 'm1').some((e) => e.type === 'worktree_ready')).toBe(true)
@@ -139,7 +139,7 @@ describe('orchestrator parallel > drain --max 烧钱上限', () => {
       const out = runOrch(repo.root, 'drain --max 1 --backend mock')
       expect((out.stdout.match(/═══ drain /g) ?? []).length).toBe(1)
       expect(out.stdout).toContain('已达 --max 1 轮上限')
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'queue', 'pending', 'sm2.md'))).toBe(true)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'queue', 'pending', 'sm2.md'))).toBe(true)
     } finally {
       repo.cleanup()
     }

@@ -1,7 +1,7 @@
 # config.toml 配置参考
 
 **简体中文** ｜ [English](../en/reference/config-reference.md)
-<!-- i18n-slot：新增语言时在上一行末尾追加链接（如 ｜ [日本語](ja/config-reference.md)），约定见 .agents/conventions/docs-writing.md -->
+<!-- i18n-slot：新增语言时在上一行末尾追加链接（如 ｜ [日本語](ja/config-reference.md)），约定见 .dockmaster/conventions/docs-writing.md -->
 
 > `~/.modeldock/config.toml` 是 ModelDock 的主配置文件：模型服务、路由方案、客户端接入与网关行为都在这里，可以直接手编。本页逐项列出全部配置键的**类型、默认值与说明**，并附可直接粘贴的示例；日常操作与命令见[使用指南](../guide/usage.md)。
 

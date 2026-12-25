@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
-import { changedFiles, gateCliEntry, gateLint, gateNativeScan, gatePortScan, gateScopePurity, gateTypecheck, globToRegExp, runCmd, GateError } from '../../.agents/scripts/orchestrator/gates.mjs'
+import { changedFiles, gateCliEntry, gateLint, gateNativeScan, gatePortScan, gateScopePurity, gateTypecheck, globToRegExp, runCmd, GateError } from '../../.dockmaster/scripts/orchestrator/gates.mjs'
 import { git, mkRepo } from './helpers.js'
 
 /** 在临时仓库建 feature 分支并写一组文件提交，供门禁 diff 检查。 */

@@ -19,9 +19,9 @@ import {
   getPricingTable,
   measureFuel,
   measureFuelBatch,
-} from '../../.agents/scripts/orchestrator/cost.mjs'
-import { reconcileTask } from '../../.agents/scripts/orchestrator/reconcile.mjs'
-import { buildSailReport, buildSailSummary } from '../../.agents/scripts/orchestrator/sail.mjs'
+} from '../../.dockmaster/scripts/orchestrator/cost.mjs'
+import { reconcileTask } from '../../.dockmaster/scripts/orchestrator/reconcile.mjs'
+import { buildSailReport, buildSailSummary } from '../../.dockmaster/scripts/orchestrator/sail.mjs'
 
 // 本地日期（与 cost.mjs readWindowEntries 同款换算——日文件按本地日切分）
 function localDate(ts = Date.now()): string {
@@ -40,7 +40,7 @@ function writeGatewayLog(fake: string, entries: Array<Record<string, unknown>>):
 }
 
 function writeEvents(repo: string, id: string, events: Array<Record<string, unknown>>): void {
-  const dir = path.join(repo, '.agents', 'orchestrator', 'logs', id)
+  const dir = path.join(repo, '.dockmaster', 'state', 'logs', id)
   fs.mkdirSync(dir, { recursive: true })
   fs.writeFileSync(path.join(dir, 'events.jsonl'), events.map((e) => JSON.stringify(e)).join('\n') + '\n')
 }
@@ -132,7 +132,7 @@ describe('getPricingTable（admin 面 + 缓存回落）', () => {
       expect(pt1.mode).toBe('fetched')
       expect(pt1.table.get('up/m1')).toEqual({ input: 1, output: 2 })
       expect(pt1.table.get('m2')).toEqual({ input: 0.5, output: 1 })
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'logs', 'pricing-cache.json'))).toBe(true)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'logs', 'pricing-cache.json'))).toBe(true)
 
       // 网关下线：回落陈价目
       gw.close()
@@ -180,7 +180,7 @@ describe('reconcileTask pairs + attachCost（成本附加）', () => {
         { ts: iso(now - 400_000), harness: 'zcode', profile: 'p', provider: 'up', model: 'm1', path: '/v1/messages', status: 200, ms: 30, usage: { input_tokens: 1_000_000, output_tokens: 100_000, cache_read_tokens: 0, cache_creation_tokens: 0 } },
         { ts: iso(now - 300_000), harness: 'zcode', profile: 'p', provider: 'up', model: 'm1', path: '/v1/messages', status: 200, ms: 30, usage: { input_tokens: 500_000, output_tokens: 50_000, cache_read_tokens: 0, cache_creation_tokens: 0 } },
       ])
-      const r = await reconcileTask(repo.root, 'task-a', path.join(repo.root, '.agents', 'orchestrator', 'queue'))
+      const r = await reconcileTask(repo.root, 'task-a', path.join(repo.root, '.dockmaster', 'state', 'queue'))
       expect(r.skipped).toBe(false)
       expect(r.pairs).toHaveLength(1)
       expect(r.pairs[0]).toMatchObject({ provider: 'up', model: 'm1', requests: 2, input: 1_500_000, output: 150_000 })
@@ -536,7 +536,7 @@ describe('stats --cost CLI 端到端（价目缓存回落路径）', () => {
     const repo = mkRepo({ extra: { gatewayLogDir: '~/.modeldock/logs', gatewayAdmin: true } })
     const h = fakeHome()
     // 预置价目缓存（getPricingTable 的 cache 回落：无 env 网关、gateway.json 缺失 → 读缓存）
-    const cacheDir = path.join(repo.root, '.agents', 'orchestrator', 'logs')
+    const cacheDir = path.join(repo.root, '.dockmaster', 'state', 'logs')
     fs.mkdirSync(cacheDir, { recursive: true })
     fs.writeFileSync(path.join(cacheDir, 'pricing-cache.json'), JSON.stringify({ fetchedAt: new Date().toISOString(), prices: { 'up/m1': { input: 1, output: 2 } } }))
     try {

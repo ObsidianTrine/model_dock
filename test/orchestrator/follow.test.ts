@@ -8,7 +8,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { cardText, eventsOf, mkRepo, readCard, runOrch, runOrchInproc, tryOrch } from './helpers.js'
 
-const ORCH = path.join(process.cwd(), '.agents', 'scripts', 'orchestrator.mjs')
+const ORCH = path.join(process.cwd(), '.dockmaster', 'scripts', 'orchestrator.mjs')
 
 async function submitCard(repo: string, id: string, overrides: Record<string, unknown> = {}) {
   const cardFile = path.join(repo, `card-${id}.md`)
@@ -17,7 +17,7 @@ async function submitCard(repo: string, id: string, overrides: Record<string, un
 }
 
 function inboxPath(repo: string, id: string) {
-  return path.join(repo, '.agents', 'orchestrator', 'logs', id, 'inbox.md')
+  return path.join(repo, '.dockmaster', 'state', 'logs', id, 'inbox.md')
 }
 
 describe('orchestrator follow > 状态闸门', () => {
@@ -107,7 +107,7 @@ describe('orchestrator follow > 运行中写入与送达', () => {
     try {
       await submitCard(repo.root, 'f-deliver')
       // 直接预置 inbox（follow 命令要求 running；送达逻辑与写入方式无关）
-      const logsDir = path.join(repo.root, '.agents', 'orchestrator', 'logs', 'f-deliver')
+      const logsDir = path.join(repo.root, '.dockmaster', 'state', 'logs', 'f-deliver')
       fs.mkdirSync(logsDir, { recursive: true })
       fs.writeFileSync(
         inboxPath(repo.root, 'f-deliver'),

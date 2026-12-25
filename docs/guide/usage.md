@@ -1,7 +1,7 @@
 # ModelDock 使用指南
 
 **简体中文** ｜ [English](../en/guide/usage.md)
-<!-- i18n-slot：新增语言时在上一行末尾追加链接（如 ｜ [日本語](ja/usage.md)），约定见 .agents/conventions/docs-writing.md -->
+<!-- i18n-slot：新增语言时在上一行末尾追加链接（如 ｜ [日本語](ja/usage.md)），约定见 .dockmaster/conventions/docs-writing.md -->
 
 > 一句话：把所有 AI harness（Claude Code / ZCode / dsh / Codex / …）的 base_url + key 收进 ModelDock 统一保管，harness 只需指向本地网关一次，此后换供应商、换模型映射都是一条命令、即时生效。
 

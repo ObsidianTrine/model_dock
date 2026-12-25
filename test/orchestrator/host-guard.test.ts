@@ -59,7 +59,7 @@ function mkGitRepo(): Fixture {
   g('commit -m init')
   const wt = path.join(root, 'wts', 'probe')
   g(['worktree', 'add', wt, '-b', 'feature/probe'])
-  const queueDir = path.join(root, '.agents', 'orchestrator', 'queue')
+  const queueDir = path.join(root, '.dockmaster', 'state', 'queue')
   fs.mkdirSync(path.join(queueDir, 'blocked'), { recursive: true })
   fs.mkdirSync(path.join(queueDir, 'running'), { recursive: true })
   fs.writeFileSync(path.join(queueDir, 'blocked', 'card-a.md'), '---\nid: card-a\n---\n')
@@ -121,10 +121,10 @@ maybeGit('host-guard > 对账差异', () => {
     try {
       const before = snapshotRepo(repo.root)
       // 模拟 incident 里的卡迁移：blocked → merged（队列状态变异）
-      const mergedDir = path.join(repo.root, '.agents', 'orchestrator', 'queue', 'merged')
+      const mergedDir = path.join(repo.root, '.dockmaster', 'state', 'queue', 'merged')
       fs.mkdirSync(mergedDir, { recursive: true })
       fs.renameSync(
-        path.join(repo.root, '.agents', 'orchestrator', 'queue', 'blocked', 'card-a.md'),
+        path.join(repo.root, '.dockmaster', 'state', 'queue', 'blocked', 'card-a.md'),
         path.join(mergedDir, 'card-a.md'),
       )
       const diffs = diffSnapshots(before, snapshotRepo(repo.root))
@@ -167,8 +167,8 @@ maybeGit('host-guard > teardown 语义', () => {
     try {
       const teardown = startHostGuard(repo.root)
       fs.renameSync(
-        path.join(repo.root, '.agents', 'orchestrator', 'queue', 'blocked', 'card-a.md'),
-        path.join(repo.root, '.agents', 'orchestrator', 'queue', 'blocked', 'card-b.md'),
+        path.join(repo.root, '.dockmaster', 'state', 'queue', 'blocked', 'card-a.md'),
+        path.join(repo.root, '.dockmaster', 'state', 'queue', 'blocked', 'card-b.md'),
       )
       expect(() => teardown()).toThrow(/宿主仓被改动/)
     } finally {

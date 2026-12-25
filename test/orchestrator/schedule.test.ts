@@ -22,7 +22,7 @@ import {
   buildCronBlock,
   buildSchtasksCreateArgs,
   validHourMinute,
-} from '../../.agents/scripts/orchestrator/schedule.mjs'
+} from '../../.dockmaster/scripts/orchestrator/schedule.mjs'
 import { mkRepo, runOrchInproc } from './helpers.js'
 
 const ROOT = '/opt/proj root' // 故意带空格：wrapper/注册命令的引号必须扛得住
@@ -32,8 +32,8 @@ const ID = scheduleId(ROOT)
 describe('orchestrator schedule > 调度标识派生（可移植核心）', () => {
   function fixture(workflow: Record<string, unknown>, packageJson?: Record<string, unknown>): string {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sched-id-'))
-    fs.mkdirSync(path.join(dir, '.agents'), { recursive: true })
-    fs.writeFileSync(path.join(dir, '.agents', 'workflow.json'), JSON.stringify(workflow))
+    fs.mkdirSync(path.join(dir, '.dockmaster'), { recursive: true })
+    fs.writeFileSync(path.join(dir, '.dockmaster', 'workflow.json'), JSON.stringify(workflow))
     if (packageJson) fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify(packageJson))
     return dir
   }
@@ -49,9 +49,9 @@ describe('orchestrator schedule > 调度标识派生（可移植核心）', () =
     const dir = fixture({ scheduleId: 'com.custom.nightly' }, { name: 'my-app' })
     try {
       expect(scheduleId(dir)).toBe('com.custom.nightly')
-      fs.writeFileSync(path.join(dir, '.agents', 'workflow.json'), JSON.stringify({ projectName: 'My App' }))
+      fs.writeFileSync(path.join(dir, '.dockmaster', 'workflow.json'), JSON.stringify({ projectName: 'My App' }))
       expect(scheduleId(dir)).toBe('com.my-app.orchestrator-nightly')
-      fs.writeFileSync(path.join(dir, '.agents', 'workflow.json'), JSON.stringify({}))
+      fs.writeFileSync(path.join(dir, '.dockmaster', 'workflow.json'), JSON.stringify({}))
       expect(scheduleId(dir)).toBe('com.my-app.orchestrator-nightly') // package.json name
       fs.rmSync(path.join(dir, 'package.json'))
       expect(scheduleId(dir)).toBe(`com.${slugify(path.basename(dir))}.orchestrator-nightly`) // 目录名兜底（slug 小写化）
@@ -115,8 +115,8 @@ describe('orchestrator schedule > sailDurationArgs 校验', () => {
 describe('orchestrator schedule > 钥匙串服务名与 wrapper 解析块', () => {
   function fixture(workflow: Record<string, unknown>): string {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sched-kc-'))
-    fs.mkdirSync(path.join(dir, '.agents'), { recursive: true })
-    fs.writeFileSync(path.join(dir, '.agents', 'workflow.json'), JSON.stringify(workflow))
+    fs.mkdirSync(path.join(dir, '.dockmaster'), { recursive: true })
+    fs.writeFileSync(path.join(dir, '.dockmaster', 'workflow.json'), JSON.stringify(workflow))
     return dir
   }
 
@@ -162,8 +162,8 @@ describe('orchestrator schedule > wrapper 生成（路径含空格全带引号�
   it('unix：cd 仓库 + exec node 绝对路径 + 参数 + 日志追加', () => {
     const s = buildRunnerUnix(ROOT, '/usr/local/bin/node', ['nightly', '--auto', '3'])
     expect(s).toContain(`cd "${ROOT}" || exit 1`)
-    expect(s).toContain(`exec "/usr/local/bin/node" "${path.join(ROOT, '.agents', 'scripts', 'orchestrator.mjs')}" nightly --auto 3`)
-    expect(s).toContain(`>> "${path.join(ROOT, '.agents', 'orchestrator', 'logs', 'nightly.log')}" 2>&1`)
+    expect(s).toContain(`exec "/usr/local/bin/node" "${path.join(ROOT, '.dockmaster', 'scripts', 'orchestrator.mjs')}" nightly --auto 3`)
+    expect(s).toContain(`>> "${path.join(ROOT, '.dockmaster', 'state', 'logs', 'nightly.log')}" 2>&1`)
     expect(s.startsWith('#!/bin/sh')).toBe(true)
     expect(s).toContain(ID) // 头注释带调度标识（从目录名派生，无项目字面量）
   })

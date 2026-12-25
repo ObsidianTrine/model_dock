@@ -21,7 +21,7 @@ import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { execFileSync } from 'node:child_process'
 
-/** 产品侧高风险路径清单（原 .agents/workflow.json corePaths/releasePaths 的产品自持副本）。 */
+/** 产品侧高风险路径清单（原 .dockmaster/workflow.json corePaths/releasePaths 的产品自持副本）。 */
 export const DEFAULT_RISK_RULES = {
   corePaths: [
     'src/cli.ts',

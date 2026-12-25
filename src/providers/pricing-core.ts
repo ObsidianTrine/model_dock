@@ -1,7 +1,7 @@
 /** 模型计费纯计算叶子（零依赖）：ModelCost 形状、边界校验与成本算式。
  *  独立成叶是 CLI 启动闭包瘦身（perf-p2-polish）：state/logs 记账只依赖纯算式，不再为此拖入
  *  pricing → catalog → catalog-snapshot（1.18MB 字符串常量）；IO 与目录兜底留在 gateway/pricing.ts。
- *  计费口径（与编排侧 .agents/scripts/orchestrator/cost.mjs 逐字段一致，两边测试对拍）：
+ *  计费口径（与编排侧 .dockmaster/scripts/orchestrator/cost.mjs 逐字段一致，两边测试对拍）：
  *   cost = (input×input价 + output×output价 + cache_read×cacheRead价 + cache_creation×cacheWrite价) / 1e6
  *   其中 cacheRead价 = price.cache_read ?? price.input（缺省回落输入价——宁可高估不低估），
  *   cacheWrite价 = price.cache_write ?? price.input。 */

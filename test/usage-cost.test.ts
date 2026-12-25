@@ -1,6 +1,6 @@
 // 成本核算（src 侧）单测：单价解析（pricing.json 覆盖 + 目录兜底）、cost 公式、
 // usage 聚合 cost 维度、今日用量仪表、pricing-lookup 端点（E2E）。
-// 口径与 .agents/scripts/orchestrator/cost.mjs 逐字段一致——两边测试持同一组期望值对拍
+// 口径与 .dockmaster/scripts/orchestrator/cost.mjs 逐字段一致——两边测试持同一组期望值对拍
 // （orchestrator/cost.test.ts 的 mirror 用例数字必须与本文件一致）。
 
 import fs from 'node:fs'

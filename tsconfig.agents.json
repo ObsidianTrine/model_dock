@@ -16,7 +16,7 @@
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true
   },
-  // 覆盖面：Dockmaster 编排器工具链 + 仓库维护脚本（`.agents/scripts`、`scripts`）。
+  // 覆盖面：Dockmaster 编排器工具链 + 仓库维护脚本（`.dockmaster/scripts`、`scripts`）。
   // 错误数由 typecheck-agents-baseline.json 棘轮看住（只降不升），不是「跑绿」门禁。
-  "include": [".agents/scripts/**/*.mjs", "scripts/**/*.mjs"]
+  "include": [".dockmaster/scripts/**/*.mjs", "scripts/**/*.mjs"]
 }

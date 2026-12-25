@@ -5,15 +5,15 @@ import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { keychainWebhook, notify } from '../../.agents/scripts/orchestrator/notify.mjs'
-import { keychainServiceName } from '../../.agents/scripts/orchestrator/schedule.mjs'
+import { keychainWebhook, notify } from '../../.dockmaster/scripts/orchestrator/notify.mjs'
+import { keychainServiceName } from '../../.dockmaster/scripts/orchestrator/schedule.mjs'
 
 const IS_DARWIN = process.platform === 'darwin'
 
 function mkRepo(workflow: Record<string, unknown> = {}): { root: string; cleanup: () => void } {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'notify-kc-'))
-  fs.mkdirSync(path.join(root, '.agents'), { recursive: true })
-  fs.writeFileSync(path.join(root, '.agents', 'workflow.json'), JSON.stringify(workflow))
+  fs.mkdirSync(path.join(root, '.dockmaster'), { recursive: true })
+  fs.writeFileSync(path.join(root, '.dockmaster', 'workflow.json'), JSON.stringify(workflow))
   return { root, cleanup: () => fs.rmSync(root, { recursive: true, force: true }) }
 }
 

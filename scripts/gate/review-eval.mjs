@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 审查评测集运行器：拿历史上真实逃过审查的 bug 当考题，给当前审查者打分。
-// 闭环设计见 .agents/review-evals/README.md（来源：Anthropic《How the Claude Code team
+// 闭环设计见 .dockmaster/project/evals/review/README.md（来源：Anthropic《How the Claude Code team
 // does code review》——事故变考题，审查者的任何改动先在全量考题上重跑，分数升了才保留）。
 //
 // 用法：
@@ -20,7 +20,7 @@ import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..')
-const CASES_DIR = join(ROOT, '.agents', 'review-evals', 'cases')
+const CASES_DIR = join(ROOT, '.dockmaster', 'project', 'evals', 'review', 'cases')
 
 function listCases() {
   if (!existsSync(CASES_DIR)) throw new Error(`评测集目录不存在：${CASES_DIR}`)
@@ -166,7 +166,7 @@ function main() {
       [
         '用法：node scripts/gate/review-eval.mjs [--dry] [--case <id>] [--model <m>] [--out <file>] [--timeout-min <n>]',
         '',
-        '  考题在 .agents/review-evals/cases/*.json，加题与判读见同目录 README.md。',
+        '  考题在 .dockmaster/project/evals/review/cases/*.json，加题与判读见同目录 README.md。',
         '  退出码恒为 0（评测是信息不是门禁）；--strict 时有未审出的题则退出码 1。',
         '  单题超时/报错记「运行失败」并继续其余题（--timeout-min 调整，默认 15 分钟）。'
       ].join('\n')

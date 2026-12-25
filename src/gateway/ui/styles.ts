@@ -13,7 +13,7 @@ export const UI_CSS = `/* 主题：暗色为品牌默认（独立窗口/系统�
   --direct-bg-h:rgba(217,119,6,.28); --direct-border-h:rgba(217,119,6,.8); --direct-text-h:#ffc06a;
   --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
   /* 设计令牌：字号 6 档 / 圆角 3 档 / 星标琥珀，全站只经变量取值（控件图标一律走 SVG 图标集 icon()，句子文案里的 ✓⚠ 除外）；
-   * 控件字级=sm 13、按钮=md 14、徽标/注释=xs 12、正文=base 15（见 .agents/conventions/ui-kit.md） */
+   * 控件字级=sm 13、按钮=md 14、徽标/注释=xs 12、正文=base 15（见 .dockmaster/conventions/ui-kit.md） */
   --fs-xs:12px; --fs-sm:13px; --fs-md:14px; --fs-base:15px; --fs-lg:17px; --fs-xl:18px;
   --r-sm:8px; --r-md:10px; --r-lg:14px; --r-full:999px;
   --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:20px; --sp-6:24px;
@@ -611,7 +611,7 @@ mark{background:none;color:var(--accent);font-weight:600}
 .legacyrow .lsrc{flex:0 0 auto;font-size:var(--fs-xs);color:var(--muted)}
 /* 添加表单尾部的收编入口：次级文字按钮，弱于主保存动作 */
 #addCard .altline{margin:10px 0 0}
-/* Progress 进度条（ui-kit 已评审原型落地，规范见 .agents/conventions/ui-kit.md）：
+/* Progress 进度条（ui-kit 已评审原型落地，规范见 .dockmaster/conventions/ui-kit.md）：
    track 6px 圆角、fill=accent 随 width 过渡；.indet 不确定态=30% 宽往复动画（下载总量未知时用） */
 .progress{height:6px;border-radius:var(--r-full);background:var(--bg);border:1px solid var(--border);overflow:hidden}
 .progress .progress-fill{height:100%;border-radius:var(--r-full);background:var(--accent);transition:width var(--dur) linear}
@@ -646,7 +646,7 @@ mark{background:none;color:var(--accent);font-weight:600}
 .addfoot{display:flex;align-items:center;gap:10px;margin-top:8px}
 .addfoot .testline{flex:1;min-width:0;margin:0}
 #addOverlay .modal-foot .addfoot{flex:1;min-width:0;margin:0}
-/* UI Kit 组件（规范见 .agents/conventions/ui-kit.md；新增 UI 先查这里） */
+/* UI Kit 组件（规范见 .dockmaster/conventions/ui-kit.md；新增 UI 先查这里） */
 /* Switch：唯一合法的开关形态（绿=开启，替代旧 pill 文字开关）；.tswitch = 开关+文字组合 */
 .switch{position:relative;display:inline-flex;flex:0 0 auto;cursor:pointer;vertical-align:middle}
 .switch input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}

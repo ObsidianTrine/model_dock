@@ -1,5 +1,5 @@
 {
-  "file": "../../.agents/scripts/orchestrator/xte.mjs",
+  "file": "../../.dockmaster/scripts/orchestrator/xte.mjs",
   "countAtLeast": [
     { "pattern": "export function createXteAlarm\\(qdir, worktree, \\{ mode = 'observe'", "atLeast": 1 },
     { "pattern": "const act = actuate && mode === 'actuate'", "atLeast": 1 },

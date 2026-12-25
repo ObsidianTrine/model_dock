@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-// UI 设计令牌静态门禁（规则正文见 .agents/conventions/ui-kit.md「UI 静态门禁」「呈现面与占位符」节）：
+// UI 设计令牌静态门禁（规则正文见 .dockmaster/conventions/ui-kit.md「UI 静态门禁」「呈现面与占位符」节）：
 // 把设计规范里可机器判定的约束变成 CI 红灯——令牌三分支同步、跨文件同源、主题块外禁裸色值
 // （白名单登记制）、字号/圆角/z-index/box-shadow 封闭集、核心令牌对 WCAG 2.2 对比度、
 // t() 占位符参数完整性与 data-i18n 禁占位符（呈现面规约，ui-kit §14）。

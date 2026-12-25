@@ -12,7 +12,7 @@ import path from 'node:path'
 import { mkRepo, git } from './helpers.js'
 
 function runScript(repo: string, args: string[]) {
-  const script = path.join(repo, '.agents', 'scripts', 'feature-branch.mjs')
+  const script = path.join(repo, '.dockmaster', 'scripts', 'feature-branch.mjs')
   const r = spawnSync(process.execPath, [script, ...args], {
     cwd: repo,
     encoding: 'utf8',
@@ -37,7 +37,7 @@ describe('finish NOTES.md 空模板软门禁', () => {
       ignoreNotes(repo.root)
       const s = runScript(repo.root, ['start', 'notes-tpl-probe'])
       expect(s.status).toBe(0)
-      const wt = path.join(repo.root, '.agents', 'worktrees', 'notes-tpl-probe')
+      const wt = path.join(repo.root, '.dockmaster', 'worktrees', 'notes-tpl-probe')
       expect(fs.readFileSync(path.join(wt, 'NOTES.md'), 'utf8')).toContain('<一句话说明本任务要达成什么>')
 
       const f = runScript(repo.root, ['finish', 'notes-tpl-probe'])
@@ -57,7 +57,7 @@ describe('finish NOTES.md 空模板软门禁', () => {
     try {
       ignoreNotes(repo.root)
       runScript(repo.root, ['start', 'notes-filled-probe'])
-      const wt = path.join(repo.root, '.agents', 'worktrees', 'notes-filled-probe')
+      const wt = path.join(repo.root, '.dockmaster', 'worktrees', 'notes-filled-probe')
       const notes = fs.readFileSync(path.join(wt, 'NOTES.md'), 'utf8')
       fs.writeFileSync(path.join(wt, 'NOTES.md'), notes.replace('<一句话说明本任务要达成什么>', '为 finish 补 NOTES 空模板软门禁'))
       fs.appendFileSync(path.join(wt, 'README.md'), '\nchange\n')

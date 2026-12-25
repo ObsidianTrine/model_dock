@@ -3,7 +3,7 @@
 // 走子进程而非 import：脚本是独立 CLI（零共享模块），子进程隔离最接近真实用法，
 // 也天然规避 vitest 单进程共享注册表（AGENTS.md「vitest 隔离模型」）。
 // os.homedir() 在 POSIX 认 $HOME、Windows 认 USERPROFILE——测试把两者都指进沙箱，
-// 让「~/.agents/fleet-console.json」落进临时目录，绝不碰真实用户目录。
+// 让「~/.dockmaster/fleet-console.json」落进临时目录，绝不碰真实用户目录。
 
 import { afterAll, describe, expect, it } from 'vitest'
 import { spawnSync } from 'node:child_process'
@@ -12,7 +12,7 @@ import os from 'node:os'
 import path from 'node:path'
 
 const ROOT = path.resolve(process.cwd()) // vitest 的 cwd = 仓库根（worktree 内）
-const SCRIPT = path.join(ROOT, '.agents', 'scripts', 'fleet-console.mjs')
+const SCRIPT = path.join(ROOT, '.dockmaster', 'scripts', 'fleet-console.mjs')
 const QUEUE_STATES = ['pending', 'running', 'reviewing', 'awaiting-human', 'merged', 'failed', 'blocked']
 
 // realpath：macOS 的 /var→/private/var 会让子进程 process.cwd() 返回真实路径，
@@ -45,13 +45,13 @@ function touch(p: string): void {
 
 /** 在港口 queue/<state>/ 放 N 张卡。 */
 function putCards(port: string, state: string, n: number): void {
-  const dir = mkdirp(path.join(port, '.agents', 'orchestrator', 'queue', state))
+  const dir = mkdirp(path.join(port, '.dockmaster', 'state', 'queue', state))
   for (let i = 0; i < n; i++) touch(path.join(dir, `card-${state}-${i}.md`))
 }
 
 /** stats 桩：模拟该仓自带 orchestrator.mjs 的 stats --json 输出（回显 --days 便于断言透传）。 */
 function putStatsStub(port: string, body: string): void {
-  fs.writeFileSync(path.join(mkdirp(path.join(port, '.agents', 'scripts')), 'orchestrator.mjs'), body)
+  fs.writeFileSync(path.join(mkdirp(path.join(port, '.dockmaster', 'scripts')), 'orchestrator.mjs'), body)
 }
 
 /** 建一个「当前仓库」锚（.git 目录），让脚本的 cwd 向上查找停在沙箱自身。 */
@@ -68,7 +68,7 @@ putCards(portA, 'awaiting-human', 1)
 putCards(portA, 'merged', 3)
 putCards(portA, 'failed', 1)
 putCards(portA, 'blocked', 1)
-const logsA = mkdirp(path.join(portA, '.agents', 'orchestrator', 'logs'))
+const logsA = mkdirp(path.join(portA, '.dockmaster', 'state', 'logs'))
 const fleetLog = path.join(logsA, 'fleet.jsonl')
 fs.writeFileSync(
   fleetLog,
@@ -86,7 +86,7 @@ fs.writeFileSync(
   JSON.stringify({ startedAt: hoursAgo(25), finishedAt: hoursAgo(24), result: 'ok' }),
 )
 fs.writeFileSync(
-  path.join(portA, '.agents', 'orchestrator', 'degraded.json'),
+  path.join(portA, '.dockmaster', 'state', 'degraded.json'),
   JSON.stringify({ degraded_at: '2026-11-01T10:00:00Z', reason: '自动合并回溯失败率 33% 超阈值 20%（1/3）', failed_tasks: ['x'], auto_total: 3 }),
 )
 putStatsStub(
@@ -110,14 +110,14 @@ putStatsStub(portC, `process.stderr.write('boom'); process.exit(1)`)
 const portD = mkdirp(path.join(sandbox, 'portD'))
 putCards(portD, 'pending', 1)
 
-// ---- 非港口：无 .agents/orchestrator/ ----
+// ---- 非港口：无 .dockmaster/state/ ----
 const plain = mkdirp(path.join(sandbox, 'plain'))
 
 function runConsole(args: string[]): { status: number; stdout: string; stderr: string } {
   const r = spawnSync(process.execPath, [SCRIPT, ...args], {
     cwd: sandbox,
     encoding: 'utf8',
-    // HOME/USERPROFILE 同时指进沙箱：~/.agents/fleet-console.json 落临时目录（三平台）
+    // HOME/USERPROFILE 同时指进沙箱：~/.dockmaster/fleet-console.json 落临时目录（三平台）
     env: { ...process.env, HOME: sandbox, USERPROFILE: sandbox },
     stdio: ['ignore', 'pipe', 'pipe'],
     timeout: 60_000,
@@ -230,7 +230,7 @@ describe('fleet-console 人类可读输出', () => {
     expect(r.stdout).toContain('窗口汇总不可得的项目')
     expect(r.stdout).toContain('退出码 1')
     expect(r.stdout).toContain('未找到')
-    expect(r.stdout).toContain('非港口（无 .agents/orchestrator/，已跳过）')
+    expect(r.stdout).toContain('非港口（无 .dockmaster/state/，已跳过）')
     expect(r.stdout).toContain(`  - ${plain}`)
     expect(r.stdout).toContain('降级(') // portA 处于漂移降级期
   })
@@ -254,9 +254,9 @@ describe('fleet-console 人类可读输出', () => {
   })
 })
 
-describe('fleet-console 配置文件（~/.agents/fleet-console.json）', () => {
+describe('fleet-console 配置文件（~/.dockmaster/fleet-console.json）', () => {
   it('CLI + 配置合并去重，相对路径相对 ~/.agents 解析', () => {
-    const cfgDir = mkdirp(path.join(sandbox, '.agents'))
+    const cfgDir = mkdirp(path.join(sandbox, '.dockmaster'))
     fs.writeFileSync(
       path.join(cfgDir, 'fleet-console.json'),
       JSON.stringify({ projects: [portB, plain, 'relative-x'] }),
@@ -268,7 +268,7 @@ describe('fleet-console 配置文件（~/.agents/fleet-console.json）', () => {
       expect(roots.filter((r: string) => r === portA)).toHaveLength(1)
       expect(roots.filter((r: string) => r === portB)).toHaveLength(1)
       expect(roots).toContain(plain)
-      expect(roots).toContain(path.join(sandbox, '.agents', 'relative-x'))
+      expect(roots).toContain(path.join(sandbox, '.dockmaster', 'relative-x'))
       expect(roots).toContain(sandbox) // 当前仓库始终并入
     } finally {
       fs.rmSync(path.join(cfgDir, 'fleet-console.json'), { force: true })
@@ -276,7 +276,7 @@ describe('fleet-console 配置文件（~/.agents/fleet-console.json）', () => {
   })
 
   it('配置损坏：告警后忽略（不炸、继续聚合其余来源）', () => {
-    const cfgDir = mkdirp(path.join(sandbox, '.agents'))
+    const cfgDir = mkdirp(path.join(sandbox, '.dockmaster'))
     fs.writeFileSync(path.join(cfgDir, 'fleet-console.json'), '{ 损坏的 JSON')
     try {
       const r = runConsole(['--project', portA, '--json'])

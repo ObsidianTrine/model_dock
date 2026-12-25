@@ -6,7 +6,7 @@
 > 1. 修复某项后**回到本文档勾选该项并标注日期与 commit**，不要直接删条目。
 > 2. 文中行号基于审查当日代码（develop@86b23bd 附近），动手前先读对应源码确认仍然成立。
 > 3. 标注（推测）的条目是静态推演结论，未经实测基准；实施前先量化验证。
-> 4. 2026-10-07 热路径评审 backlog 已于 2026-11-16 终账删除（零开放项；B2/C1 已实施、B1/B3/C4 评估放弃，结论并入 `.agents/docs/TODOLists.md` 终账节）：**B4 ≈ PERF-17**、**C2 与 PERF-06/07/09 同域** 均已修，正文条目中的「≈backlog Bx」注记保留作历史对照。
+> 4. 2026-10-07 热路径评审 backlog 已于 2026-11-16 终账删除（零开放项；B2/C1 已实施、B1/B3/C4 评估放弃，结论并入 `.dockmaster/docs/TODOLists.md` 终账节）：**B4 ≈ PERF-17**、**C2 与 PERF-06/07/09 同域** 均已修，正文条目中的「≈backlog Bx」注记保留作历史对照。
 >
 > 2026-10-27 六分区全量复审（网关核心 / Web 控制台与 LAN / 配置与工具 / CLI 与更新链 / 适配器与导入 / 云同步）：新增 **REVIEW-01..29**，除 REVIEW-26 按既定语义留档外全部修复（四个 feature 分支合并：fix-review-p1 @a471295、fix-review-p2-web @f60f67a、fix-review-p2-core @e94e0e1、fix-review-p2-data @50ab868）。明细见文末 §六。
 >
@@ -471,9 +471,9 @@
 3. **PERF-07 / PERF-06 / PERF-08**（控制台轮询阻塞三件套，presence memo + Promise.all）
 4. **PERF-03 / PERF-04 / PERF-05**（启动链减负，注意 vitest 隔离模型回归）
 5. **PERF-12**（复用 macKey，一行改动）+ **XPLAT-01**（EBUSY 白名单）
-6. 其余 P2 按需排期（原 backlog 重叠项 B2/B3/B4/C2 均已闭环或放弃终账，见 `.agents/docs/TODOLists.md`）。
+6. 其余 P2 按需排期（原 backlog 重叠项 B2/B3/B4/C2 均已闭环或放弃终账，见 `.dockmaster/docs/TODOLists.md`）。
 
-> 修复纪律提醒：改 `src/**` 必须全绿 `npm test`；一律走 feature-branch 工作流（`node .agents/scripts/feature-branch.mjs start <task-id>`）；涉及 hot path 的改动用手测沙箱配方验证（`MODELRDOCK_FAKE_HOME` + 189xx，禁碰 8687/8890）。修完回到本页勾选。
+> 修复纪律提醒：改 `src/**` 必须全绿 `npm test`；一律走 feature-branch 工作流（`node .dockmaster/scripts/feature-branch.mjs start <task-id>`）；涉及 hot path 的改动用手测沙箱配方验证（`MODELRDOCK_FAKE_HOME` + 189xx，禁碰 8687/8890）。修完回到本页勾选。
 
 ---
 

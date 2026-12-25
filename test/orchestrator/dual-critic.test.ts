@@ -7,8 +7,8 @@ import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { classifyChange, hitsCoreOrRelease } from '../../.agents/scripts/policy.mjs'
-import { loadWorkflowConfig } from '../../.agents/scripts/workflow-config.mjs'
+import { classifyChange, hitsCoreOrRelease } from '../../.dockmaster/scripts/policy.mjs'
+import { loadWorkflowConfig } from '../../.dockmaster/scripts/workflow-config.mjs'
 import { cardText, eventsOf, mkRepo, readCard, runOrch, tryOrch } from './helpers.js'
 
 function submitCard(repo: string, id: string, overrides: Record<string, unknown> = {}) {
@@ -176,9 +176,9 @@ describe('orchestrator 双 critic 并行审查 > 配置与分级同源单测', (
   it('resolveReview：dualCritic 缺省 enabled=true；boolean 简写 / secondModel 修剪 / 非法回落；空节维持 null', () => {
     const mk = (review: unknown): Record<string, unknown> => {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dual-cfg-'))
-      fs.mkdirSync(path.join(dir, '.agents'), { recursive: true })
+      fs.mkdirSync(path.join(dir, '.dockmaster'), { recursive: true })
       fs.writeFileSync(
-        path.join(dir, '.agents', 'workflow.json'),
+        path.join(dir, '.dockmaster', 'workflow.json'),
         JSON.stringify({ baseBranch: 'develop', testCmd: 'node -e "process.exit(0)"', review }),
       )
       try {

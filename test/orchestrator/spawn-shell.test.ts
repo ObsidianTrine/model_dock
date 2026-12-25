@@ -7,8 +7,8 @@ import { describe, expect, it } from 'vitest'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { buildClaudeArgs, claudeSpawnInvocation } from '../../.agents/scripts/orchestrator/backends/claude-headless.mjs'
-import { quoteArgsForShell, shellCommandline, shellSpawnOptions } from '../../.agents/scripts/orchestrator/spawn-shell.mjs'
+import { buildClaudeArgs, claudeSpawnInvocation } from '../../.dockmaster/scripts/orchestrator/backends/claude-headless.mjs'
+import { quoteArgsForShell, shellCommandline, shellSpawnOptions } from '../../.dockmaster/scripts/orchestrator/spawn-shell.mjs'
 import { git, mkRepo } from './helpers.js'
 
 describe('spawn-shell > shellCommandline DEP0190 整串化', () => {
@@ -69,14 +69,14 @@ function cleanupWt(repoRoot: string, wt: string, branch: string): void {
 describe('findRepoRoot 统一 > linked worktree 内锚定主仓库根', () => {
   it('orchestrator status：queue 锚在主仓库，不落进 worktree', () => {
     const repo = mkRepo()
-    const wt = path.join(repo.root, '.agents', 'worktrees', 'probe-wt')
+    const wt = path.join(repo.root, '.dockmaster', 'worktrees', 'probe-wt')
     try {
       git(repo.root, `worktree add "${wt}" -b feature/probe-wt develop`)
-      const orch = path.join(repo.root, '.agents', 'scripts', 'orchestrator.mjs')
+      const orch = path.join(repo.root, '.dockmaster', 'scripts', 'orchestrator.mjs')
       const r = spawnSync('node', [orch, 'status'], { cwd: wt, encoding: 'utf8' })
       expect(r.status).toBe(0)
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'queue', 'pending'))).toBe(true)
-      expect(fs.existsSync(path.join(wt, '.agents', 'orchestrator', 'queue'))).toBe(false)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'queue', 'pending'))).toBe(true)
+      expect(fs.existsSync(path.join(wt, '.dockmaster', 'state', 'queue'))).toBe(false)
     } finally {
       cleanupWt(repo.root, wt, 'feature/probe-wt')
       repo.cleanup()
@@ -85,17 +85,17 @@ describe('findRepoRoot 统一 > linked worktree 内锚定主仓库根', () => {
 
   it('feature-branch start：新 worktree 建在主仓库的 worktrees 目录', () => {
     const repo = mkRepo()
-    const wt = path.join(repo.root, '.agents', 'worktrees', 'probe-wt')
+    const wt = path.join(repo.root, '.dockmaster', 'worktrees', 'probe-wt')
     try {
       git(repo.root, `worktree add "${wt}" -b feature/probe-wt develop`)
-      const fb = path.join(repo.root, '.agents', 'scripts', 'feature-branch.mjs')
+      const fb = path.join(repo.root, '.dockmaster', 'scripts', 'feature-branch.mjs')
       const r = spawnSync('node', [fb, 'start', 'probe-anchor'], { cwd: wt, encoding: 'utf8' })
       expect(r.status).toBe(0)
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'worktrees', 'probe-anchor'))).toBe(true)
-      expect(fs.existsSync(path.join(wt, '.agents', 'worktrees', 'probe-anchor'))).toBe(false)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'worktrees', 'probe-anchor'))).toBe(true)
+      expect(fs.existsSync(path.join(wt, '.dockmaster', 'worktrees', 'probe-anchor'))).toBe(false)
     } finally {
       // start 的 worktree 无提交：finish 对零提交显式失败不清场（防假合并收口），实际清场由下方 cleanupWt 完成
-      spawnSync('node', [path.join(repo.root, '.agents', 'scripts', 'feature-branch.mjs'), 'finish', 'probe-anchor'], {
+      spawnSync('node', [path.join(repo.root, '.dockmaster', 'scripts', 'feature-branch.mjs'), 'finish', 'probe-anchor'], {
         cwd: repo.root, encoding: 'utf8',
       })
       cleanupWt(repo.root, wt, 'feature/probe-wt')

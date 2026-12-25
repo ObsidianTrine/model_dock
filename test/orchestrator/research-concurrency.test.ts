@@ -21,8 +21,8 @@ import {
   writeTopic,
   writeTopicAuto,
   topicPath,
-} from '../../.agents/scripts/orchestrator/research.mjs'
-import { loadWorkflowConfig } from '../../.agents/scripts/workflow-config.mjs'
+} from '../../.dockmaster/scripts/orchestrator/research.mjs'
+import { loadWorkflowConfig } from '../../.dockmaster/scripts/workflow-config.mjs'
 import { mkRepo, runOrch, tryOrch } from './helpers.js'
 
 const WORKTREE_ROOT = path.resolve(process.cwd()) // vitest 的 cwd = 仓库根（worktree 内），同 helpers.ts
@@ -32,7 +32,7 @@ function tmpRoot(): string {
 }
 
 function researchBase(repo: string): string {
-  return path.join(repo, '.agents', 'orchestrator', 'research')
+  return path.join(repo, '.dockmaster', 'state', 'research')
 }
 
 function readTopicFile(repo: string, topicId: string): any {
@@ -52,7 +52,7 @@ function writeBriefFixture(repo: string, id: string, body: string): void {
 
 /** specs/ 目录存在且非空 = 有残留。 */
 function specResidue(repo: string): boolean {
-  const dir = path.join(repo, '.agents', 'orchestrator', 'specs')
+  const dir = path.join(repo, '.dockmaster', 'state', 'specs')
   return fs.existsSync(dir) && fs.readdirSync(dir).length > 0
 }
 
@@ -118,7 +118,7 @@ function makeHookRunner(hookSource: string, envKey: string, tmpPrefix: string) {
   const captureFile = path.join(dir, 'captured.out')
   return {
     run(repo: string, args: string[]): { status: number; stdout: string; stderr: string } {
-      const orch = path.join(WORKTREE_ROOT, '.agents', 'scripts', 'orchestrator.mjs')
+      const orch = path.join(WORKTREE_ROOT, '.dockmaster', 'scripts', 'orchestrator.mjs')
       const r = spawnSync(process.execPath, ['--import', pathToFileURL(registerFile).href, orch, ...args], {
         cwd: repo,
         encoding: 'utf8',
@@ -153,8 +153,8 @@ function maxInflight(events: Array<{ ev: string; slow?: boolean }>): number {
 describe('orchestrator research-concurrency > resolveResearch concurrency 校验', () => {
   function cfgWith(research: unknown): { root: string; cleanup: () => void } {
     const root = tmpRoot()
-    fs.mkdirSync(path.join(root, '.agents'), { recursive: true })
-    fs.writeFileSync(path.join(root, '.agents', 'workflow.json'), JSON.stringify({ baseBranch: 'develop', testCmd: 'node -e "process.exit(0)"', research }))
+    fs.mkdirSync(path.join(root, '.dockmaster'), { recursive: true })
+    fs.writeFileSync(path.join(root, '.dockmaster', 'workflow.json'), JSON.stringify({ baseBranch: 'develop', testCmd: 'node -e "process.exit(0)"', research }))
     return { root, cleanup: () => fs.rmSync(root, { recursive: true, force: true }) }
   }
 
@@ -365,7 +365,7 @@ describe('orchestrator research-concurrency > spec --from-brief topic 注入 e2e
       // 缺口行直接接在节尾（无额外 --- 分隔；基础 prompt 不含 ---）
       expect((prompt as string).split('---')).toHaveLength(1)
       // 端到端不破：三件套照常落盘
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'specs', 'topic-inject-spec', 'design.md'))).toBe(true)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'specs', 'topic-inject-spec', 'design.md'))).toBe(true)
     } finally {
       repo.cleanup()
       cap.cleanup()

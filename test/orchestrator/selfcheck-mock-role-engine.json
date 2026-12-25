@@ -1,5 +1,5 @@
 {
-  "file": "../../.agents/scripts/orchestrator.mjs",
+  "file": "../../.dockmaster/scripts/orchestrator.mjs",
   "countAtLeast": [
     { "pattern": "role: 'worker',", "atLeast": 1 },
     { "pattern": "role: 'reviewer',", "atLeast": 2 },

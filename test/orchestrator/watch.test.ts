@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { spawn as spawnProc } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { appendEvent } from '../../.agents/scripts/orchestrator/events.mjs'
+import { appendEvent } from '../../.dockmaster/scripts/orchestrator/events.mjs'
 import { cardText, eventsOf, mkRepo, readCard, runOrch } from './helpers.js'
 
 function submitCard(repo: string, id: string, overrides: Record<string, unknown> = {}) {
@@ -17,7 +17,7 @@ function submitCard(repo: string, id: string, overrides: Record<string, unknown>
 
 /** 异步 spawn watch 子进程（长跑观察用：测试中途改文件再收尸，runOrch 的 execSync 做不到）。 */
 function spawnWatch(repo: string, args: string[]) {
-  const orch = path.join(process.cwd(), '.agents', 'scripts', 'orchestrator.mjs')
+  const orch = path.join(process.cwd(), '.dockmaster', 'scripts', 'orchestrator.mjs')
   const child = spawnProc(process.execPath, [orch, ...args], { cwd: repo, stdio: ['ignore', 'pipe', 'pipe'] })
   let out = ''
   child.stdout.on('data', (c: Buffer) => (out += c.toString()))
@@ -58,7 +58,7 @@ describe('orchestrator watch > 周期闭环', () => {
   it('stop 文件即停：首周期检测到即退出并清掉 stop 文件', () => {
     const repo = mkRepo()
     try {
-      const stop = path.join(repo.root, '.agents', 'orchestrator', '.watch-stop')
+      const stop = path.join(repo.root, '.dockmaster', 'state', '.watch-stop')
       fs.mkdirSync(path.dirname(stop), { recursive: true })
       fs.writeFileSync(stop, '')
       const out = runOrch(repo.root, 'watch --max-cycles 5 --interval 0 --backend mock')
@@ -74,8 +74,8 @@ describe('orchestrator watch > 周期闭环', () => {
   it('drift 降级生效：watch 直接退出（保险丝不允许自己插回去）', () => {
     const repo = mkRepo()
     try {
-      fs.mkdirSync(path.join(repo.root, '.agents', 'orchestrator'), { recursive: true })
-      fs.writeFileSync(path.join(repo.root, '.agents', 'orchestrator', 'degraded.json'), JSON.stringify({ degraded_at: new Date().toISOString(), reason: '测试注入' }))
+      fs.mkdirSync(path.join(repo.root, '.dockmaster', 'state'), { recursive: true })
+      fs.writeFileSync(path.join(repo.root, '.dockmaster', 'state', 'degraded.json'), JSON.stringify({ degraded_at: new Date().toISOString(), reason: '测试注入' }))
       const out = runOrch(repo.root, 'watch --max-cycles 3 --interval 0 --backend mock')
       expect(out.status).toBe(0)
       expect(out.stdout).toContain('drift 降级')
@@ -103,7 +103,7 @@ describe('orchestrator watch > configPaused 期间跳过 autoapprove sweep（rou
       submitCard(repo.root, 'w-cg', { gate: 'L3' })
       runOrch(repo.root, 'run w-cg --backend mock')
       expect(readCard(repo.root, 'awaiting-human', 'w-cg')).toBeTruthy()
-      const wf = path.join(repo.root, '.agents', 'workflow.json')
+      const wf = path.join(repo.root, '.dockmaster', 'workflow.json')
 
       // 长跑 watch（interval 0 连转）：先让它空转几拍（结论新鲜 → sweep 只报「窗口未过」）
       const w = spawnWatch(repo.root, ['watch', '--max-cycles', '300', '--interval', '0', '--backend', 'mock'])
@@ -126,7 +126,7 @@ describe('orchestrator watch > configPaused 期间跳过 autoapprove sweep（rou
       await waitUntil(() => w.output().split('本周期跳过 autoapprove sweep').length - 1 >= 2)
 
       // 此时才把结论回拨成「超时到期」：若 sweep 未被闸住，下一拍就会自动合并
-      const evFile = path.join(repo.root, '.agents', 'orchestrator', 'logs', 'w-cg', 'events.jsonl')
+      const evFile = path.join(repo.root, '.dockmaster', 'state', 'logs', 'w-cg', 'events.jsonl')
       const lines = fs.readFileSync(evFile, 'utf8').split('\n').filter(Boolean)
       for (let i = lines.length - 1; i >= 0; i--) {
         const e = JSON.parse(lines[i]) as { type?: string; ts?: string }
@@ -152,7 +152,7 @@ describe('orchestrator watch > configPaused 期间跳过 autoapprove sweep（rou
       expect(out).toContain('配置守卫：workflow.json 漂移生效中——本周期跳过 autoapprove sweep')
       // sweep 被闸住：到期卡没有被自动合并（也不自动返工）
       expect(readCard(repo.root, 'awaiting-human', 'w-cg')).toBeTruthy()
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'queue', 'merged', 'w-cg.md'))).toBe(false)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'queue', 'merged', 'w-cg.md'))).toBe(false)
       expect(eventsOf(repo.root, 'w-cg').some((e) => e.type === 'autoapprove_decision')).toBe(false)
     } finally {
       repo.cleanup()
@@ -167,13 +167,13 @@ describe('orchestrator watch > 瞬时故障 blocked 卡的有痕重探（投机�
       submitCard(repo.root, 'w-rescue')
       // 手工把卡摆成「worker 异常结束 + 瞬时签名」的 blocked 现场（伪造事件流：
       // pid 用必死的 999999，防 cleanupOrphanWorker 误杀活进程）
-      const logsDir = path.join(repo.root, '.agents', 'orchestrator', 'logs', 'w-rescue')
+      const logsDir = path.join(repo.root, '.dockmaster', 'state', 'logs', 'w-rescue')
       fs.mkdirSync(logsDir, { recursive: true })
       appendEvent(logsDir, 'task_accepted', {})
       appendEvent(logsDir, 'worker_spawned', { backend: 'mock', pid: 999999 })
       appendEvent(logsDir, 'worker_stderr_tail', { text: 'request failed: ECONNRESET socket hang up (429 too many requests)' })
       appendEvent(logsDir, 'blocked', { reason: '未产出结果块（worker 异常结束）' })
-      fs.renameSync(path.join(repo.root, '.agents', 'orchestrator', 'queue', 'pending', 'w-rescue.md'), path.join(repo.root, '.agents', 'orchestrator', 'queue', 'blocked', 'w-rescue.md'))
+      fs.renameSync(path.join(repo.root, '.dockmaster', 'state', 'queue', 'pending', 'w-rescue.md'), path.join(repo.root, '.dockmaster', 'state', 'queue', 'blocked', 'w-rescue.md'))
 
       const out = runOrch(repo.root, 'watch --max-cycles 1 --interval 0 --backend mock')
       expect(out.stdout).toContain('有痕重探一次')
@@ -183,7 +183,7 @@ describe('orchestrator watch > 瞬时故障 blocked 卡的有痕重探（投机�
       expect(readCard(repo.root, 'awaiting-human', 'w-rescue')).toBeTruthy()
 
       // 终态卡不再重探（每卡终身一次）：再跑一个周期无新 speculative_resume
-      fs.renameSync(path.join(repo.root, '.agents', 'orchestrator', 'queue', 'awaiting-human', 'w-rescue.md'), path.join(repo.root, '.agents', 'orchestrator', 'queue', 'blocked', 'w-rescue.md'))
+      fs.renameSync(path.join(repo.root, '.dockmaster', 'state', 'queue', 'awaiting-human', 'w-rescue.md'), path.join(repo.root, '.dockmaster', 'state', 'queue', 'blocked', 'w-rescue.md'))
       runOrch(repo.root, 'watch --max-cycles 1 --interval 0 --backend mock')
       expect(eventsOf(repo.root, 'w-rescue').filter((e) => e.type === 'speculative_resume')).toHaveLength(1)
     } finally {
@@ -196,13 +196,13 @@ describe('orchestrator watch > 瞬时故障 blocked 卡的有痕重探（投机�
     try {
       for (const id of ['w-cb', 'w-stuck']) {
         submitCard(repo.root, id)
-        const logsDir = path.join(repo.root, '.agents', 'orchestrator', 'logs', id)
+        const logsDir = path.join(repo.root, '.dockmaster', 'state', 'logs', id)
         fs.mkdirSync(logsDir, { recursive: true })
         appendEvent(logsDir, 'task_accepted', {})
         appendEvent(logsDir, 'worker_stderr_tail', { text: 'ECONNRESET 429' })
         if (id === 'w-cb') appendEvent(logsDir, 'circuit_breaker', { reason: 'max_test_iterations', detail: '6/5' })
         appendEvent(logsDir, 'blocked', { reason: id === 'w-cb' ? '未产出结果块（worker 异常结束）' : 'worker 自报 stuck' })
-        fs.renameSync(path.join(repo.root, '.agents', 'orchestrator', 'queue', 'pending', `${id}.md`), path.join(repo.root, '.agents', 'orchestrator', 'queue', 'blocked', `${id}.md`))
+        fs.renameSync(path.join(repo.root, '.dockmaster', 'state', 'queue', 'pending', `${id}.md`), path.join(repo.root, '.dockmaster', 'state', 'queue', 'blocked', `${id}.md`))
       }
       const out = runOrch(repo.root, 'watch --max-cycles 1 --interval 0 --backend mock')
       expect(out.stdout).not.toContain('有痕重探一次')

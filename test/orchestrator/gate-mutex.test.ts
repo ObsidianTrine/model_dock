@@ -6,7 +6,7 @@
 // 收敛：闸门动作（approve / retry）全程持任务锁（run 闭环内嵌套调用同 pid 重入豁免），
 //   reject / approve / retry 动作前查锁（锁活即拒绝并点名持有者）；sweep 逐卡动作前复查卡位；
 //   finish 返回后复查卡仍在 awaiting-human/，不在则不记 merged、按失败处理。
-// 夹具：手造闸门卡（不跑 mock 闭环）+ 可控 finish 桩。doApprove spawn 的是「被操作仓库自己的」.agents/scripts/feature-branch.mjs——测试在
+// 夹具：手造闸门卡（不跑 mock 闭环）+ 可控 finish 桩。doApprove spawn 的是「被操作仓库自己的」.dockmaster/scripts/feature-branch.mjs——测试在
 // （读锁落盘 / 按指令文件改卡位 / 等放行信号），不 vi.mock
 // orchestrator.*（runOrchInproc 立规：共享单例）。
 
@@ -14,17 +14,17 @@ import { describe, expect, it } from 'vitest'
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { appendEvent } from '../../.agents/scripts/orchestrator/events.mjs'
+import { appendEvent } from '../../.dockmaster/scripts/orchestrator/events.mjs'
 import { cardText, eventsOf, mkRepo, runOrch, tryOrch } from './helpers.js'
 
 const AA_CFG = { enabled: true, timeoutMinutes: 1, maxAutoRetry: 1 }
-const ORCH = path.resolve(process.cwd(), '.agents', 'scripts', 'orchestrator.mjs')
+const ORCH = path.resolve(process.cwd(), '.dockmaster', 'scripts', 'orchestrator.mjs')
 
 function queueDir(repo: string, state: string): string {
-  return path.join(repo, '.agents', 'orchestrator', 'queue', state)
+  return path.join(repo, '.dockmaster', 'state', 'queue', state)
 }
 
-const LOCK = (repo: string, id: string) => path.join(repo, '.agents', 'orchestrator', `.run-${id}.lock`)
+const LOCK = (repo: string, id: string) => path.join(repo, '.dockmaster', 'state', `.run-${id}.lock`)
 const SEEN = (repo: string, id: string) => path.join(repo, `gm-lock-seen-${id}.json`)
 const HOLD = (repo: string, id: string) => path.join(repo, `gm-finish-hold-${id}`)
 const RELEASE = (repo: string, id: string) => path.join(repo, `gm-finish-release-${id}`)
@@ -66,12 +66,12 @@ const repo = process.cwd();
 const id = process.argv[3];
 // 进场即读任务锁并落盘（测试据此断言 doApprove 全程持锁、pid 是编排器进程）
 let lock = null;
-try { lock = JSON.parse(fs.readFileSync(path.join(repo, '.agents', 'orchestrator', '.run-' + id + '.lock'), 'utf8')); } catch { /* 无锁 */ }
+try { lock = JSON.parse(fs.readFileSync(path.join(repo, '.dockmaster', 'state', '.run-' + id + '.lock'), 'utf8')); } catch { /* 无锁 */ }
 fs.writeFileSync(path.join(repo, 'gm-lock-seen-' + id + '.json'), JSON.stringify(lock));
 // 指令文件：模拟 finish 期间的外部状态变化 / 失败
 const directive = path.join(repo, 'gm-finish-directive-' + id);
 const d = fs.existsSync(directive) ? fs.readFileSync(directive, 'utf8').trim() : '';
-const queue = path.join(repo, '.agents', 'orchestrator', 'queue');
+const queue = path.join(repo, '.dockmaster', 'state', 'queue');
 if (d === 'move-to-failed') {
   fs.mkdirSync(path.join(queue, 'failed'), { recursive: true });
   fs.renameSync(path.join(queue, 'awaiting-human', id + '.md'), path.join(queue, 'failed', id + '.md'));
@@ -91,7 +91,7 @@ console.log('gm finish stub ok');
 `
 
 function installFinishStub(repo: string): void {
-  fs.writeFileSync(path.join(repo, '.agents', 'scripts', 'feature-branch.mjs'), FINISH_STUB)
+  fs.writeFileSync(path.join(repo, '.dockmaster', 'scripts', 'feature-branch.mjs'), FINISH_STUB)
 }
 
 interface OrchRun {
@@ -121,7 +121,7 @@ function waitForFile(p: string, ms = 240_000): void {
 /** 手造「审查通过 + 超时未批示」现场：review_verdict blockers=0 且时间戳回拨（sweep 据此推荐合并）。 */
 function placeTimedGateCard(repo: string, id: string): void {
   placeGateCard(repo, id)
-  const logsDir = path.join(repo, '.agents', 'orchestrator', 'logs', id)
+  const logsDir = path.join(repo, '.dockmaster', 'state', 'logs', id)
   fs.mkdirSync(logsDir, { recursive: true })
   appendEvent(logsDir, 'task_accepted', {})
   appendEvent(logsDir, 'review_verdict', { blockers: 0, suggestions: 0, notes: 0 })

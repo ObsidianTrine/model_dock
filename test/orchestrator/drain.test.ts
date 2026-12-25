@@ -4,12 +4,12 @@ import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
 import { cardText, mkRepo, eventsOf, readCard, runDrainWithoutNode, runOrch } from './helpers.js'
-import { ensureQueue, pickNextCard, queueRoot } from '../../.agents/scripts/orchestrator/queue.mjs'
+import { ensureQueue, pickNextCard, queueRoot } from '../../.dockmaster/scripts/orchestrator/queue.mjs'
 
 function writeCard(repo: string, overrides: Record<string, unknown>) {
   const id = String(overrides.id)
   fs.writeFileSync(
-    `${repo}/.agents/orchestrator/queue/pending/${id}.md`,
+    `${repo}/.dockmaster/state/queue/pending/${id}.md`,
     cardText(overrides),
   )
 }
@@ -47,7 +47,7 @@ describe('orchestrator drain > pickNextCard 自动调度', () => {
     try {
       const root = queueRoot(repo.root)
       ensureQueue(root)
-      fs.writeFileSync(`${repo.root}/.agents/orchestrator/queue/pending/broken.md`, '不是合法任务卡')
+      fs.writeFileSync(`${repo.root}/.dockmaster/state/queue/pending/broken.md`, '不是合法任务卡')
       writeCard(repo.root, { id: 'good', created_at: '2026-10-01T08:00:00+08:00' })
       expect(pickNextCard(root)?.id).toBe('good')
     } finally {
@@ -87,7 +87,7 @@ describe('orchestrator drain > run 子进程 spawn 失败容错', () => {
       expect(r.output).toContain('blocked 1') // 收官 tally 口径
       // 卡显式落位 blocked/（不悬 pending——否则死循环防护会 die 整批）
       expect(readCard(repo.root, 'blocked', 'enoent-serial')).toContain('enoent-serial')
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'queue', 'pending', 'enoent-serial.md'))).toBe(false)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'queue', 'pending', 'enoent-serial.md'))).toBe(false)
       // 事件留痕：failed 附原因，可 resume 可审计
       const failed = eventsOf(repo.root, 'enoent-serial').find((e) => e.type === 'failed')
       expect(String(failed?.reason)).toContain('run 子进程启动失败')
@@ -109,8 +109,8 @@ describe('orchestrator drain > run 子进程 spawn 失败容错', () => {
       // 并行拉黑与串行语义对齐（2026-11-05 审查项）：两次调度仍 pending → 转 blocked/ +
       // failed 事件留痕（可 resume），不再只告警后留 pending
       expect(r.output).toContain('两次调度仍在 pending')
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'queue', 'blocked', 'enoent-parallel.md'))).toBe(true)
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'queue', 'pending', 'enoent-parallel.md'))).toBe(false)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'queue', 'blocked', 'enoent-parallel.md'))).toBe(true)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'queue', 'pending', 'enoent-parallel.md'))).toBe(false)
       const failedP = eventsOf(repo.root, 'enoent-parallel').find((e) => e.type === 'failed')
       expect(String(failedP?.reason)).toContain('pending')
     } finally {
@@ -132,14 +132,14 @@ describe('orchestrator drain > run 子进程 spawn 失败容错', () => {
       }
       const r = runOrch(repo.root, 'drain --backend mock')
       expect(r.status).toBe(0) // 不再 die 整批
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'queue', 'blocked', 'bad-ui.md'))).toBe(true)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'queue', 'blocked', 'bad-ui.md'))).toBe(true)
       // 坏卡原因可 resume：failed 事件留痕带 resume 提示语义
       const failed = eventsOf(repo.root, 'bad-ui').find((e) => e.type === 'failed') as Record<string, unknown> | undefined
       expect(String(failed?.reason)).toContain('pending')
       // 好卡照常闭环（mock 全流程 → awaiting-human / merged）
       const settled = [
-        ...fs.readdirSync(path.join(repo.root, '.agents', 'orchestrator', 'queue', 'awaiting-human')),
-        ...fs.readdirSync(path.join(repo.root, '.agents', 'orchestrator', 'queue', 'merged')),
+        ...fs.readdirSync(path.join(repo.root, '.dockmaster', 'state', 'queue', 'awaiting-human')),
+        ...fs.readdirSync(path.join(repo.root, '.dockmaster', 'state', 'queue', 'merged')),
       ]
       expect(settled).toContain('good-one.md')
     } finally {
@@ -166,7 +166,7 @@ describe('orchestrator drain > worker 自报 stuck 的 worktree 提交对账', (
       const r = runOrch(repo.root, 'drain --backend mock', { ORCH_MOCK_WORKER_STATUS: 'stuck' })
       expect(r.status).toBe(0)
       // 对冲放行：卡在 reviewing/ 交审查，不在 blocked/ 清空重做
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'queue', 'blocked', 'stuck-with-commits.md'))).toBe(false)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'queue', 'blocked', 'stuck-with-commits.md'))).toBe(false)
       expect(readCard(repo.root, 'reviewing', 'stuck-with-commits')).toBeTruthy()
       // stuck 事件带证据字段（commits_ahead + diverted_to），事件链无 blocked 收尾
       const stuck = eventsOf(repo.root, 'stuck-with-commits').find((e) => e.type === 'stuck')
@@ -187,7 +187,7 @@ describe('orchestrator drain > worker 自报 stuck 的 worktree 提交对账', (
 
       const r = runOrch(repo.root, 'drain --backend mock', { ORCH_MOCK_WORKER_STATUS: 'stuck', ORCH_MOCK_NO_COMMIT: '1' })
       expect(r.status).toBe(0)
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'queue', 'reviewing', 'stuck-no-commits.md'))).toBe(false)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'queue', 'reviewing', 'stuck-no-commits.md'))).toBe(false)
       expect(readCard(repo.root, 'blocked', 'stuck-no-commits')).toBeTruthy()
       const blocked = eventsOf(repo.root, 'stuck-no-commits').find((e) => e.type === 'blocked')
       expect(String(blocked?.reason)).toContain('worker 自报 stuck')

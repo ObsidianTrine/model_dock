@@ -15,7 +15,7 @@ import {
   resolveWatchdogModel,
   watchdogCheck,
   watchdogTimelineSummary,
-} from '../../.agents/scripts/orchestrator/watchdog.mjs'
+} from '../../.dockmaster/scripts/orchestrator/watchdog.mjs'
 
 describe('watchdog > parseWatchdogVerdict 解析容错', () => {
   it('裸 JSON / fenced block / 前后带解释文字都能解析', () => {

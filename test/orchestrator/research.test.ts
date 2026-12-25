@@ -32,9 +32,9 @@ import {
   readLedgerStats,
   VERDICT_SCHEMA,
   BRIEF_MARKER,
-} from '../../.agents/scripts/orchestrator/research.mjs'
-import { buildResearchPrompt, buildVerifierPrompt, CARD_MARKER } from '../../.agents/scripts/orchestrator/prompt.mjs'
-import { buildClaudeArgs, RESEARCH_TOOLS } from '../../.agents/scripts/orchestrator/backends/claude-headless.mjs'
+} from '../../.dockmaster/scripts/orchestrator/research.mjs'
+import { buildResearchPrompt, buildVerifierPrompt, CARD_MARKER } from '../../.dockmaster/scripts/orchestrator/prompt.mjs'
+import { buildClaudeArgs, RESEARCH_TOOLS } from '../../.dockmaster/scripts/orchestrator/backends/claude-headless.mjs'
 import { mkRepo, runOrch } from './helpers.js'
 
 /** 测试固定时钟：fixtures 的访问日期随它生成（陈旧日期 gate 让写死日期在 7 天后必红）。 */
@@ -184,7 +184,7 @@ describe('orchestrator research > brief 契约', () => {
       expect(snap.failed.map((f: any) => f.url)).toEqual(['https://blog.example.com/gateway'])
       expect(snap.snapshots.map((s: any) => s.status)).toEqual(['skeleton', 'failed'])
       expect(snap.snapshots.every((s: any) => s.via === 'direct')).toBe(true)
-      expect(fs.readFileSync(path.join(root, '.agents/orchestrator/research/snap-test/sources/1.txt'), 'utf8')).toContain('page content')
+      expect(fs.readFileSync(path.join(root, '.dockmaster/state/research/snap-test/sources/1.txt'), 'utf8')).toContain('page content')
       expect(await snapshotCitations(root, 'not-exist')).toEqual({ ok: [], failed: [], snapshots: [] })
     } finally {
       fs.rmSync(root, { recursive: true, force: true })
@@ -434,7 +434,7 @@ describe('orchestrator research > 可信度判定（L1/L2/L3）', () => {
     try {
       expect(readVerdict(root, 'no-such-brief')).toBeNull()
       expect(readVerdict(root, '')).toBeNull()
-      const dir = path.join(root, '.agents', 'orchestrator', 'research', 'b1')
+      const dir = path.join(root, '.dockmaster', 'state', 'research', 'b1')
       fs.mkdirSync(dir, { recursive: true })
       fs.writeFileSync(path.join(dir, 'verdict.json'), '{oops')
       expect(readVerdict(root, 'b1')).toBeNull()
@@ -450,7 +450,7 @@ describe('orchestrator research > 可信度判定（L1/L2/L3）', () => {
     try {
       expect(readVerdictDetailed(root, 'no-such-brief')).toBeNull()
       expect(readVerdictDetailed(root, '')).toBeNull()
-      const dir = path.join(root, '.agents', 'orchestrator', 'research', 'b2')
+      const dir = path.join(root, '.dockmaster', 'state', 'research', 'b2')
       fs.mkdirSync(dir, { recursive: true })
       fs.writeFileSync(path.join(dir, 'verdict.json'), '{手改损坏')
       const corrupt = readVerdictDetailed(root, 'b2')
@@ -529,7 +529,7 @@ describe('orchestrator research > 可信度判定（L1/L2/L3）', () => {
     const root = tmpRoot()
     try {
       writeBrief(root, { id: 'verify-me', title: 't', body: CLAIM_BODY })
-      const srcDir = path.join(root, '.agents/orchestrator/research/verify-me/sources')
+      const srcDir = path.join(root, '.dockmaster/state/research/verify-me/sources')
       fs.mkdirSync(srcDir, { recursive: true })
       fs.writeFileSync(path.join(srcDir, '1.txt'), 'url: https://a.com/rankings\n\n榜单页：DeepSeek V4.1 周下载 56.5T、份额 43.6%、GPT-6 领跑')
       const verdict = assessBrief(root, 'verify-me', { model: 'glm-5.3-flash' })
@@ -541,7 +541,7 @@ describe('orchestrator research > 可信度判定（L1/L2/L3）', () => {
       expect(verdict.usage.browse).toBe('ok')
       expect(verdict.usage.internal_decision).toBe('undetermined')
       expect(verdict.level).toBe('unknown')
-      expect(JSON.parse(fs.readFileSync(path.join(root, '.agents/orchestrator/research/verify-me/verdict.json'), 'utf8')).brief_id).toBe('verify-me')
+      expect(JSON.parse(fs.readFileSync(path.join(root, '.dockmaster/state/research/verify-me/verdict.json'), 'utf8')).brief_id).toBe('verify-me')
       appendResearchLedger(root, { kind: 'l1', brief_id: 'verify-me', model: 'glm-5.3-flash', level: 'warn', hit_rate: 0.8 })
       appendResearchLedger(root, { kind: 'l1', brief_id: 'other', model: 'glm-4.5-air', level: 'fail', hit_rate: 0.2 })
       const stats = readLedgerStats(root)
@@ -603,11 +603,11 @@ describe('orchestrator research > verify e2e（mock）', () => {
     try {
       const root = repo.root
       writeBrief(root, { id: 'verify-me', title: 't', question: 'q', backend: 'mock', body: CLAIM_BODY })
-      const srcDir = path.join(root, '.agents', 'orchestrator', 'research', 'verify-me', 'sources')
+      const srcDir = path.join(root, '.dockmaster', 'state', 'research', 'verify-me', 'sources')
       fs.mkdirSync(srcDir, { recursive: true })
       fs.writeFileSync(path.join(srcDir, '1.txt'), 'url: https://a.com/rankings\n\n榜单页：DeepSeek V4.1 周下载 56.5T、份额 43.6%、GPT-6 与 Kimi K3.1 领跑')
       runOrch(repo.root, 'research verify verify-me --backend mock')
-      const verdict = JSON.parse(fs.readFileSync(path.join(root, '.agents', 'orchestrator', 'research', 'verify-me', 'verdict.json'), 'utf8'))
+      const verdict = JSON.parse(fs.readFileSync(path.join(root, '.dockmaster', 'state', 'research', 'verify-me', 'verdict.json'), 'utf8'))
       expect(verdict.schema).toBe('dockmaster.research.verdict/2') // 引擎命名空间（卡 4 收归，宿主项目名出契约）
       expect(verdict.claims).toHaveLength(1)
       expect(verdict.claims[0].status).toBe('supported')
@@ -620,7 +620,7 @@ describe('orchestrator research > verify e2e（mock）', () => {
       expect(verdict.scores.strong_support).toBe(100) // L1 回查全命中 → supported → 完全支撑率 100（观测）
       expect(verdict.usage.internal_decision).toBe('ok')
       expect(verdict.usage.external_doc).toBe('ok')
-      const ledger = fs.readFileSync(path.join(root, '.agents', 'orchestrator', 'research', 'ledger.jsonl'), 'utf8')
+      const ledger = fs.readFileSync(path.join(root, '.dockmaster', 'state', 'research', 'ledger.jsonl'), 'utf8')
       expect(ledger).toContain('"kind":"l2"')
       expect(ledger).toContain('"strong_support":100') // l2 台账条目带 strong_support
       expect(ledger).toContain('"decision":"ok"')
@@ -630,7 +630,7 @@ describe('orchestrator research > verify e2e（mock）', () => {
       // 否决链路：blockers>0 → mock 判 contradicted → 仲裁轮 overturned（外部证实矛盾）
       // → 一票否决维持（缺省 upheld 会翻案解除——仲裁 e2e 见 research-arbitration.test.ts）
       runOrch(repo.root, 'research verify verify-me --backend mock', { ORCH_MOCK_REVIEW_BLOCKERS: '1', ORCH_MOCK_ARB_RULING: 'overturned' })
-      const vetoed = JSON.parse(fs.readFileSync(path.join(root, '.agents', 'orchestrator', 'research', 'verify-me', 'verdict.json'), 'utf8'))
+      const vetoed = JSON.parse(fs.readFileSync(path.join(root, '.dockmaster', 'state', 'research', 'verify-me', 'verdict.json'), 'utf8'))
       expect(vetoed.claims[0].status).toBe('contradicted')
       expect(vetoed.usage.internal_decision).toBe('unsafe')
     } finally {
@@ -654,7 +654,7 @@ describe('orchestrator research > 快照骨架识别与完成通知', () => {
     const root = tmpRoot()
     try {
       writeBrief(root, { id: 'sk-test', title: 't', body: CLAIM_BODY })
-      const srcDir = path.join(root, '.agents/orchestrator/research/sk-test/sources')
+      const srcDir = path.join(root, '.dockmaster/state/research/sk-test/sources')
       fs.mkdirSync(srcDir, { recursive: true })
       fs.writeFileSync(path.join(srcDir, '1.txt'), `url: https://a.com/rankings\n\n${HEAD_PAGE}`)
       const verdict = assessBrief(root, 'sk-test', { model: 'glm-5.3-flash' })

@@ -7,8 +7,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { cardText, eventsOf, mkRepo, readCard, runOrch, tryOrch } from './helpers.js'
 import { fakeHome } from '../helpers.js'
-import { gatewayLogsDir } from '../../.agents/scripts/orchestrator/reconcile.mjs'
-import { toIsoLocal } from '../../.agents/scripts/orchestrator/events.mjs'
+import { gatewayLogsDir } from '../../.dockmaster/scripts/orchestrator/reconcile.mjs'
+import { toIsoLocal } from '../../.dockmaster/scripts/orchestrator/events.mjs'
 
 function submitCard(repo: string, id: string, overrides: Record<string, unknown> = {}) {
   const cardFile = path.join(repo, `card-${id}.md`)
@@ -17,7 +17,7 @@ function submitCard(repo: string, id: string, overrides: Record<string, unknown>
 }
 
 function incidentPath(repo: string, id: string) {
-  return path.join(repo, '.agents', 'orchestrator', 'logs', id, 'incident.md')
+  return path.join(repo, '.dockmaster', 'state', 'logs', id, 'incident.md')
 }
 
 function ym(): string {
@@ -75,7 +75,7 @@ describe('orchestrator incident > 落位自动归档', () => {
       runOrch(repo.root, 'resume vdr-twice --backend mock', { ORCH_MOCK_WORKER_STATUS: 'stuck', ORCH_MOCK_NO_COMMIT: '1' })
       const archived = eventsOf(repo.root, 'vdr-twice').filter((e) => e.type === 'incident_archived')
       expect(archived.length).toBe(2)
-      const logs = fs.readdirSync(path.join(repo.root, '.agents', 'orchestrator', 'logs', 'vdr-twice')).filter((f) => f.startsWith('incident'))
+      const logs = fs.readdirSync(path.join(repo.root, '.dockmaster', 'state', 'logs', 'vdr-twice')).filter((f) => f.startsWith('incident'))
       expect(logs).toEqual(['incident.md']) // 覆盖刷新，无 incident(1).md 之类残留
       expect(fs.readFileSync(incidentPath(repo.root, 'vdr-twice'), 'utf8')).toContain('resumed')
     } finally {

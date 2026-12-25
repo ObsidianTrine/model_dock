@@ -1,4 +1,4 @@
-// spec-review：spec 三件套 agent 分层审查（.agents/conventions/spec-review.md 的机器面）——
+// spec-review：spec 三件套 agent 分层审查（.dockmaster/conventions/spec-review.md 的机器面）——
 // L0 确定性检查（三件套齐全/任务段/依赖 DAG/files_hint/红线扫描/TBD/基线漂移）、
 // finding 定位对账（防编造）、服务端裁决重算（加权/null 传染/fabricated 降档/build_ready 矩阵）、
 // mock e2e（approve 主路 / P0 rework / 幽灵 finding 剔除 / 无契约块 die）。
@@ -8,8 +8,8 @@ import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { runSpecL0Checks, auditSpecFindings, computeSpecVerdict, parseSpecVerdictBlock, SPECVERDICT_MARKER } from '../../.agents/scripts/orchestrator/spec-review.mjs'
-import { writeSpec } from '../../.agents/scripts/orchestrator/spec.mjs'
+import { runSpecL0Checks, auditSpecFindings, computeSpecVerdict, parseSpecVerdictBlock, SPECVERDICT_MARKER } from '../../.dockmaster/scripts/orchestrator/spec-review.mjs'
+import { writeSpec } from '../../.dockmaster/scripts/orchestrator/spec.mjs'
 import { mkRepo, runOrch, tryOrch } from './helpers.js'
 
 function tmpRoot(): string {
@@ -116,8 +116,8 @@ describe('runSpecL0Checks', () => {
   it('红线关键词命中收集 + TBD 计数（命中≠违规，待 L2 裁决；项目面数据——端口/home 目录名——经 workflow.json 注入）', () => {
     const root = tmpRoot()
     // 红线模式的项目面数据源：protectedPorts + obs.homeDir（descriptor v2 归键，卡 4）
-    fs.mkdirSync(path.join(root, '.agents'), { recursive: true })
-    fs.writeFileSync(path.join(root, '.agents', 'workflow.json'), JSON.stringify({ protectedPorts: ['8687', '8890'], obs: { homeDir: '.modeldock' } }))
+    fs.mkdirSync(path.join(root, '.dockmaster'), { recursive: true })
+    fs.writeFileSync(path.join(root, '.dockmaster', 'workflow.json'), JSON.stringify({ protectedPorts: ['8687', '8890'], obs: { homeDir: '.modeldock' } }))
     const id = fixtureSpec(root, {
       design: '# 技术设计\n\n绝不触碰 8687 生产端口；网关地址不得写死 ~/.modeldock。\n\n## 方案\n\n细节待定。',
     })
@@ -131,7 +131,7 @@ describe('runSpecL0Checks', () => {
     const repo = mkRepo()
     try {
       const id = fixtureSpec(repo.root)
-      const metaPath = path.join(repo.root, '.agents', 'orchestrator', 'specs', id, 'meta.json')
+      const metaPath = path.join(repo.root, '.dockmaster', 'state', 'specs', id, 'meta.json')
       const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'))
       meta.created_at = '2000-01-01T00:00:00'
       fs.writeFileSync(metaPath, JSON.stringify(meta))
@@ -231,13 +231,13 @@ describe('spec review e2e（mock 后端）', () => {
       const out = runOrch(repo.root, `spec review ${id} --backend mock`)
       expect(out.stdout).toContain('spec 审查')
       expect(out.stdout).toContain('approve_to_build')
-      const verdict = JSON.parse(fs.readFileSync(path.join(repo.root, '.agents', 'orchestrator', 'specs', id, 'review-verdict.json'), 'utf8'))
+      const verdict = JSON.parse(fs.readFileSync(path.join(repo.root, '.dockmaster', 'state', 'specs', id, 'review-verdict.json'), 'utf8'))
       expect(verdict.schema).toBe('spec-verdict/1')
       expect(verdict.advisory).toBe(true)
       expect(verdict.usage.build_ready).toBe('approve_to_build')
       expect(verdict.findings).toHaveLength(1)
       // L3 台账（复用 research ledger，kind=spec-review）：overall 85（1 条 P2 不降档）
-      const ledger = path.join(repo.root, '.agents', 'orchestrator', 'research', 'ledger.jsonl')
+      const ledger = path.join(repo.root, '.dockmaster', 'state', 'research', 'ledger.jsonl')
       const entry = fs.readFileSync(ledger, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).find((e: { kind?: string }) => e.kind === 'spec-review')
       expect(entry?.spec_id).toBe(id)
       expect(entry?.overall).toBe(85)
@@ -253,7 +253,7 @@ describe('spec review e2e（mock 后端）', () => {
       const out = runOrch(repo.root, `spec review ${id} --backend mock`, { ORCH_MOCK_SPEC_REVIEW_BLOCKERS: '2', ORCH_MOCK_SPEC_REVIEW_FABRICATED: '1' })
       expect(out.stdout).toContain('rework')
       expect(out.stdout).toContain('定位对账失败')
-      const verdict = JSON.parse(fs.readFileSync(path.join(repo.root, '.agents', 'orchestrator', 'specs', id, 'review-verdict.json'), 'utf8'))
+      const verdict = JSON.parse(fs.readFileSync(path.join(repo.root, '.dockmaster', 'state', 'specs', id, 'review-verdict.json'), 'utf8'))
       expect(verdict.usage.build_ready).toBe('rework')
       expect(verdict.fabricatedFindings).toHaveLength(1)
       expect(verdict.findings).toHaveLength(2)

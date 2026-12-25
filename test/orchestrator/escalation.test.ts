@@ -6,16 +6,16 @@ import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { shouldEscalatePrompt } from '../../.agents/scripts/orchestrator/escalation.mjs'
-import { loadWorkflowConfig } from '../../.agents/scripts/workflow-config.mjs'
-import { ZCODE_PROMPT_LIMIT } from '../../.agents/scripts/orchestrator/backends/zcode-headless.mjs'
+import { shouldEscalatePrompt } from '../../.dockmaster/scripts/orchestrator/escalation.mjs'
+import { loadWorkflowConfig } from '../../.dockmaster/scripts/workflow-config.mjs'
+import { ZCODE_PROMPT_LIMIT } from '../../.dockmaster/scripts/orchestrator/backends/zcode-headless.mjs'
 import { cardText, eventsOf, mkRepo, readCard, runOrch, tryOrch } from './helpers.js'
 
 function tmpCfg(raw: unknown): ReturnType<typeof loadWorkflowConfig> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orch-esc-'))
   try {
-    fs.mkdirSync(path.join(dir, '.agents'), { recursive: true })
-    fs.writeFileSync(path.join(dir, '.agents', 'workflow.json'), JSON.stringify(raw))
+    fs.mkdirSync(path.join(dir, '.dockmaster'), { recursive: true })
+    fs.writeFileSync(path.join(dir, '.dockmaster', 'workflow.json'), JSON.stringify(raw))
     return loadWorkflowConfig(dir)
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })

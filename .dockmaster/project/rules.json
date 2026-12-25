@@ -1,0 +1,6 @@
+{
+  "schema": "dockmaster.metrics.rules/v1",
+  "version": 1,
+  "updated_at": "INIT_DATE",
+  "rules": []
+}

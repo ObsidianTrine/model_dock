@@ -5,7 +5,7 @@ import path from 'node:path'
 import { REPO_ROOT } from '../helpers.js'
 
 /**
- * agents 工具链类型检查的棘轮基线门禁：`tsconfig.agents.json` 覆盖 `.agents/scripts/**` 与
+ * agents 工具链类型检查的棘轮基线门禁：`tsconfig.agents.json` 覆盖 `.dockmaster/scripts/**` 与
  * `scripts/**` 的纯 JS（allowJs + checkJs + noEmit），`typecheck-agents-baseline.json` 登记
  * 当前错误**总数与逐错误码计数**，只降不升——新增错误 = 本测试红；修好错误后必须同步下调
  * 基线（总数打平但错误码构成变了同样红，防「修 3 个又新加 3 个」静默打平）。基线数字因此
@@ -45,7 +45,7 @@ describe('agents 工具链类型检查棘轮基线', () => {
     expect(co.noEmit).toBe(true)
 
     const include = cfg.include as string[]
-    expect(include.some((p) => p.startsWith('.agents/scripts/'))).toBe(true)
+    expect(include.some((p) => p.startsWith('.dockmaster/scripts/'))).toBe(true)
     expect(include.some((p) => p.startsWith('scripts/'))).toBe(true)
 
     // npm script 已随 Dockmaster 拆出移除；遗留门禁脚本文件仍保留供手动回放

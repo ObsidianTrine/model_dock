@@ -7,8 +7,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { cardText, eventsOf, mkRepo, readCard, runOrch, tryOrch } from './helpers.js'
-import { ensureQueue, parseCard, pickNextCard, queueRoot } from '../../.agents/scripts/orchestrator/queue.mjs'
-import { buildPlannerPrompt, buildProposePrompt, buildWorkerPrompt } from '../../.agents/scripts/orchestrator/prompt.mjs'
+import { ensureQueue, parseCard, pickNextCard, queueRoot } from '../../.dockmaster/scripts/orchestrator/queue.mjs'
+import { buildPlannerPrompt, buildProposePrompt, buildWorkerPrompt } from '../../.dockmaster/scripts/orchestrator/prompt.mjs'
 
 const PLAN = '- 检查点 1：先解析任务卡 + parseCard 断言 plan 非空\n- 检查点 2：跑测试 + 全绿\n- 备选路线：若解析失败则按报错手修卡'
 
@@ -188,7 +188,7 @@ describe('predeparture B3 引水闸 > drain 跳过不派发', () => {
       expect(out.stdout).toContain('pilot-drain --pilot-approved')
       expect(out.stdout).not.toContain('队列已清空')
       expect(readCard(repo.root, 'pending', 'pilot-drain')).toBeTruthy()
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'logs', 'pilot-drain'))).toBe(false)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'logs', 'pilot-drain'))).toBe(false)
     } finally {
       repo.cleanup()
     }
@@ -244,7 +244,7 @@ describe('predeparture B8 交接班单 > NOTES 模板与 resume 恢复', () => {
     try {
       submitCard(repo.root, 'voyage')
       runOrch(repo.root, 'run voyage --backend mock')
-      const notes = fs.readFileSync(path.join(repo.root, '.agents', 'worktrees', 'voyage', 'NOTES.md'), 'utf8')
+      const notes = fs.readFileSync(path.join(repo.root, '.dockmaster', 'worktrees', 'voyage', 'NOTES.md'), 'utf8')
       expect(notes).toContain('## 交接班（值班交接四要素，中断/交接前必须更新）')
       expect(notes).toContain('- 船位（已完成）：')
       expect(notes).toContain('- 航向（当前步骤）：')

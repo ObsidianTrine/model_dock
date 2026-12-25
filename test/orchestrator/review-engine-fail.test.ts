@@ -36,7 +36,7 @@ describe('orchestrator review > 引擎故障快速落 blocked', () => {
       expect(failed).toMatchObject({ backend: 'mock', exitCode: 1 })
       expect(readCard(repo.root, 'blocked', 'rev-fail')).toBeTruthy()
       // 事故调查包归档（与 worker stuck 同等处置）
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'logs', 'rev-fail', 'incident.md'))).toBe(true)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'logs', 'rev-fail', 'incident.md'))).toBe(true)
     } finally {
       repo.cleanup()
     }

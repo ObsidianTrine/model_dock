@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
-import { listCards, queueRoot } from '../../.agents/scripts/orchestrator/queue.mjs'
+import { listCards, queueRoot } from '../../.dockmaster/scripts/orchestrator/queue.mjs'
 import { mkRepo, runOrch } from './helpers.js'
 
 const AP_ON = {
@@ -21,7 +21,7 @@ const AP_OFF = {
 
 /** 预置 brief（meta+brief+可选 verdict）：提案经 ORCH_MOCK_PLANNER_RESEARCH 直接引用，跳过派调研（sail.test 同款）。 */
 function plantBrief(repo: string, id: string, verdict: Record<string, unknown> | null): void {
-  const dir = path.join(repo, '.agents', 'orchestrator', 'research', id)
+  const dir = path.join(repo, '.dockmaster', 'state', 'research', id)
   fs.mkdirSync(dir, { recursive: true })
   fs.writeFileSync(
     path.join(dir, 'meta.json'),
@@ -54,11 +54,11 @@ function verdictFixture(internalDecision: string, claims: Array<Record<string, u
 }
 
 function specDir(repo: string, id = 'planner-mock-task'): string {
-  return path.join(repo, '.agents', 'orchestrator', 'specs', id)
+  return path.join(repo, '.dockmaster', 'state', 'specs', id)
 }
 
 function researchDir(repo: string): string {
-  return path.join(repo, '.agents', 'orchestrator', 'research')
+  return path.join(repo, '.dockmaster', 'state', 'research')
 }
 
 describe('orchestrator upstream.autoPipeline > watch（autopilot 开时）', () => {
@@ -76,9 +76,9 @@ describe('orchestrator upstream.autoPipeline > watch（autopilot 开时）', () 
       expect(fs.existsSync(path.join(specDir(repo.root), 'requirements.md'))).toBe(true)
       expect(fs.existsSync(path.join(specDir(repo.root), 'tasks.md'))).toBe(true)
       // 提案 research 字段被盖成 brief id；提案本体不进队列（feature 永不自动提交）
-      const draft = fs.readFileSync(path.join(repo.root, '.agents', 'orchestrator', 'drafts', 'planner-mock-task.md'), 'utf8')
+      const draft = fs.readFileSync(path.join(repo.root, '.dockmaster', 'state', 'drafts', 'planner-mock-task.md'), 'utf8')
       expect(draft).toMatch(/research: mock-planner/)
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'queue', 'pending', 'planner-mock-task.md'))).toBe(false)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'queue', 'pending', 'planner-mock-task.md'))).toBe(false)
       // specAutoBuild 拆出的卡经同周期 drain 推进（mock worker 附带 spec 进度文件超出
       // files_hint → purityOutside 挡自动合并，落 awaiting-human 等人工——分级闸门兜底语义）
       const awaiting = listCards(queueRoot(repo.root), 'awaiting-human')
@@ -98,7 +98,7 @@ describe('orchestrator upstream.autoPipeline > watch（autopilot 开时）', () 
       expect(out.stdout).toContain('已达 --max-cycles 2')
       expect(fs.existsSync(researchDir(repo.root))).toBe(false)
       expect(fs.existsSync(specDir(repo.root))).toBe(false)
-      const draft = fs.readFileSync(path.join(repo.root, '.agents', 'orchestrator', 'drafts', 'planner-mock-task.md'), 'utf8')
+      const draft = fs.readFileSync(path.join(repo.root, '.dockmaster', 'state', 'drafts', 'planner-mock-task.md'), 'utf8')
       expect(draft).toMatch(/research: todo/)
       for (const s of ['pending', 'merged', 'awaiting-human']) expect(listCards(queueRoot(repo.root), s)).toEqual([])
     } finally {
@@ -115,13 +115,13 @@ describe('orchestrator upstream.autoPipeline > watch（autopilot 开时）', () 
       // 周期 1 新提案被闸门拦下；周期 2 复查名单重建（新提案 0、复查 1）再次零配额跳过
       expect(out.stdout).toContain('新提案 1 张、复查 0 张')
       expect(out.stdout).toContain('新提案 0 张、复查 1 张')
-      const events = fs.readFileSync(path.join(repo.root, '.agents', 'orchestrator', 'logs', 'sail', 'events.jsonl'), 'utf8')
+      const events = fs.readFileSync(path.join(repo.root, '.dockmaster', 'state', 'logs', 'sail', 'events.jsonl'), 'utf8')
       expect(events.match(/"type":"research_verdict_blocked"/g)?.length).toBe(2)
       // spec 不落盘；调研零配额消耗（research/ 只有预置 brief，无新会话产物）
       expect(fs.existsSync(specDir(repo.root))).toBe(false)
       expect(fs.readdirSync(researchDir(repo.root))).toEqual(['mock-planner'])
       // 单 brief verdict 闸门按事件留痕（不盖 research_status 永久留痕——改判后即可放行）
-      const draft = fs.readFileSync(path.join(repo.root, '.agents', 'orchestrator', 'drafts', 'planner-mock-task.md'), 'utf8')
+      const draft = fs.readFileSync(path.join(repo.root, '.dockmaster', 'state', 'drafts', 'planner-mock-task.md'), 'utf8')
       expect(draft).not.toMatch(/research_status/)
     } finally {
       repo.cleanup()
@@ -144,7 +144,7 @@ describe('orchestrator upstream.autoPipeline > nightly --plan', () => {
       expect(out.stdout).toContain('上游管线: 调研 1')
       expect(out.stdout).toContain('自动拆卡 2')
       // 提案本体不进队列（feature 永不自动提交，nightly --auto 的 hardZone 过滤不受影响）
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'queue', 'pending', 'planner-mock-task.md'))).toBe(false)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'queue', 'pending', 'planner-mock-task.md'))).toBe(false)
     } finally {
       repo.cleanup()
     }
@@ -160,7 +160,7 @@ describe('orchestrator upstream.autoPipeline > nightly --plan', () => {
       expect(fs.existsSync(researchDir(repo.root))).toBe(false)
       expect(fs.existsSync(specDir(repo.root))).toBe(false)
       expect(listCards(queueRoot(repo.root), 'pending')).toEqual([])
-      const draft = fs.readFileSync(path.join(repo.root, '.agents', 'orchestrator', 'drafts', 'planner-mock-task.md'), 'utf8')
+      const draft = fs.readFileSync(path.join(repo.root, '.dockmaster', 'state', 'drafts', 'planner-mock-task.md'), 'utf8')
       expect(draft).toMatch(/research: todo/)
     } finally {
       repo.cleanup()

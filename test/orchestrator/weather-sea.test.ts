@@ -22,9 +22,9 @@ import {
   readFleetEvents,
   resetSeaSnapshotCache,
   seaSnapshotFromMetricsJson,
-} from '../../.agents/scripts/orchestrator/weather.mjs'
-import { gatewayLogsDir } from '../../.agents/scripts/orchestrator/reconcile.mjs'
-import { toIsoLocal } from '../../.agents/scripts/orchestrator/events.mjs'
+} from '../../.dockmaster/scripts/orchestrator/weather.mjs'
+import { gatewayLogsDir } from '../../.dockmaster/scripts/orchestrator/reconcile.mjs'
+import { toIsoLocal } from '../../.dockmaster/scripts/orchestrator/events.mjs'
 
 beforeEach(() => resetSeaSnapshotCache())
 afterAll(() => resetSeaSnapshotCache())

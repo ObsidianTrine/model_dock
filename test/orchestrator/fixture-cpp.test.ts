@@ -12,9 +12,9 @@
 import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
-import { hasCodeExt, pathUnderRoots } from '../../.agents/scripts/orchestrator/layout.mjs'
-import { loadWorkflowConfig } from '../../.agents/scripts/workflow-config.mjs'
-import { evaluateBranchEdit, isDocFile } from '../../.agents/scripts/policy.mjs'
+import { hasCodeExt, pathUnderRoots } from '../../.dockmaster/scripts/orchestrator/layout.mjs'
+import { loadWorkflowConfig } from '../../.dockmaster/scripts/workflow-config.mjs'
+import { evaluateBranchEdit, isDocFile } from '../../.dockmaster/scripts/policy.mjs'
 import { cardText, eventsOf, mkRepo, readCard, runOrch } from './helpers.js'
 
 /** C++ 形态 layout：CMake/meson 双构建文件 + src/ 源根（缺省）+ tests/ 测试根 */

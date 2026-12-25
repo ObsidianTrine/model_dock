@@ -1,5 +1,5 @@
 {
-  "file": "../../.agents/scripts/orchestrator/prompt.mjs",
+  "file": "../../.dockmaster/scripts/orchestrator/prompt.mjs",
   "countAtLeast": [
     { "pattern": "### 门禁摘要（哪个 gate、按什么标准失败）", "atLeast": 1 },
     { "pattern": "### 首个错误（测试输出第一条 FAIL/AssertionError 及其上下文，非末尾堆栈）", "atLeast": 1 },

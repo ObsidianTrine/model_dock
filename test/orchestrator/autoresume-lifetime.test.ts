@@ -13,7 +13,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { cardText } from './helpers.js'
-import { parseCard, queueRoot, ensureQueue } from '../../.agents/scripts/orchestrator/queue.mjs'
+import { parseCard, queueRoot, ensureQueue } from '../../.dockmaster/scripts/orchestrator/queue.mjs'
 import {
   AUTO_RESUME_COUNT_KEY,
   DEFAULT_MAX_PER_CARD,
@@ -25,10 +25,10 @@ import {
   pickOrphanResumeCandidates,
   scanBlockedCards,
   withAutoResumedAt,
-} from '../../.agents/scripts/orchestrator/autoresume.mjs'
-import { normalizeSignalHashes } from '../../.agents/scripts/orchestrator/eventfilter.mjs'
-import { runScan } from '../../.agents/scripts/orchestrator/scan.mjs'
-import { loadWorkflowConfig } from '../../.agents/scripts/workflow-config.mjs'
+} from '../../.dockmaster/scripts/orchestrator/autoresume.mjs'
+import { normalizeSignalHashes } from '../../.dockmaster/scripts/orchestrator/eventfilter.mjs'
+import { runScan } from '../../.dockmaster/scripts/orchestrator/scan.mjs'
+import { loadWorkflowConfig } from '../../.dockmaster/scripts/workflow-config.mjs'
 
 const HOUR = 60 * 60 * 1000
 const NOW = Date.parse('2026-11-02T12:00:00+08:00')
@@ -220,8 +220,8 @@ describe('orchestrator autoresume lifetime > lifetimeCapRejections 去重口径'
 describe('orchestrator autoresume lifetime > workflow.json autoResume.maxPerCard 解析', () => {
   function fixture(workflow: Record<string, unknown>): string {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wfcfg-arlc-'))
-    fs.mkdirSync(path.join(dir, '.agents'), { recursive: true })
-    fs.writeFileSync(path.join(dir, '.agents', 'workflow.json'), JSON.stringify(workflow))
+    fs.mkdirSync(path.join(dir, '.dockmaster'), { recursive: true })
+    fs.writeFileSync(path.join(dir, '.dockmaster', 'workflow.json'), JSON.stringify(workflow))
     return dir
   }
 
@@ -237,7 +237,7 @@ describe('orchestrator autoresume lifetime > workflow.json autoResume.maxPerCard
   it('非法值回落缺省 3 并 console.warn；键缺失静默沿用缺省', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const dir = fixture({ autoResume: { maxPerCard: 0 } })
-    const wfPath = path.join(dir, '.agents', 'workflow.json')
+    const wfPath = path.join(dir, '.dockmaster', 'workflow.json')
     try {
       expect(loadWorkflowConfig(dir).autoResume.maxPerCard).toBe(3)
       expect(warn.mock.calls.some((c) => String(c[0]).includes('maxPerCard'))).toBe(true)
@@ -274,7 +274,7 @@ describe('orchestrator autoresume lifetime > signal_hashes 写侧归一', () => 
       fs.writeFileSync(path.join(src, 'a.ts'), '// TODO: 归一验证\nexport {}\n')
       const out = await runScan(repo, { todo: true })
       expect(out.created).toHaveLength(1)
-      const text = fs.readFileSync(path.join(repo, '.agents', 'orchestrator', 'drafts', `${out.created[0]}.md`), 'utf8')
+      const text = fs.readFileSync(path.join(repo, '.dockmaster', 'state', 'drafts', `${out.created[0]}.md`), 'utf8')
       const m = /^signal_hashes: \[([^\]]*)\]$/m.exec(text)
       expect(m).not.toBeNull()
       const hashes = String(m?.[1]).split(',').map((h) => h.trim()).filter(Boolean)

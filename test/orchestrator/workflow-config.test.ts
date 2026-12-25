@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { displayProjectName, expandHome, gatewayDisplayName, isNpmFamily, loadWorkflowConfig, releaseHatches, resolveTestCmd, workflowConfigPath } from '../../.agents/scripts/workflow-config.mjs'
+import { displayProjectName, expandHome, gatewayDisplayName, isNpmFamily, loadWorkflowConfig, releaseHatches, resolveTestCmd, workflowConfigPath } from '../../.dockmaster/scripts/workflow-config.mjs'
 
 describe('workflow-config > 脚本锚定（hook 场景）', () => {
   it('无 repoRoot 参数 → 读 .agents 自身仓库的 workflow.json（本仓库已配置红线）', () => {
@@ -29,12 +29,12 @@ describe('workflow-config > 脚本锚定（hook 场景）', () => {
 })
 
 describe('workflow-config > repoRoot 锚定（orchestrator / 临时仓库场景）', () => {
-  it('显式 repoRoot → 读 <repoRoot>/.agents/workflow.json', () => {
+  it('显式 repoRoot → 读 <repoRoot>/.dockmaster/workflow.json', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wfcfg-'))
     try {
-      fs.mkdirSync(path.join(dir, '.agents'))
+      fs.mkdirSync(path.join(dir, '.dockmaster'))
       fs.writeFileSync(
-        path.join(dir, '.agents', 'workflow.json'),
+        path.join(dir, '.dockmaster', 'workflow.json'),
         JSON.stringify({ baseBranch: 'trunk', testCmd: 'cargo test', protectedPorts: ['7000'] }),
       )
       const cfg = loadWorkflowConfig(dir)
@@ -68,8 +68,8 @@ describe('workflow-config > repoRoot 锚定（orchestrator / 临时仓库场景�
   it('JSON 损坏 → 抛可操作报错（阻断启动）', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wfcfg-bad-'))
     try {
-      fs.mkdirSync(path.join(dir, '.agents'))
-      fs.writeFileSync(path.join(dir, '.agents', 'workflow.json'), '{ not json')
+      fs.mkdirSync(path.join(dir, '.dockmaster'))
+      fs.writeFileSync(path.join(dir, '.dockmaster', 'workflow.json'), '{ not json')
       expect(() => loadWorkflowConfig(dir)).toThrowError(/不是合法 JSON/)
     } finally {
       fs.rmSync(dir, { recursive: true, force: true })
@@ -79,10 +79,10 @@ describe('workflow-config > repoRoot 锚定（orchestrator / 临时仓库场景�
   it('envPrefix 非法值回落 AGENTS', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wfcfg-env-'))
     try {
-      fs.mkdirSync(path.join(dir, '.agents'))
-      fs.writeFileSync(path.join(dir, '.agents', 'workflow.json'), JSON.stringify({ envPrefix: '1 bad name' }))
+      fs.mkdirSync(path.join(dir, '.dockmaster'))
+      fs.writeFileSync(path.join(dir, '.dockmaster', 'workflow.json'), JSON.stringify({ envPrefix: '1 bad name' }))
       expect(loadWorkflowConfig(dir).envPrefix).toBe('AGENTS')
-      fs.writeFileSync(path.join(dir, '.agents', 'workflow.json'), JSON.stringify({ envPrefix: 'MYTEAM' }))
+      fs.writeFileSync(path.join(dir, '.dockmaster', 'workflow.json'), JSON.stringify({ envPrefix: 'MYTEAM' }))
       expect(loadWorkflowConfig(dir).envPrefix).toBe('MYTEAM')
     } finally {
       fs.rmSync(dir, { recursive: true, force: true })
@@ -94,10 +94,10 @@ describe('workflow-config > baseBranches（多基准分支保护）', () => {
   it('显式清单解析；缺省空数组（回落 main+baseBranch 推导）', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wfcfg-bb-'))
     try {
-      fs.mkdirSync(path.join(dir, '.agents'))
-      fs.writeFileSync(path.join(dir, '.agents', 'workflow.json'), JSON.stringify({ baseBranches: ['develop', 'master'] }))
+      fs.mkdirSync(path.join(dir, '.dockmaster'))
+      fs.writeFileSync(path.join(dir, '.dockmaster', 'workflow.json'), JSON.stringify({ baseBranches: ['develop', 'master'] }))
       expect(loadWorkflowConfig(dir).baseBranches).toEqual(['develop', 'master'])
-      fs.writeFileSync(path.join(dir, '.agents', 'workflow.json'), JSON.stringify({}))
+      fs.writeFileSync(path.join(dir, '.dockmaster', 'workflow.json'), JSON.stringify({}))
       expect(loadWorkflowConfig(dir).baseBranches).toEqual([])
     } finally {
       fs.rmSync(dir, { recursive: true, force: true })
@@ -108,8 +108,8 @@ describe('workflow-config > baseBranches（多基准分支保护）', () => {
 describe('workflow-config > 可移植性派生字段（projectName/listenCommandNames/scheduleId/gatewayLogDir/version）', () => {
   function fixture(workflow: Record<string, unknown>, opts?: { packageJson?: Record<string, unknown> | null }): string {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wfcfg-port-'))
-    fs.mkdirSync(path.join(dir, '.agents'), { recursive: true })
-    fs.writeFileSync(path.join(dir, '.agents', 'workflow.json'), JSON.stringify(workflow))
+    fs.mkdirSync(path.join(dir, '.dockmaster'), { recursive: true })
+    fs.writeFileSync(path.join(dir, '.dockmaster', 'workflow.json'), JSON.stringify(workflow))
     if (opts?.packageJson !== null) {
       fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify(opts?.packageJson ?? { name: 'my-app' }))
     }
@@ -120,7 +120,7 @@ describe('workflow-config > 可移植性派生字段（projectName/listenCommand
     const dir = fixture({ projectName: 'My App' })
     try {
       expect(loadWorkflowConfig(dir).projectName).toBe('My App')
-      fs.writeFileSync(path.join(dir, '.agents', 'workflow.json'), JSON.stringify({}))
+      fs.writeFileSync(path.join(dir, '.dockmaster', 'workflow.json'), JSON.stringify({}))
       expect(loadWorkflowConfig(dir).projectName).toBe('my-app') // package.json name
       fs.rmSync(path.join(dir, 'package.json'))
       expect(loadWorkflowConfig(dir).projectName).toBe(path.basename(dir)) // 目录名兜底
@@ -172,7 +172,7 @@ describe('workflow-config > 可移植性派生字段（projectName/listenCommand
       expect(cfg.driftThreshold).toBe(0.3)
       expect(cfg.reviewMaxTurns).toBe(50)
       // 非法值回落：threshold 必须 0<v≤1、maxTurns 必须正整数（漂移监控不可经配置关闭）
-      const wfPath = path.join(dir, '.agents', 'workflow.json')
+      const wfPath = path.join(dir, '.dockmaster', 'workflow.json')
       fs.writeFileSync(wfPath, JSON.stringify({ driftThreshold: 0, reviewMaxTurns: -1 }))
       expect(loadWorkflowConfig(dir).driftThreshold).toBe(0.2)
       expect(loadWorkflowConfig(dir).reviewMaxTurns).toBe(30)
@@ -205,8 +205,8 @@ describe('workflow-config > 可移植性派生字段（projectName/listenCommand
 describe('workflow-config > watchdog（LLM 进展看门狗，observe/actuate 双档）', () => {
   function fixture(workflow: Record<string, unknown>): string {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wfcfg-wd-'))
-    fs.mkdirSync(path.join(dir, '.agents'), { recursive: true })
-    fs.writeFileSync(path.join(dir, '.agents', 'workflow.json'), JSON.stringify(workflow))
+    fs.mkdirSync(path.join(dir, '.dockmaster'), { recursive: true })
+    fs.writeFileSync(path.join(dir, '.dockmaster', 'workflow.json'), JSON.stringify(workflow))
     return dir
   }
 
@@ -235,7 +235,7 @@ describe('workflow-config > watchdog（LLM 进展看门狗，observe/actuate 双
   it('非法值回落缺省并 console.warn 告警（可操作文案）', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const dir = fixture({ watchdog: 'banana' })
-    const wfPath = path.join(dir, '.agents', 'workflow.json')
+    const wfPath = path.join(dir, '.dockmaster', 'workflow.json')
     try {
       expect(loadWorkflowConfig(dir).watchdog).toEqual({ mode: 'observe', everyTurns: 20, model: null })
       expect(String(warn.mock.calls[0]?.[0])).toContain('watchdog')
@@ -281,8 +281,8 @@ describe('workflow-config > propose（舰队反馈开关，缺省关）', () => 
   function cfgOf(obj: Record<string, unknown>) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wfcfg-propose-'))
     try {
-      fs.mkdirSync(path.join(dir, '.agents'))
-      fs.writeFileSync(path.join(dir, '.agents', 'workflow.json'), JSON.stringify(obj))
+      fs.mkdirSync(path.join(dir, '.dockmaster'))
+      fs.writeFileSync(path.join(dir, '.dockmaster', 'workflow.json'), JSON.stringify(obj))
       return loadWorkflowConfig(dir)
     } finally {
       fs.rmSync(dir, { recursive: true, force: true })
@@ -324,8 +324,8 @@ describe('workflow-config > weatherHold（风暴闸，含 upstream 上游海况�
   function cfgOf(obj: Record<string, unknown>) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wfcfg-wh-'))
     try {
-      fs.mkdirSync(path.join(dir, '.agents'))
-      fs.writeFileSync(path.join(dir, '.agents', 'workflow.json'), JSON.stringify(obj))
+      fs.mkdirSync(path.join(dir, '.dockmaster'))
+      fs.writeFileSync(path.join(dir, '.dockmaster', 'workflow.json'), JSON.stringify(obj))
       return loadWorkflowConfig(dir)
     } finally {
       fs.rmSync(dir, { recursive: true, force: true })
@@ -369,8 +369,8 @@ describe('workflow-config > upstream（上游管线：specAutoBuild 预授权档
   function cfgOf(obj: Record<string, unknown>) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wfcfg-upstream-'))
     try {
-      fs.mkdirSync(path.join(dir, '.agents'))
-      fs.writeFileSync(path.join(dir, '.agents', 'workflow.json'), JSON.stringify(obj))
+      fs.mkdirSync(path.join(dir, '.dockmaster'))
+      fs.writeFileSync(path.join(dir, '.dockmaster', 'workflow.json'), JSON.stringify(obj))
       return loadWorkflowConfig(dir)
     } finally {
       fs.rmSync(dir, { recursive: true, force: true })
@@ -435,8 +435,8 @@ describe('workflow-config > upstream（上游管线：specAutoBuild 预授权档
 describe('workflow-config > spec（工业级设计开关 spec.industrialDesign，缺省关）', () => {
   function cfgOf(obj: Record<string, unknown>) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wfcfg-spec-'))
-    fs.mkdirSync(path.join(dir, '.agents'), { recursive: true })
-    fs.writeFileSync(path.join(dir, '.agents', 'workflow.json'), JSON.stringify(obj))
+    fs.mkdirSync(path.join(dir, '.dockmaster'), { recursive: true })
+    fs.writeFileSync(path.join(dir, '.dockmaster', 'workflow.json'), JSON.stringify(obj))
     try {
       return loadWorkflowConfig(dir)
     } finally {
@@ -466,8 +466,8 @@ describe('workflow-config > spec（工业级设计开关 spec.industrialDesign�
 describe('workflow-config > B11 常量收口新键（gateTimeoutMinutes/retryWaitBaseMs/scheduling/drift 告警）', () => {
   function fixture(workflow: Record<string, unknown>): string {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wfcfg-b11-'))
-    fs.mkdirSync(path.join(dir, '.agents'), { recursive: true })
-    fs.writeFileSync(path.join(dir, '.agents', 'workflow.json'), JSON.stringify(workflow))
+    fs.mkdirSync(path.join(dir, '.dockmaster'), { recursive: true })
+    fs.writeFileSync(path.join(dir, '.dockmaster', 'workflow.json'), JSON.stringify(workflow))
     return dir
   }
 
@@ -563,7 +563,7 @@ describe('workflow-config > B11 常量收口新键（gateTimeoutMinutes/retryWai
   })
 
   it('PROMPT_FILE_THRESHOLD_CHARS = 20000（D17 大 prompt 落文件阈值，低于 zcode argv 30k 上限）', async () => {
-    const mod = await import('../../.agents/scripts/workflow-config.mjs')
+    const mod = await import('../../.dockmaster/scripts/workflow-config.mjs')
     expect(mod.PROMPT_FILE_THRESHOLD_CHARS).toBe(20_000)
   })
 })
@@ -572,8 +572,8 @@ describe('workflow-config > configGuard / draftsGc / scanAutoFix（B7/B9/B10 新
   function cfgOf(obj: Record<string, unknown>) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wfcfg-guard-'))
     try {
-      fs.mkdirSync(path.join(dir, '.agents'))
-      fs.writeFileSync(path.join(dir, '.agents', 'workflow.json'), JSON.stringify(obj))
+      fs.mkdirSync(path.join(dir, '.dockmaster'))
+      fs.writeFileSync(path.join(dir, '.dockmaster', 'workflow.json'), JSON.stringify(obj))
       return loadWorkflowConfig(dir)
     } finally {
       fs.rmSync(dir, { recursive: true, force: true })
@@ -641,8 +641,8 @@ describe('workflow-config > research.notify（调研/复核判定推送开关，
   function cfgOf(research: Record<string, unknown>) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wfcfg-rnotify-'))
     try {
-      fs.mkdirSync(path.join(dir, '.agents'))
-      fs.writeFileSync(path.join(dir, '.agents', 'workflow.json'), JSON.stringify({ research }))
+      fs.mkdirSync(path.join(dir, '.dockmaster'))
+      fs.writeFileSync(path.join(dir, '.dockmaster', 'workflow.json'), JSON.stringify({ research }))
       return loadWorkflowConfig(dir)
     } finally {
       fs.rmSync(dir, { recursive: true, force: true })
@@ -688,8 +688,8 @@ describe('workflow-config > 本仓 workflow.json 文件卫生', () => {
 describe('workflow-config > obs（网关观测适配器契约，卡 4 可移植收口）+ release.sectionLang', () => {
   function fixture2(workflow: Record<string, unknown>): string {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wfcfg-obs-'))
-    fs.mkdirSync(path.join(dir, '.agents'), { recursive: true })
-    fs.writeFileSync(path.join(dir, '.agents', 'workflow.json'), JSON.stringify(workflow))
+    fs.mkdirSync(path.join(dir, '.dockmaster'), { recursive: true })
+    fs.writeFileSync(path.join(dir, '.dockmaster', 'workflow.json'), JSON.stringify(workflow))
     return dir
   }
 
@@ -799,8 +799,8 @@ describe('workflow-config > obs（网关观测适配器契约，卡 4 可移植�
 describe('workflow-config > 未知顶层键告警（拼写错误防线，2026-11-05 审查项）', () => {
   function writeCfg(obj: Record<string, unknown>) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wfcfg-unknown-'))
-    fs.mkdirSync(path.join(dir, '.agents'))
-    fs.writeFileSync(path.join(dir, '.agents', 'workflow.json'), JSON.stringify(obj))
+    fs.mkdirSync(path.join(dir, '.dockmaster'))
+    fs.writeFileSync(path.join(dir, '.dockmaster', 'workflow.json'), JSON.stringify(obj))
     return dir
   }
 

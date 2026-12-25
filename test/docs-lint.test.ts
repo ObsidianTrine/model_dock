@@ -4,8 +4,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-// 对外文档规范门禁（docs-lint）：把 .agents/conventions/docs-writing.md 与
-// .agents/workflows/docs-sync.md 两份规范 checklist 里的**可机检项**变成 CI 红灯，防文档规范回潮。
+// 对外文档规范门禁（docs-lint）：把 .dockmaster/conventions/docs-writing.md 与
+// .dockmaster/workflows/docs-sync.md 两份规范 checklist 里的**可机检项**变成 CI 红灯，防文档规范回潮。
 // 规则只消费这两份既有约定，不新造规范；每条规则上方注明「为什么」与规范出处。
 //
 // 【显式留人工的不可机检项】（docs-writing「自检清单」/ docs-sync checklist 其余条目）：

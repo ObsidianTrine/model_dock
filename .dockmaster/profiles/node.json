@@ -1,0 +1,25 @@
+{
+  "id": "node",
+  "title": "Node / TypeScript",
+  "detect": { "any": ["package.json"] },
+  "layout": {
+    "codeRoots": ["src/"],
+    "testRoots": ["test/", "tests/"],
+    "docRoots": ["docs/"],
+    "codeExts": [".ts", ".mts", ".cts", ".js", ".mjs", ".cjs", ".jsx", ".tsx"],
+    "commentSyntax": ["//"]
+  },
+  "commands": {
+    "testCmd": null,
+    "testCmdL0": null,
+    "setupCmd": null,
+    "buildCmd": null,
+    "lintCmd": null,
+    "typecheckCmd": null
+  },
+  "securityScan": { "cmd": null, "format": "npm-audit" },
+  "corePaths": ["package.json", "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lockb", "tsconfig.json"],
+  "releasePaths": [".github/workflows/", "scripts/build/"],
+  "productPaths": ["src/"],
+  "notes": ["testCmd/setupCmd/buildCmd 由 package.json scripts 与 lockfile 在 init 时探测；画像不臆造命令。"]
+}

@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { writeBrief, writeBriefAuto } from '../../.agents/scripts/orchestrator/research.mjs'
+import { writeBrief, writeBriefAuto } from '../../.dockmaster/scripts/orchestrator/research.mjs'
 import { mkRepo, runOrch, tryOrch } from './helpers.js'
 
 function tmpRoot(): string {
@@ -42,12 +42,12 @@ describe('orchestrator research-robust > writeBriefAuto（P1-④）', () => {
       const second = writeBriefAuto(root, { id: 'dup-probe', title: 't2', question: 'q2', backend: 'mock', body: BRIEF_BODY })
       expect(second.id).toBe('dup-probe-2')
       expect(fs.existsSync(path.join(second.dir, 'brief.md'))).toBe(true)
-      expect(fs.existsSync(path.join(root, '.agents/orchestrator/research/dup-probe/brief.md'))).toBe(true)
-      expect(fs.existsSync(path.join(root, '.agents/orchestrator/research/dup-probe-2/brief.md'))).toBe(true)
+      expect(fs.existsSync(path.join(root, '.dockmaster/state/research/dup-probe/brief.md'))).toBe(true)
+      expect(fs.existsSync(path.join(root, '.dockmaster/state/research/dup-probe-2/brief.md'))).toBe(true)
       const third = writeBriefAuto(root, { id: 'dup-probe', title: 't3', body: BRIEF_BODY })
       expect(third.id).toBe('dup-probe-3')
       // meta 各归各：回读校验 meta.id 与落盘 id 一致（回执契约）
-      const meta2 = JSON.parse(fs.readFileSync(path.join(root, '.agents/orchestrator/research/dup-probe-2/meta.json'), 'utf8'))
+      const meta2 = JSON.parse(fs.readFileSync(path.join(root, '.dockmaster/state/research/dup-probe-2/meta.json'), 'utf8'))
       expect(meta2.id).toBe('dup-probe-2')
       expect(meta2.title).toBe('t2')
     } finally {
@@ -75,7 +75,7 @@ describe('orchestrator research-robust > research 会话 e2e（mock）', () => {
     const repo = mkRepo()
     try {
       const q = 'research id collision probe'
-      const base = path.join(repo.root, '.agents', 'orchestrator', 'research')
+      const base = path.join(repo.root, '.dockmaster', 'state', 'research')
       const first = runOrch(repo.root, `research "${q}" --backend mock`)
       expect(first.stdout).toContain('--from-brief research-id-collision-probe')
       expect(fs.existsSync(path.join(base, 'research-id-collision-probe', 'brief.md'))).toBe(true)

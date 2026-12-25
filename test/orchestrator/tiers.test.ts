@@ -6,10 +6,10 @@ import http from 'node:http'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { loadWorkflowConfig } from '../../.agents/scripts/workflow-config.mjs'
-import { validateCard } from '../../.agents/scripts/orchestrator/queue.mjs'
-import { normalizeTierName, resolveTier, tierDisplayName, tierEnvPatch, validateTierModel } from '../../.agents/scripts/orchestrator/tiers.mjs'
-import { writeWorkerSettings } from '../../.agents/scripts/orchestrator/backends/claude-headless.mjs'
+import { loadWorkflowConfig } from '../../.dockmaster/scripts/workflow-config.mjs'
+import { validateCard } from '../../.dockmaster/scripts/orchestrator/queue.mjs'
+import { normalizeTierName, resolveTier, tierDisplayName, tierEnvPatch, validateTierModel } from '../../.dockmaster/scripts/orchestrator/tiers.mjs'
+import { writeWorkerSettings } from '../../.dockmaster/scripts/orchestrator/backends/claude-headless.mjs'
 import { spawn } from 'node:child_process'
 import { cardText, mkRepo, runOrch, tryOrch, eventsOf } from './helpers.js'
 
@@ -121,7 +121,7 @@ describe('tiers > 配置解析与卡校验', () => {
   it('workflow.json tiers 解析：合法保留、坏形状丢弃、缺省空表', () => {
     const repo = mkRepo()
     try {
-      const p = path.join(repo.root, '.agents', 'workflow.json')
+      const p = path.join(repo.root, '.dockmaster', 'workflow.json')
       fs.writeFileSync(p, JSON.stringify({ baseBranch: 'develop', testCmd: 'x', tiers: { heavy: { tokenEnv: 'T' }, bad: 'nope', 'Bad-Key': {} } }))
       const cfg = loadWorkflowConfig(repo.root)
       expect(cfg.tiers.heavy).toMatchObject({ tokenEnv: 'T' })
@@ -171,7 +171,7 @@ describe('tiers > run 端到端（mock）', () => {
     const repo = mkRepo()
     try {
       fs.writeFileSync(
-        path.join(repo.root, '.agents', 'workflow.json'),
+        path.join(repo.root, '.dockmaster', 'workflow.json'),
         JSON.stringify({
           baseBranch: 'develop',
           testCmd: 'node -e "process.exit(0)"',
@@ -201,7 +201,7 @@ describe('tiers > run 端到端（mock）', () => {
     const repo = mkRepo({ workerBackend: 'zcode-headless' })
     try {
       fs.writeFileSync(
-        path.join(repo.root, '.agents', 'workflow.json'),
+        path.join(repo.root, '.dockmaster', 'workflow.json'),
         JSON.stringify({
           baseBranch: 'develop',
           testCmd: 'node -e "process.exit(0)"',
@@ -230,7 +230,7 @@ describe('tiers > run 端到端（mock）', () => {
     const repo = mkRepo()
     try {
       fs.writeFileSync(
-        path.join(repo.root, '.agents', 'workflow.json'),
+        path.join(repo.root, '.dockmaster', 'workflow.json'),
         JSON.stringify({
           baseBranch: 'develop',
           testCmd: 'node -e "process.exit(0)"',
@@ -260,7 +260,7 @@ describe('tiers > run 端到端（mock）', () => {
 
 import { createGatewayServer } from '../../src/gateway/server.js'
 import { buildRuntime } from '../../src/gateway/state.js'
-import { discoverGatewayState, tierTagNames, validateTierViaGateway } from '../../.agents/scripts/orchestrator/tiers.mjs'
+import { discoverGatewayState, tierTagNames, validateTierViaGateway } from '../../.dockmaster/scripts/orchestrator/tiers.mjs'
 import { OBS_FIXTURE } from './helpers.js'
 import { readCard } from './helpers.js'
 import { fakeHome } from '../helpers.js'
@@ -431,7 +431,7 @@ describe('tiers > 网关权威校验端到端（gatewayAdmin: true，独立进�
     const gw = await startTierStub({ ok: true, harness: 'tier-worker', profile: 'plain', provider: 'A', tier: null, models: [], tier_profiles: { 'ahead-4': ['heavy'] } })
     const repo = mkRepo()
     try {
-      fs.writeFileSync(path.join(repo.root, '.agents', 'workflow.json'), tierWorkflow(true))
+      fs.writeFileSync(path.join(repo.root, '.dockmaster', 'workflow.json'), tierWorkflow(true))
       submitTierCard(repo.root)
       const out = tryOrch(repo.root, 'run test-task --backend mock', { ...RUN_ENV, ORCH_GATEWAY_BASE: gw.base })
       expect(out.status).toBe(1)
@@ -452,7 +452,7 @@ describe('tiers > 网关权威校验端到端（gatewayAdmin: true，独立进�
     const gw = await startTierStub({ ok: true, harness: 'tier-worker', profile: 'heavy', provider: 'A', tier: 'ahead-4', models: ['flagship-x'], tier_profiles: { 'ahead-4': ['heavy'] } })
     const repo = mkRepo()
     try {
-      fs.writeFileSync(path.join(repo.root, '.agents', 'workflow.json'), tierWorkflow(true))
+      fs.writeFileSync(path.join(repo.root, '.dockmaster', 'workflow.json'), tierWorkflow(true))
       submitTierCard(repo.root)
       const out = runOrch(repo.root, 'run test-task --backend mock', { ...RUN_ENV, ORCH_GATEWAY_BASE: gw.base })
       expect(out.stdout).toContain('tier 网关校验')
@@ -468,7 +468,7 @@ describe('tiers > 网关权威校验端到端（gatewayAdmin: true，独立进�
     const gw = await startTierStub({ ok: true, harness: 'tier-worker', profile: 'plain', provider: 'A', tier: null, models: [], tier_profiles: { 'ahead-4': ['heavy'] } })
     const repo = mkRepo()
     try {
-      fs.writeFileSync(path.join(repo.root, '.agents', 'workflow.json'), tierWorkflow(false))
+      fs.writeFileSync(path.join(repo.root, '.dockmaster', 'workflow.json'), tierWorkflow(false))
       submitTierCard(repo.root)
       const out = runOrch(repo.root, 'run test-task --backend mock', { ...RUN_ENV, ORCH_GATEWAY_BASE: gw.base }) // env 在，但 optIn 关 → 不发请求
       expect(out.stdout + out.stderr).not.toContain('权威校验失败')

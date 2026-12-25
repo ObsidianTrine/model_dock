@@ -1,5 +1,5 @@
 {
-  "file": "../../.agents/scripts/policy.mjs",
+  "file": "../../.dockmaster/scripts/policy.mjs",
   "countAtLeast": [
     { "pattern": "export function hitsCoreOrRelease\\(changedFiles, cfg\\)", "atLeast": 1 },
     { "pattern": "const isCorePathHit = \\(f, core\\) => core\\.includes\\(f\\)", "atLeast": 1 },

@@ -5,10 +5,10 @@ import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { resolveBackendName, getBackend } from '../../.agents/scripts/orchestrator/backends/claude-headless.mjs'
-import { mockBackend } from '../../.agents/scripts/orchestrator/backends/mock.mjs'
-import { RESULT_MARKER } from '../../.agents/scripts/orchestrator/prompt.mjs'
-import { readEvents } from '../../.agents/scripts/orchestrator/events.mjs'
+import { resolveBackendName, getBackend } from '../../.dockmaster/scripts/orchestrator/backends/claude-headless.mjs'
+import { mockBackend } from '../../.dockmaster/scripts/orchestrator/backends/mock.mjs'
+import { RESULT_MARKER } from '../../.dockmaster/scripts/orchestrator/prompt.mjs'
+import { readEvents } from '../../.dockmaster/scripts/orchestrator/events.mjs'
 import { mkRepo } from './helpers.js'
 
 describe('backend 缺省回落（resolveBackendName）', () => {
@@ -22,7 +22,7 @@ describe('backend 缺省回落（resolveBackendName）', () => {
   it('run 场景沿用任务上次会话的后端（retry/resume 不换引擎）', () => {
     const repo = mkRepo()
     try {
-      const qdir = path.join(repo.root, '.agents', 'orchestrator', 'logs', 't1')
+      const qdir = path.join(repo.root, '.dockmaster', 'state', 'logs', 't1')
       fs.mkdirSync(qdir, { recursive: true })
       fs.writeFileSync(path.join(qdir, 'events.jsonl'), JSON.stringify({ type: 'worker_spawned', backend: 'mock' }) + '\n')
       expect(resolveBackendName({}, qdir, readEvents)).toEqual({ name: 'mock', inherited: true })
@@ -36,7 +36,7 @@ describe('backend 缺省回落（resolveBackendName）', () => {
   it('append-only 下沿用最后一次 worker_spawned（两次运行后 resume 不静默切回最初引擎）', () => {
     const repo = mkRepo()
     try {
-      const qdir = path.join(repo.root, '.agents', 'orchestrator', 'logs', 't2')
+      const qdir = path.join(repo.root, '.dockmaster', 'state', 'logs', 't2')
       fs.mkdirSync(qdir, { recursive: true })
       // 模拟两次运行：第一次 mock，第二次 claude-headless——resume 必须沿用最后者
       fs.writeFileSync(
@@ -58,7 +58,7 @@ describe('backend 缺省回落（resolveBackendName）', () => {
   it('异构互审后 retry 不误沿用 reviewer 引擎（role=reviewer 的 spawn 不参与沿用）', () => {
     const repo = mkRepo()
     try {
-      const qdir = path.join(repo.root, '.agents', 'orchestrator', 'logs', 't-reviewer')
+      const qdir = path.join(repo.root, '.dockmaster', 'state', 'logs', 't-reviewer')
       fs.mkdirSync(qdir, { recursive: true })
       // worker=zcode-headless 跑完 → reviewer=claude-headless 审查完：retry 必须仍沿用 zcode-headless
       fs.writeFileSync(

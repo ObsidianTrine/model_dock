@@ -10,10 +10,10 @@ import { format } from 'node:util'
 // 进程内直调入口（runOrchInproc 用）：orchestrator 主入口 + 可注入致命出口 + 仓库根定位。
 // 直调后 orchestrator.mjs 及其 30 个子模块成为全进程共享单例（vitest isolate:false 单池），
 // 因此 runOrchInproc 文档注释立规：禁止对 orchestrator.* 做 vi.mock。
-import { main as orchMain, setFatalExit, findRepoRoot as orchFindRepoRoot } from '../../.agents/scripts/orchestrator.mjs'
+import { main as orchMain, setFatalExit, findRepoRoot as orchFindRepoRoot } from '../../.dockmaster/scripts/orchestrator.mjs'
 // 跨平台进程树终止（编排器自带工具，熔断/孤儿清理同款）：rmRfRetry 的 EPERM 补杀复用，
 // 不在测试侧重写 taskkill /T /F 逻辑（Windows 无信号语义，杀树走系统工具是仓库既有约定）。
-import { killTree } from '../../.agents/scripts/orchestrator/kill-tree.mjs'
+import { killTree } from '../../.dockmaster/scripts/orchestrator/kill-tree.mjs'
 
 const WORKTREE_ROOT = path.resolve(process.cwd()) // vitest 的 cwd = 仓库根（worktree 内）
 
@@ -37,7 +37,7 @@ export const OBS_FIXTURE = {
   displayName: 'ModelDock',
 } as const
 
-// mkRepo 的 .agents/scripts 模板缓存（预研 B1，docs/archive/test-orch-inproc-presearch.md §六）：
+// mkRepo 的 .dockmaster/scripts 模板缓存（预研 B1，docs/archive/test-orch-inproc-presearch.md §六）：
 // B1 估全量套件 mkRepo 332 次 × cpSync ≈ 12s 花在从 WORKTREE_ROOT 反复读同一份源树上。
 // 改为每进程只从 WORKTREE_ROOT 构建一次模板目录（os.tmpdir() 下，按 WORKTREE_ROOT 键控的
 // 惰性单例），之后每仓库 cpSync 从模板复制——CI 上 /tmp 常为 tmpfs（内存盘读源，免磁盘
@@ -50,7 +50,7 @@ function getScriptsTemplate(): string {
   const cached = scriptsTemplates.get(WORKTREE_ROOT)
   if (cached) return cached
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orch-scripts-tpl-'))
-  fs.cpSync(path.join(WORKTREE_ROOT, '.agents', 'scripts'), path.join(dir, 'scripts'), { recursive: true })
+  fs.cpSync(path.join(WORKTREE_ROOT, '.dockmaster', 'scripts'), path.join(dir, 'scripts'), { recursive: true })
   scriptsTemplates.set(WORKTREE_ROOT, dir)
   process.once('exit', () => {
     for (const d of scriptsTemplates.values()) {
@@ -91,11 +91,11 @@ export function mkRepo(opts?: {
 
   // 真实工具链整目录复制进来：零依赖、可移植（.agents 设计即如此）。
   // 必须含 orchestrator.mjs 及其全部子模块——drain 的 run 子进程按
-  // repoRoot/.agents/scripts/orchestrator.mjs 解析，缺文件会退码 1 而任务不动，
+  // repoRoot/.dockmaster/scripts/orchestrator.mjs 解析，缺文件会退码 1 而任务不动，
   // pickNextCard 下轮再选中它 → 死循环（实测踩中）。
   // 复制源走上方模板缓存（预研 B1：332 次 × 36ms ≈ 12s 收益），每仓库仍是独立完整副本。
-  fs.mkdirSync(path.join(root, '.agents', 'workflows'), { recursive: true })
-  fs.cpSync(path.join(getScriptsTemplate(), 'scripts'), path.join(root, '.agents', 'scripts'), { recursive: true })
+  fs.mkdirSync(path.join(root, '.dockmaster', 'workflows'), { recursive: true })
+  fs.cpSync(path.join(getScriptsTemplate(), 'scripts'), path.join(root, '.dockmaster', 'scripts'), { recursive: true })
   const workflow: Record<string, unknown> = {
     baseBranch,
     testCmd: opts?.testCmd ?? 'node -e "process.exit(0)"',
@@ -118,8 +118,8 @@ export function mkRepo(opts?: {
   }
   if (opts?.uiCheckCmd) workflow.uiCheckCmd = opts.uiCheckCmd
   if (opts?.workerBackend) workflow.worker = { backend: opts.workerBackend }
-  fs.writeFileSync(path.join(root, '.agents', 'workflow.json'), JSON.stringify(workflow))
-  fs.writeFileSync(path.join(root, '.agents', 'workflows', 'feature-branch.md'), '# feature-branch（stub）\n\n测试占位。')
+  fs.writeFileSync(path.join(root, '.dockmaster', 'workflow.json'), JSON.stringify(workflow))
+  fs.writeFileSync(path.join(root, '.dockmaster', 'workflows', 'feature-branch.md'), '# feature-branch（stub）\n\n测试占位。')
   fs.writeFileSync(
     path.join(root, 'AGENTS.md'),
     '# 测试仓库 AGENTS\n\n最小约定：路径走 paths、写盘走 atomicWrite、端口 8687/8890 红线。\n',
@@ -135,9 +135,9 @@ export function mkRepo(opts?: {
     fs.mkdirSync(path.dirname(abs), { recursive: true })
     fs.writeFileSync(abs, text)
   }
-  // .agents/worktrees/ 与真实仓库的 .gitignore 对齐：漏了它，任何对主仓库的 add -A
+  // .dockmaster/worktrees/ 与真实仓库的 .gitignore 对齐：漏了它，任何对主仓库的 add -A
   // 都会把 task worktree 当 embedded git repo 收进提交（gitlink），finish 的脏检查随即误报
-  fs.writeFileSync(path.join(root, '.gitignore'), 'node_modules/\n.agents/worktrees/\n.agents/orchestrator/queue/\n.agents/orchestrator/logs/\n.agents/orchestrator/push-review/\n')
+  fs.writeFileSync(path.join(root, '.gitignore'), 'node_modules/\n.dockmaster/worktrees/\n.dockmaster/state/queue/\n.dockmaster/state/logs/\n.dockmaster/state/push-review/\n')
   g('add -A')
   g('commit -m init')
   return { root, cleanup: () => rmRfRetry(root) }
@@ -236,7 +236,7 @@ export function runOrch(
   args: string,
   env: Record<string, string> = {},
 ): { status: number; stdout: string; stderr: string } {
-  const orch = path.join(WORKTREE_ROOT, '.agents', 'scripts', 'orchestrator.mjs')
+  const orch = path.join(WORKTREE_ROOT, '.dockmaster', 'scripts', 'orchestrator.mjs')
   const r = execSync(`node "${orch}" ${args}`, {
     cwd: repo,
     encoding: 'utf8',
@@ -297,7 +297,7 @@ export async function runOrchInproc(
   env: Record<string, string> = {},
 ): Promise<{ status: number; stdout: string; stderr: string }> {
   // 防御断言（预研 §五-1）：main(io.cwd) 的仓库根解析若漏参数化，会回落 vitest cwd
-  // （主/工作仓库），submit/run 将写穿真实 .agents/orchestrator/queue/。repo 本身是
+  // （主/工作仓库），submit/run 将写穿真实 .dockmaster/state/queue/。repo 本身是
   // git 根（mkRepo git init），正常必解析为 repo 自身且 ≠ vitest cwd。
   const resolved = path.resolve(orchFindRepoRoot(repo))
   if (resolved !== path.resolve(repo) || resolved === WORKTREE_ROOT) {
@@ -398,7 +398,7 @@ export function runDrainWithoutNode(repo: string, args: string[], timeoutMs = 12
   if (process.platform !== 'win32') {
     try { fs.chmodSync(copyPath, 0o755) } catch { /* copyFileSync 通常已保留 mode；失败也照样试跑 */ }
   }
-  const orch = path.join(WORKTREE_ROOT, '.agents', 'scripts', 'orchestrator.mjs')
+  const orch = path.join(WORKTREE_ROOT, '.dockmaster', 'scripts', 'orchestrator.mjs')
   try {
     const r = spawnSync(copyPath, [orch, ...args], {
       cwd: repo,
@@ -415,11 +415,11 @@ export function runDrainWithoutNode(repo: string, args: string[], timeoutMs = 12
 }
 
 export function readCard(repo: string, state: string, id: string): string {
-  return fs.readFileSync(path.join(repo, '.agents', 'orchestrator', 'queue', state, `${id}.md`), 'utf8')
+  return fs.readFileSync(path.join(repo, '.dockmaster', 'state', 'queue', state, `${id}.md`), 'utf8')
 }
 
 export function eventsOf(repo: string, id: string): Array<Record<string, unknown>> {
-  const f = path.join(repo, '.agents', 'orchestrator', 'logs', id, 'events.jsonl')
+  const f = path.join(repo, '.dockmaster', 'state', 'logs', id, 'events.jsonl')
   if (!fs.existsSync(f)) return []
   return fs
     .readFileSync(f, 'utf8')

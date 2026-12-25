@@ -3,7 +3,7 @@
 // 字段（tokens/sessionMax）保留兼容；旧事件无拆分字段时 billable 退化为旧口径。
 
 import { describe, expect, it, vi } from 'vitest'
-import { Budget, billableTokens } from '../../.agents/scripts/orchestrator/budget.mjs'
+import { Budget, billableTokens } from '../../.dockmaster/scripts/orchestrator/budget.mjs'
 
 function mkCard(maxTokens: number) {
   return { meta: { budget: { max_tokens: maxTokens, max_wall_minutes: 10 } } }

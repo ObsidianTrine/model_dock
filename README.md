@@ -1,7 +1,7 @@
 # ModelDock
 
 **简体中文** ｜ [English](docs/en/README.md)
-<!-- i18n-slot：新增语言时在上一行末尾追加链接（如 ｜ [日本語](docs/ja/README.md)），约定见 .agents/conventions/docs-writing.md -->
+<!-- i18n-slot：新增语言时在上一行末尾追加链接（如 ｜ [日本語](docs/ja/README.md)），约定见 .dockmaster/conventions/docs-writing.md -->
 
 [![test](https://github.com/ObsidianTrine/model_dock/actions/workflows/test.yml/badge.svg)](https://github.com/ObsidianTrine/model_dock/actions/workflows/test.yml)
 [![Release](https://img.shields.io/github/v/release/ObsidianTrine/model_dock)](https://github.com/ObsidianTrine/model_dock/releases)
@@ -153,7 +153,7 @@ modeldock uninstall             # 卸载程序（配置与密钥保留）；--pu
 | [换电脑与多机同步](docs/guide/multi-machine-sync.md) | 同步盘接入新电脑的完整步骤与排错 |
 | [云端部署](docs/guide/deploy-cloud.md) | 自建云端同步中枢 runbook，手机单页管理所有设备 |
 | [设计文档](docs/design/hld.md) | 架构、ADR、威胁模型（高层设计 hld.md + 特性详设 design-*.md） |
-| [AI 自治流水线指南](.agents/docs/ai-pipeline-guide.md) | 从一句话意图到发版提案：任务卡进、合并出，贡献者派活的全部用法 |
+| [AI 自治流水线指南](.dockmaster/docs/ai-pipeline-guide.md) | 从一句话意图到发版提案：任务卡进、合并出，贡献者派活的全部用法 |
 | [CI 机器人](docs/ops/ci-bots.md) | GitHub Actions 分层 PR 审查与 Dependabot 的设置与用途（维护者） |
 | [AI 审查体系](docs/ops/ai-review-system.md) | 分层代码审查的设计与运维：每层拦什么、如何持续改进 |
 | [设计偏差台账](docs/ops/design-deviations.md) | 超出 / 偏离原设计交付的能力对账（维护者） |
@@ -166,7 +166,7 @@ modeldock uninstall             # 卸载程序（配置与密钥保留）；--pu
 
 ## 参与贡献
 
-仓库内置 **Dockmaster（坞长）自治编排**：贡献者一句话（`/dockmaster 让 agent 做 X`）即可派活，坞长自动拆任务、后台执行、跑测试门禁并合并结果。操作手册见 [Dockmaster 调度台](.agents/workflows/orchestrator.md)（入口速查 + 按场景拆分的 runbook）。
+仓库内置 **Dockmaster（坞长）自治编排**：贡献者一句话（`/dockmaster 让 agent 做 X`）即可派活，坞长自动拆任务、后台执行、跑测试门禁并合并结果。操作手册见 [Dockmaster 调度台](.dockmaster/workflows/orchestrator.md)（入口速查 + 按场景拆分的 runbook）。
 
 欢迎提 [Issue](https://github.com/ObsidianTrine/model_dock/issues) 反馈问题与建议；使用问题可到 [Discussions](https://github.com/ObsidianTrine/model_dock/discussions) 提问交流。提交 PR 前请先读[贡献指南](CONTRIBUTING.md)与 [AGENTS.md](AGENTS.md)（工程约定与硬性约束），并确保 `npm test` 全绿。
 

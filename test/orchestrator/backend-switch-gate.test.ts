@@ -33,7 +33,7 @@ describe('后端切换人工闸门', () => {
     const repo = mkRepo({ workerBackend: 'zcode-headless' })
     try {
       submitCard(repo.root, 'gate2')
-      const qdir = path.join(repo.root, '.agents', 'orchestrator', 'logs', 'gate2')
+      const qdir = path.join(repo.root, '.dockmaster', 'state', 'logs', 'gate2')
       fs.mkdirSync(qdir, { recursive: true })
       fs.writeFileSync(path.join(qdir, 'events.jsonl'), JSON.stringify({ type: 'worker_spawned', backend: 'claude-headless' }) + '\n')
       const r = tryOrch(repo.root, 'run gate2')

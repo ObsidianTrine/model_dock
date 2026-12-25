@@ -1,7 +1,7 @@
 # ModelDock Usage Guide
 
 **English** ｜ [简体中文](../../guide/usage.md)
-<!-- i18n-slot: append new-language links on the line above; convention: .agents/conventions/docs-writing.md -->
+<!-- i18n-slot: append new-language links on the line above; convention: .dockmaster/conventions/docs-writing.md -->
 
 > In one line: collect the base_url + key of every AI harness (Claude Code / ZCode / dsh / Codex / …) into ModelDock; each harness points at the local gateway once, and from then on switching providers or model mappings is one command, effective immediately.
 

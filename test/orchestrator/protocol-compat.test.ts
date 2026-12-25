@@ -21,10 +21,10 @@ import {
   decideDispatchForRun,
   precheckProtocolCompat,
   protocolCompatVerdict,
-} from '../../.agents/scripts/orchestrator/dispatch.mjs'
-import { fetchFleetState } from '../../.agents/scripts/orchestrator/fleet.mjs'
-import { resetAvailabilityCache } from '../../.agents/scripts/orchestrator/availability.mjs'
-import { resetSeaSnapshotCache } from '../../.agents/scripts/orchestrator/weather.mjs'
+} from '../../.dockmaster/scripts/orchestrator/dispatch.mjs'
+import { fetchFleetState } from '../../.dockmaster/scripts/orchestrator/fleet.mjs'
+import { resetAvailabilityCache } from '../../.dockmaster/scripts/orchestrator/availability.mjs'
+import { resetSeaSnapshotCache } from '../../.dockmaster/scripts/orchestrator/weather.mjs'
 import { eventsOf } from './helpers.js'
 import { OBS_FIXTURE } from './helpers.js'
 import { fakeHome } from '../helpers.js'
@@ -225,9 +225,9 @@ describe('protocol-compat > precheckProtocolCompat（fail-open 矩阵，零网�
 function makeRepo(id: string): { root: string; card: string } {
   const root = tmpDir('orch-proto-repo-')
   for (const state of ['pending', 'blocked']) {
-    fs.mkdirSync(path.join(root, '.agents', 'orchestrator', 'queue', state), { recursive: true })
+    fs.mkdirSync(path.join(root, '.dockmaster', 'state', 'queue', state), { recursive: true })
   }
-  const card = path.join(root, '.agents', 'orchestrator', 'queue', 'pending', `${id}.md`)
+  const card = path.join(root, '.dockmaster', 'state', 'queue', 'pending', `${id}.md`)
   fs.writeFileSync(card, '---\nid: ' + id + '\n---\n\n# 目标\n测试\n')
   return { root, card }
 }
@@ -281,7 +281,7 @@ describe('protocol-compat > decideDispatchForRun 接线', () => {
       expect(exitCode).toBe(0) // 干净退出 run 子进程
       expect(decision.backend).toBe('claude-headless') // 决策本身不受预检影响
       expect(fs.existsSync(repo.card)).toBe(false) // pending 卡已迁走
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'queue', 'blocked', 'proto-hold.md'))).toBe(true)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'queue', 'blocked', 'proto-hold.md'))).toBe(true)
       const events = eventsOf(repo.root, 'proto-hold')
       const held = events.find((e) => e.type === 'dispatch_held')
       expect(held).toMatchObject({

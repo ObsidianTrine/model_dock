@@ -5,8 +5,8 @@ import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { computeScore, orderKey, keyLess } from '../../.agents/scripts/orchestrator/score.mjs'
-import { validateCard, pickNextCard, ensureQueue, cardPath, queueRoot } from '../../.agents/scripts/orchestrator/queue.mjs'
+import { computeScore, orderKey, keyLess } from '../../.dockmaster/scripts/orchestrator/score.mjs'
+import { validateCard, pickNextCard, ensureQueue, cardPath, queueRoot } from '../../.dockmaster/scripts/orchestrator/queue.mjs'
 import { cardText } from './helpers.js'
 
 describe('orchestrator score > 纯规则评分', () => {

@@ -180,7 +180,7 @@ export const UI_JS_WIRING = `  document.querySelectorAll('.close-btn').forEach(f
   if (pkgPwIc) pkgPwIc.innerHTML = icon('eye', 14)
   var shareCopyIc = document.getElementById('shareCopyIc')
   if (shareCopyIc) shareCopyIc.innerHTML = icon('copy', 14)
-  /* pillSwitch：状态行开关（kit 组件，见 .agents/conventions/ui-kit.md）。
+  /* pillSwitch：状态行开关（kit 组件，见 .dockmaster/conventions/ui-kit.md）。
      视觉 = 原 pill（.ptext 内嵌文案 + 可选 caret）；主体与 caret 是两个真实按钮（各自可 Tab）。
      封装四个历史坑：① 文案写内嵌 .ptext（直写根 textContent 会冲掉 caret）
      ② 唯一 set({on,busy,open}) 写入口（轮询重绘与回调共用，避免回灌旧值）

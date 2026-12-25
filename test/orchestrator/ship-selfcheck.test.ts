@@ -10,7 +10,7 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 // fileURLToPath 而非 .pathname：win32 下 URL pathname 产出 '/D:/...' 带前导斜杠，spawnSync ENOENT 空输出（远程机 ubuntu 腿测不出）
-  const scriptPath = fileURLToPath(new URL('../../.agents/scripts/ship-selfcheck.mjs', import.meta.url))
+  const scriptPath = fileURLToPath(new URL('../../.dockmaster/scripts/ship-selfcheck.mjs', import.meta.url))
 
 function run(list: Record<string, unknown>, html: string) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'selfcheck-'))

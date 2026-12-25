@@ -4,8 +4,8 @@
 // 并行分区互斥（hintsOverlap）的保守粗口径是特性不是 bug，单测仍在 parallel.test.ts。
 
 import { describe, expect, it } from 'vitest'
-import { hintsIntersectExact } from '../../.agents/scripts/policy.mjs'
-import { pilotageReason } from '../../.agents/scripts/orchestrator.mjs'
+import { hintsIntersectExact } from '../../.dockmaster/scripts/policy.mjs'
+import { pilotageReason } from '../../.dockmaster/scripts/orchestrator.mjs'
 
 // 与生产 workflow.json 同构：corePaths 全文件条目，releasePaths 混目录前缀与文件
 const CFG = {

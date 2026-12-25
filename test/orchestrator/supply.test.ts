@@ -11,7 +11,7 @@ import { AddressInfo } from 'node:net'
 import os from 'node:os'
 import { spawn } from 'node:child_process'
 import { describe, expect, it } from 'vitest'
-import { Budget } from '../../.agents/scripts/orchestrator/budget.mjs'
+import { Budget } from '../../.dockmaster/scripts/orchestrator/budget.mjs'
 import {
   MEASURED_FUEL_POLL_MS,
   RENEW_TIMEOUT_MS,
@@ -24,8 +24,8 @@ import {
   providerWaterline,
   renewTaskHarness,
   startMeasuredFuelPoller,
-} from '../../.agents/scripts/orchestrator/supply.mjs'
-import { appendEvent, readEvents } from '../../.agents/scripts/orchestrator/events.mjs'
+} from '../../.dockmaster/scripts/orchestrator/supply.mjs'
+import { appendEvent, readEvents } from '../../.dockmaster/scripts/orchestrator/events.mjs'
 import { eventsOf, mkRepo, runOrch, cardText, OBS_FIXTURE } from './helpers.js'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -751,7 +751,7 @@ server.listen(0, '127.0.0.1', () => console.log('PORT:' + server.address().port)
   }
 
   function fleetEvents(root: string): Array<Record<string, unknown>> {
-    const f = path.join(root, '.agents', 'orchestrator', 'logs', 'fleet.jsonl')
+    const f = path.join(root, '.dockmaster', 'state', 'logs', 'fleet.jsonl')
     if (!fs.existsSync(f)) return []
     return fs
       .readFileSync(f, 'utf8')

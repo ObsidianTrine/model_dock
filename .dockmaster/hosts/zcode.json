@@ -1,0 +1,27 @@
+{
+  "$comment": [
+    "ZCode 的 hook 注册真源（结构与 Claude 不同：多一层 hooks.events）。",
+    "本仓默认不跟踪 .zcode/（宿主应用会接管改写该文件），host-sync auto 模式按 detect 跳过；",
+    "启用 ZCode 的项目跑 node .dockmaster/scripts/host-sync.mjs --host zcode 生成本地 .zcode/config.json。",
+    "Bash|PowerShell 那条是编排器自治会话的红线（policy-zcode），与 guard-base 覆盖面互补。",
+    "生效时机：hook 配置在**会话启动时**加载——注册后当前会话不生效（2026-12-16 实证：注册后",
+    "本会话 PreToolUse 执行 0 条），新开会话即生效（model_dock 同款口径实证可用）。",
+    "guard-base 逻辑经合成事件验证健全（develop 改代码文件 exit 2、纯文档 exit 0）；",
+    "headless/机器级可靠通道仍是用户级 ~/.zcode/cli/config.json + ORCH_POLICY_ENFORCE 门控（见 policy-dispatch.mjs）。"
+  ],
+  "host": "zcode",
+  "detect": [".zcode"],
+  "file": ".zcode/config.json",
+  "eventPath": ["hooks", "events", "PreToolUse"],
+  "defaults": { "hooks.enabled": true },
+  "entries": [
+    {
+      "matcher": "Edit|Write|MultiEdit|NotebookEdit",
+      "hooks": [{ "type": "command", "command": "node .dockmaster/hooks/guard-base.mjs" }]
+    },
+    {
+      "matcher": "Bash|PowerShell",
+      "hooks": [{ "type": "command", "command": "node .dockmaster/hooks/policy-zcode.mjs" }]
+    }
+  ]
+}

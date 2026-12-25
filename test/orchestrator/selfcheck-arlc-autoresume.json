@@ -1,5 +1,5 @@
 {
-  "file": "../../.agents/scripts/orchestrator/autoresume.mjs",
+  "file": "../../.dockmaster/scripts/orchestrator/autoresume.mjs",
   "countEqual": [
     { "pattern": "export const DEFAULT_MAX_PER_CARD = 3", "equal": 1 },
     { "pattern": "export const AUTO_RESUME_COUNT_KEY = 'auto_resume_count'", "equal": 1 },

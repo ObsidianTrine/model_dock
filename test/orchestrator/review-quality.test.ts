@@ -13,7 +13,7 @@ function submitCard(repo: string, id: string, overrides: Record<string, unknown>
 
 /** 读决策留底（logs/<id>/decisions/review-*.json）：writeDecisionTrace 的 record = { ts, kind, input, output, parsed, meta }。 */
 function reviewDecisions(repo: string, id: string): Array<Record<string, unknown>> {
-  const dir = path.join(repo, '.agents', 'orchestrator', 'logs', id, 'decisions')
+  const dir = path.join(repo, '.dockmaster', 'state', 'logs', id, 'decisions')
   if (!fs.existsSync(dir)) return []
   return fs
     .readdirSync(dir)
@@ -129,7 +129,7 @@ describe('orchestrator 任务质量闸门 > submit 验收标准 L0 校验（②�
       expect(r.status).toBe(1)
       expect(r.stderr).toContain('L0 校验')
       expect(r.stderr).toContain('pytest tests/test_x.py') // 修复示例可操作（提示词已随 descriptor v2 泛化，断言跟随现文案）
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'queue', 'pending', 'weak-acc.md'))).toBe(false)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'queue', 'pending', 'weak-acc.md'))).toBe(false)
       const good = path.join(repo.root, 'card-good.md')
       fs.writeFileSync(good, cardText({ id: 'good-acc' }).replace('- 通过（npx vitest run 全绿）', '- npx vitest run test/a.test.ts 全绿'))
       runOrch(repo.root, `submit "${good}"`)

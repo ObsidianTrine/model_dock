@@ -17,8 +17,8 @@ import {
   listBriefs,
   rollupTopicVerdict,
   buildResearchMultiNotifyBody,
-} from '../../.agents/scripts/orchestrator/research.mjs'
-import { loadWorkflowConfig } from '../../.agents/scripts/workflow-config.mjs'
+} from '../../.dockmaster/scripts/orchestrator/research.mjs'
+import { loadWorkflowConfig } from '../../.dockmaster/scripts/workflow-config.mjs'
 import { mkRepo, runOrch, tryOrch } from './helpers.js'
 
 function tmpRoot(): string {
@@ -48,7 +48,7 @@ const CLAIM_BODY = [
 const SNAPSHOT_TEXT = 'url: https://a.com/rankings\n\n榜单页：DeepSeek V4.1 周下载 56.5T、份额 43.6%、GPT-6 与 Kimi K3.1 领跑'
 
 function researchBase(repo: string): string {
-  return path.join(repo, '.agents', 'orchestrator', 'research')
+  return path.join(repo, '.dockmaster', 'state', 'research')
 }
 
 function readTopicFile(repo: string, topicId: string): any {
@@ -144,8 +144,8 @@ describe('orchestrator research-multi > topic-id 与 rollup 纯函数', () => {
 describe('orchestrator research-multi > resolveResearch maxDims 校验', () => {
   function cfgWith(research: unknown): { root: string; cleanup: () => void } {
     const root = tmpRoot()
-    fs.mkdirSync(path.join(root, '.agents'), { recursive: true })
-    fs.writeFileSync(path.join(root, '.agents', 'workflow.json'), JSON.stringify({ baseBranch: 'develop', testCmd: 'node -e "process.exit(0)"', research }))
+    fs.mkdirSync(path.join(root, '.dockmaster'), { recursive: true })
+    fs.writeFileSync(path.join(root, '.dockmaster', 'workflow.json'), JSON.stringify({ baseBranch: 'develop', testCmd: 'node -e "process.exit(0)"', research }))
     return { root, cleanup: () => fs.rmSync(root, { recursive: true, force: true }) }
   }
 

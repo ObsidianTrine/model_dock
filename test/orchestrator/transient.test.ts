@@ -24,7 +24,7 @@ import {
   RETRY_WINDOW_MAX_MS,
   RETRY_WINDOW_MIN_MS,
   TRANSIENT_RE,
-} from '../../.agents/scripts/orchestrator/transient.mjs'
+} from '../../.dockmaster/scripts/orchestrator/transient.mjs'
 import { OBS_FIXTURE } from './helpers.js'
 
 const pad = (n: number, w = 2) => String(n).padStart(w, '0')

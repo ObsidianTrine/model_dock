@@ -1,0 +1,125 @@
+{
+  "name": "dockmaster",
+  "version": "1.0.0",
+  "descriptorVersion": 2,
+  "comment": "Dockmaster 引擎边界声明。engine = 随引擎分发、语言无关的通用工具链；project = 本仓自举项目的自有物（workflow.json 是描述符实例，门禁/目标/评测集/项目技能随项目走）。init upgrade/doctor 与本文件对账。layout 键声明四个平面的物理位置（layout v4：引擎整体住 .dockmaster/ 自有命名空间，契约根 + 引擎面只读 + project/ + state/；宿主自己的 .agents/ 引擎零主权，只投影技能），引擎代码只经 scripts/orchestrator/paths.mjs 读取。",
+  "engine": {
+    "code": [
+      ".dockmaster/scripts/orchestrator.mjs",
+      ".dockmaster/scripts/orchestrator/",
+      ".dockmaster/scripts/metrics.mjs",
+      ".dockmaster/scripts/metrics/",
+      ".dockmaster/scripts/skill-doctor.mjs",
+      ".dockmaster/scripts/ship-selfcheck.mjs",
+      ".dockmaster/scripts/feature-branch.mjs",
+      ".dockmaster/scripts/policy.mjs",
+      ".dockmaster/scripts/workflow-config.mjs",
+      ".dockmaster/scripts/init.mjs",
+      ".dockmaster/scripts/host-sync.mjs",
+      ".dockmaster/scripts/approval-listener.mjs",
+      ".dockmaster/scripts/discovery-eval.mjs",
+      ".dockmaster/scripts/fleet-console.mjs",
+      ".dockmaster/scripts/portability-lint.mjs",
+      ".dockmaster/scripts/reviewer-eval.mjs",
+      ".dockmaster/scripts/run-tests.mjs",
+      ".dockmaster/scripts/format-check.mjs",
+      ".dockmaster/scripts/lib/",
+      ".dockmaster/hooks/",
+      ".dockmaster/hosts/"
+    ],
+    "templates": [
+      ".dockmaster/profiles/",
+      ".dockmaster/templates/"
+    ],
+    "tests": [
+      ".dockmaster/tests/"
+    ],
+    "docs": [
+      ".dockmaster/workflows/feature-branch.md",
+      ".dockmaster/workflows/code-review.md",
+      ".dockmaster/workflows/docs-sync.md",
+      ".dockmaster/workflows/hotfix.md",
+      ".dockmaster/workflows/worktree-rescue.md",
+      ".dockmaster/workflows/orchestrator.md",
+      ".dockmaster/workflows/orch-loop.md",
+      ".dockmaster/workflows/orch-autonomy.md",
+      ".dockmaster/workflows/orch-supply.md",
+      ".dockmaster/workflows/orch-observe.md",
+      ".dockmaster/workflows/orch-ecosystem.md",
+      ".dockmaster/workflows/release.md",
+      ".dockmaster/conventions/spec-review.md",
+      ".dockmaster/skills/dockmaster/",
+      ".dockmaster/docs/ai-pipeline-guide.md",
+      ".dockmaster/docs/design-orchestrator.md",
+      ".dockmaster/docs/orchestrator-usage.md",
+      ".dockmaster/docs/research-verdict.md",
+      ".dockmaster/docs/portability.md",
+      ".dockmaster/docs/repo-layout.md",
+      ".dockmaster/docs/releasing.md",
+      ".dockmaster/workflow.schema.json",
+      ".dockmaster/reference/"
+    ]
+  },
+  "project": {
+    "config": [
+      ".dockmaster/workflow.json",
+      ".dockmaster/project/profiles/",
+      ".dockmaster/project/metrics.json",
+      ".dockmaster/project/rules.json"
+    ],
+    "code": [
+      ".dockmaster/project/gate/"
+    ],
+    "docs": [
+      ".dockmaster/project/goals.md",
+      ".dockmaster/project/TODOList.md",
+      ".dockmaster/project/incidents/",
+      ".dockmaster/project/research/",
+      ".dockmaster/project/memory/"
+    ],
+    "evals": [
+      ".dockmaster/project/evals/"
+    ]
+  },
+  "hosts": [
+    "claude",
+    "zcode",
+    "dsh"
+  ],
+  "layout": {
+    "version": 4,
+    "state": ".dockmaster/state",
+    "project": ".dockmaster/project",
+    "worktrees": ".dockmaster/worktrees",
+    "externalContracts": {
+      "collisionMarker": ".dockmaster/orchestrator/.orch-collision.flag"
+    }
+  },
+  "portabilityLint": {
+    "scope": [
+      ".dockmaster/scripts/",
+      ".dockmaster/hooks/"
+    ],
+    "baseline": ".dockmaster/portability-baseline.json",
+    "deriveFromConfig": [
+      "projectName",
+      "protectedPorts",
+      "obs.homeDir",
+      "knownIssuesDoc"
+    ],
+    "bannedPatterns": [],
+    "hardPatterns": [
+      {
+        "id": "legacy-agents-plane",
+        "pattern": "\\.agents/(scripts|hooks|hosts|profiles|templates|tests|docs|reference|conventions|workflows|project|state|worktrees|orchestrator)\\b",
+        "except": [],
+        "note": "layout v4 起引擎整体迁入 .dockmaster/ 自有命名空间；.agents/ 下除 skills 技能投影外全部是旧布局（v3）路径，引擎代码禁止回潮。技能投影目标 .agents/skills 不在封禁清单内（host-sync / init 的投影代码合法引用）。"
+      },
+      {
+        "id": "legacy-agents-join",
+        "pattern": "\\.agents['\"],\\s*['\"](?:scripts|hooks|hosts|profiles|templates|tests|docs|reference|conventions|workflows|project|state|worktrees|orchestrator)['\"]",
+        "except": []
+      }
+    ]
+  }
+}

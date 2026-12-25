@@ -1,5 +1,5 @@
 {
-  "file": "../../.agents/scripts/orchestrator/backends/mock.mjs",
+  "file": "../../.dockmaster/scripts/orchestrator/backends/mock.mjs",
   "countAtLeast": [
     { "pattern": "const explicitRole = typeof role === 'string'", "atLeast": 1 },
     { "pattern": "if \\(explicitRole !== null\\)", "atLeast": 1 },

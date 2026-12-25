@@ -13,14 +13,14 @@ import {
   parseCaseHeader,
   parseExpect,
   reviewDisciplineText,
-} from '../../.agents/scripts/reviewer-eval.mjs'
+} from '../../.dockmaster/scripts/reviewer-eval.mjs'
 
 const ROOT = process.cwd() // vitest cwd = 仓库根（worktree 内跑即 worktree 根）
-const CASES_DIR = path.join(ROOT, '.agents', 'review-evals', 'reviewer', 'cases')
-const SCRIPT = path.join(ROOT, '.agents', 'scripts', 'reviewer-eval.mjs')
+const CASES_DIR = path.join(ROOT, '.dockmaster', 'project', 'evals', 'review', 'reviewer', 'cases')
+const SCRIPT = path.join(ROOT, '.dockmaster', 'scripts', 'reviewer-eval.mjs')
 
 function reviewerEvalDirs(): number {
-  const logs = path.join(ROOT, '.agents', 'orchestrator', 'logs')
+  const logs = path.join(ROOT, '.dockmaster', 'state', 'logs')
   if (!fs.existsSync(logs)) return 0
   return fs.readdirSync(logs).filter((d) => d.startsWith('reviewer-eval-')).length
 }

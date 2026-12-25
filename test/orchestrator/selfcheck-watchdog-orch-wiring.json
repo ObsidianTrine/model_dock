@@ -1,5 +1,5 @@
 {
-  "file": "../../.agents/scripts/orchestrator.mjs",
+  "file": "../../.dockmaster/scripts/orchestrator.mjs",
   "countAtLeast": [
     { "pattern": "import \\{ createXteAlarm \\} from './orchestrator/xte\\.mjs'", "atLeast": 1 },
     { "pattern": "createXteAlarm\\(qdir, worktree, \\{ mode: cfg\\.watchdog\\.mode, log \\}\\)", "atLeast": 1 },

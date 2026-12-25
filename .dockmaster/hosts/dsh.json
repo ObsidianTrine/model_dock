@@ -1,0 +1,13 @@
+{
+  "$comment": [
+    "DSH 的 hook 不是 JSON 配置，而是 Cordis 插件（ctx.tools.guard）。本描述符声明插件目录与",
+    "探测标记；host-sync 只校验目录就绪，安装动作由 DSH 插件管理器完成（Plugins → Add plugin）。",
+    "裁决仍复用 .dockmaster/hooks/guard-base.mjs，策略只有一份。"
+  ],
+  "host": "dsh",
+  "type": "plugin-bundle",
+  "detect": [".dsh", "dsh.config.json"],
+  "source": ".dockmaster/hosts/dsh/branch-guard",
+  "install": "manual",
+  "installHint": "DSH → Plugins → Add plugin 选择 .dockmaster/hosts/dsh/branch-guard；安装后新会话生效"
+}

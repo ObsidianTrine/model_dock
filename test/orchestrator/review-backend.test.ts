@@ -8,9 +8,9 @@ import path from 'node:path'
 import {
   resolveReviewBackendName,
   getBackend,
-} from '../../.agents/scripts/orchestrator/backends/claude-headless.mjs'
-import { buildZcodeArgs, parseHeadlessJson, zcodeCliSpec } from '../../.agents/scripts/orchestrator/backends/zcode-headless.mjs'
-import { gateUiCheck } from '../../.agents/scripts/orchestrator/gates.mjs'
+} from '../../.dockmaster/scripts/orchestrator/backends/claude-headless.mjs'
+import { buildZcodeArgs, parseHeadlessJson, zcodeCliSpec } from '../../.dockmaster/scripts/orchestrator/backends/zcode-headless.mjs'
+import { gateUiCheck } from '../../.dockmaster/scripts/orchestrator/gates.mjs'
 import { cardText, eventsOf, mkRepo, readCard, runOrch, tryOrch } from './helpers.js'
 
 const probeOf = (map: Record<string, boolean>) => (name: string) => map[name] ?? true

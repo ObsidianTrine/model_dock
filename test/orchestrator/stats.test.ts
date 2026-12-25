@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
 import { cardText, mkRepo, runOrch, runOrchInproc } from './helpers.js'
-import { collectStatsSummary } from '../../.agents/scripts/orchestrator/stats.mjs'
+import { collectStatsSummary } from '../../.dockmaster/scripts/orchestrator/stats.mjs'
 
 async function submitCard(repo: string, id: string, overrides: Record<string, unknown> = {}) {
   const cardFile = path.join(repo, `card-${id}.md`)
@@ -86,7 +86,7 @@ describe('orchestrator stats > 聚合口径', () => {
       await submitCard(repo.root, 'st-ok')
       runOrch(repo.root, 'run st-ok --backend mock')
       // 事后把卡文件挪走（模拟 reconcile 场景外的残留日志）：stats 只读，行照出
-      fs.rmSync(path.join(repo.root, '.agents', 'orchestrator', 'queue', 'awaiting-human', 'st-ok.md'))
+      fs.rmSync(path.join(repo.root, '.dockmaster', 'state', 'queue', 'awaiting-human', 'st-ok.md'))
       const r = await runOrchInproc(repo.root, 'stats --json')
       const parsed = JSON.parse(r.stdout)
       expect(parsed.summary.tasks_started).toBe(1)
@@ -105,7 +105,7 @@ describe('orchestrator stats > 安全晴雨表（near_miss）', () => {
       await submitCard(repo.root, 'st-nm')
       // mock 瞬时故障：原地重试 3 次（10ms 退避）→ blocked（未产出结果块）→ VDR 归档
       runOrch(repo.root, 'run st-nm --backend mock', { ORCH_MOCK_TRANSIENT: '1', ORCH_RETRY_WAIT_MS: '10' })
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'logs', 'st-nm', 'incident.md'))).toBe(true)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'logs', 'st-nm', 'incident.md'))).toBe(true)
 
       const r = await runOrchInproc(repo.root, 'stats --days 7 --json')
       const parsed = JSON.parse(r.stdout)

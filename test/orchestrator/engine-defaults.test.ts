@@ -5,16 +5,16 @@
 import { describe, expect, it, vi } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
-import { buildClaudeArgs } from '../../.agents/scripts/orchestrator/backends/claude-headless.mjs'
-import { readDecisionTraces } from '../../.agents/scripts/orchestrator/trace.mjs'
-import { loadWorkflowConfig } from '../../.agents/scripts/workflow-config.mjs'
+import { buildClaudeArgs } from '../../.dockmaster/scripts/orchestrator/backends/claude-headless.mjs'
+import { readDecisionTraces } from '../../.dockmaster/scripts/orchestrator/trace.mjs'
+import { loadWorkflowConfig } from '../../.dockmaster/scripts/workflow-config.mjs'
 import { cardText, mkRepo, runOrch } from './helpers.js'
 
 describe('engine defaults > workflow.json worker/review 透传', () => {
   it('配置对象透传；缺省 null；形状坏回落 null', () => {
     const repo = mkRepo()
     try {
-      const cfgPath = path.join(repo.root, '.agents', 'workflow.json')
+      const cfgPath = path.join(repo.root, '.dockmaster', 'workflow.json')
       fs.writeFileSync(
         cfgPath,
         JSON.stringify({
@@ -41,7 +41,7 @@ describe('engine defaults > workflow.json worker/review 透传', () => {
   it('model 与 backend 不连坐：只配 model 不配 backend 也生效（引擎走既有缺省链/自动异构）', () => {
     const repo = mkRepo()
     try {
-      const cfgPath = path.join(repo.root, '.agents', 'workflow.json')
+      const cfgPath = path.join(repo.root, '.dockmaster', 'workflow.json')
       fs.writeFileSync(
         cfgPath,
         JSON.stringify({ baseBranch: 'develop', testCmd: 'x', worker: { model: 'sonnet' }, review: { model: 'opus' } }),
@@ -59,7 +59,7 @@ describe('engine defaults > workflow.json worker/review 透传', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const repo = mkRepo()
     try {
-      const cfgPath = path.join(repo.root, '.agents', 'workflow.json')
+      const cfgPath = path.join(repo.root, '.dockmaster', 'workflow.json')
       fs.writeFileSync(
         cfgPath,
         JSON.stringify({ baseBranch: 'develop', testCmd: 'x', review: { backend: 'mock', model: 42 } }),
@@ -101,7 +101,7 @@ describe('engine defaults > run 端到端（mock）', () => {
       runOrch(repo.root, `submit "${cardFile}"`)
       runOrch(repo.root, 'run engine-default-trace --backend mock --review-model opus')
       const events = fs
-        .readFileSync(path.join(repo.root, '.agents', 'orchestrator', 'logs', 'engine-default-trace', 'events.jsonl'), 'utf8')
+        .readFileSync(path.join(repo.root, '.dockmaster', 'state', 'logs', 'engine-default-trace', 'events.jsonl'), 'utf8')
         .split('\n')
         .filter(Boolean)
         .map((l) => JSON.parse(l))
@@ -117,7 +117,7 @@ describe('engine defaults > run 端到端（mock）', () => {
     const repo = mkRepo()
     try {
       fs.writeFileSync(
-        path.join(repo.root, '.agents', 'workflow.json'),
+        path.join(repo.root, '.dockmaster', 'workflow.json'),
         JSON.stringify({
           baseBranch: 'develop',
           testCmd: 'node -e "process.exit(0)"',
@@ -129,7 +129,7 @@ describe('engine defaults > run 端到端（mock）', () => {
       runOrch(repo.root, `submit "${cardFile}"`)
       runOrch(repo.root, 'run engine-cfg-trace --backend mock')
       const events = fs
-        .readFileSync(path.join(repo.root, '.agents', 'orchestrator', 'logs', 'engine-cfg-trace', 'events.jsonl'), 'utf8')
+        .readFileSync(path.join(repo.root, '.dockmaster', 'state', 'logs', 'engine-cfg-trace', 'events.jsonl'), 'utf8')
         .split('\n')
         .filter(Boolean)
         .map((l) => JSON.parse(l))
@@ -145,7 +145,7 @@ describe('engine defaults > run 端到端（mock）', () => {
     const repo = mkRepo()
     try {
       fs.writeFileSync(
-        path.join(repo.root, '.agents', 'workflow.json'),
+        path.join(repo.root, '.dockmaster', 'workflow.json'),
         JSON.stringify({
           baseBranch: 'develop',
           testCmd: 'node -e "process.exit(0)"',
@@ -157,7 +157,7 @@ describe('engine defaults > run 端到端（mock）', () => {
       runOrch(repo.root, `submit "${cardFile}"`)
       runOrch(repo.root, 'run engine-model-only --backend mock')
       const events = fs
-        .readFileSync(path.join(repo.root, '.agents', 'orchestrator', 'logs', 'engine-model-only', 'events.jsonl'), 'utf8')
+        .readFileSync(path.join(repo.root, '.dockmaster', 'state', 'logs', 'engine-model-only', 'events.jsonl'), 'utf8')
         .split('\n')
         .filter(Boolean)
         .map((l) => JSON.parse(l))
@@ -176,7 +176,7 @@ describe('engine defaults > run 端到端（mock）', () => {
     const repo = mkRepo()
     try {
       fs.writeFileSync(
-        path.join(repo.root, '.agents', 'workflow.json'),
+        path.join(repo.root, '.dockmaster', 'workflow.json'),
         JSON.stringify({
           baseBranch: 'develop',
           testCmd: 'node -e "process.exit(0)"',
@@ -188,7 +188,7 @@ describe('engine defaults > run 端到端（mock）', () => {
       runOrch(repo.root, `submit "${cardFile}"`)
       runOrch(repo.root, 'run engine-no-model --backend mock')
       const spawned = fs
-        .readFileSync(path.join(repo.root, '.agents', 'orchestrator', 'logs', 'engine-no-model', 'events.jsonl'), 'utf8')
+        .readFileSync(path.join(repo.root, '.dockmaster', 'state', 'logs', 'engine-no-model', 'events.jsonl'), 'utf8')
         .split('\n')
         .filter(Boolean)
         .map((l: string) => JSON.parse(l))

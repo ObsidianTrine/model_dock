@@ -1,7 +1,7 @@
 # Security Policy
 
 **English** ｜ [简体中文](../../SECURITY.md)
-<!-- i18n-slot: append new-language links on the line above; convention: .agents/conventions/docs-writing.md -->
+<!-- i18n-slot: append new-language links on the line above; convention: .dockmaster/conventions/docs-writing.md -->
 
 Thank you for helping make ModelDock safer. **Please do not report security vulnerabilities in public issues.**
 

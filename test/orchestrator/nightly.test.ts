@@ -5,9 +5,9 @@ import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
-import { listCards, queueRoot } from '../../.agents/scripts/orchestrator/queue.mjs'
-import { readNightlyState, writeNightlyState } from '../../.agents/scripts/orchestrator/nightly-state.mjs'
-import { buildNightlySummary } from '../../.agents/scripts/orchestrator/notify.mjs'
+import { listCards, queueRoot } from '../../.dockmaster/scripts/orchestrator/queue.mjs'
+import { readNightlyState, writeNightlyState } from '../../.dockmaster/scripts/orchestrator/nightly-state.mjs'
+import { buildNightlySummary } from '../../.dockmaster/scripts/orchestrator/notify.mjs'
 import { mkRepo, runOrch, cardText, type TestRepo } from './helpers.js'
 
 describe('orchestrator nightly > 巡检编排端到端', () => {
@@ -25,10 +25,10 @@ describe('orchestrator nightly > 巡检编排端到端', () => {
       expect(out.stdout).toContain('待调度（pending）: 0')
       const pending = listCards(queueRoot(repo.root), 'pending')
       expect(pending).toHaveLength(0)
-      const drafts = fs.readdirSync(path.join(repo.root, '.agents', 'orchestrator', 'drafts')).filter((f) => f.endsWith('.md'))
+      const drafts = fs.readdirSync(path.join(repo.root, '.dockmaster', 'state', 'drafts')).filter((f) => f.endsWith('.md'))
       expect(drafts).toHaveLength(1)
       // 提案是 scanner 产物：worker 未被拉起（无事件日志）
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'logs', drafts[0].replace(/\.md$/, '')))).toBe(false)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'logs', drafts[0].replace(/\.md$/, '')))).toBe(false)
     } finally {
       repo.cleanup()
     }
@@ -49,7 +49,7 @@ describe('orchestrator nightly > 巡检编排端到端', () => {
       const again = runOrch(repo.root, 'nightly --manual')
       expect(again.stdout).toContain('已存在，跳过')
       expect(listCards(queueRoot(repo.root), 'pending')).toHaveLength(0)
-      expect(fs.readdirSync(path.join(repo.root, '.agents', 'orchestrator', 'drafts')).filter((f) => f.endsWith('.md'))).toHaveLength(1)
+      expect(fs.readdirSync(path.join(repo.root, '.dockmaster', 'state', 'drafts')).filter((f) => f.endsWith('.md'))).toHaveLength(1)
     } finally {
       repo.cleanup()
     }
@@ -72,9 +72,9 @@ describe('orchestrator nightly > 巡检编排端到端', () => {
     try {
       const out = runOrch(repo.root, 'nightly --plan --backend mock')
       expect(out.stdout).toContain('nightly --plan → propose')
-      const drafts = fs.readdirSync(path.join(repo.root, '.agents', 'orchestrator', 'drafts')).filter((f) => f.endsWith('.md'))
+      const drafts = fs.readdirSync(path.join(repo.root, '.dockmaster', 'state', 'drafts')).filter((f) => f.endsWith('.md'))
       expect(drafts.some((f) => f.startsWith('planner-'))).toBe(true)
-      const proposal = fs.readFileSync(path.join(repo.root, '.agents', 'orchestrator', 'drafts', drafts.find((f) => f.startsWith('planner-'))!), 'utf8')
+      const proposal = fs.readFileSync(path.join(repo.root, '.dockmaster', 'state', 'drafts', drafts.find((f) => f.startsWith('planner-'))!), 'utf8')
       expect(proposal).not.toContain('proposal:') // 死字段已退役（P1-⑨ 字段卫生）
       expect(proposal).toContain('gate: L3')
       expect(out.stdout).toContain('批量 submit')
@@ -164,7 +164,7 @@ describe('orchestrator nightly > 幂等补跑（中断恢复 + 双跑防护）',
  *  机器提案在 --auto 选卡前清退——选卡候选必须是「新鲜」提案，写死日历日会随时间漂移
  *  撞上清退闸。 */
 function seedDraft(repo: TestRepo, id: string, overrides: Record<string, unknown>): void {
-  const dir = path.join(repo.root, '.agents', 'orchestrator', 'drafts')
+  const dir = path.join(repo.root, '.dockmaster', 'state', 'drafts')
   fs.mkdirSync(dir, { recursive: true })
   const fresh = overrides.created_at ?? new Date(Date.now() - 86_400_000).toISOString()
   fs.writeFileSync(path.join(dir, `${id}.md`), cardText({ id, priority: 'high', created_at: fresh, created_by: 'planner', ...overrides }))
@@ -181,10 +181,10 @@ describe('orchestrator nightly > --auto 选卡硬禁区', () => {
       expect(out.stdout).toContain('night-deps-hard 不自动提交')
       expect(out.stdout).toContain('deps 类型永不自动提交')
       expect(out.stdout).not.toContain('nightly --auto → night-deps-hard')
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'drafts', 'night-deps-hard.md'))).toBe(true)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'drafts', 'night-deps-hard.md'))).toBe(true)
       // 普通 high：照常提交（离开 drafts/ 并起 run）
       expect(out.stdout).toContain('nightly --auto → night-bugfix-ok')
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'drafts', 'night-bugfix-ok.md'))).toBe(false)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'drafts', 'night-bugfix-ok.md'))).toBe(false)
     } finally {
       repo.cleanup()
     }
@@ -197,7 +197,7 @@ describe('orchestrator nightly > --auto 选卡硬禁区', () => {
       const out = runOrch(repo.root, 'nightly --auto 1')
       expect(out.stdout).toContain('night-feature-hard 不自动提交')
       expect(out.stdout).toContain('上游管线')
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'drafts', 'night-feature-hard.md'))).toBe(true)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'drafts', 'night-feature-hard.md'))).toBe(true)
       expect(listCards(queueRoot(repo.root), 'pending')).toHaveLength(0)
     } finally {
       repo.cleanup()
@@ -213,7 +213,7 @@ describe('orchestrator nightly > --auto 选卡硬禁区', () => {
       const out = runOrch(repo.root, 'nightly --auto 1')
       expect(out.stdout).toContain('night-core-hard 不自动提交')
       expect(out.stdout).toContain('命中核心/发布路径')
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'drafts', 'night-core-hard.md'))).toBe(true)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'drafts', 'night-core-hard.md'))).toBe(true)
       expect(listCards(queueRoot(repo.root), 'pending')).toHaveLength(0)
     } finally {
       repo.cleanup()
@@ -227,7 +227,7 @@ describe('orchestrator nightly > --auto 选卡硬禁区', () => {
       const out = runOrch(repo.root, 'nightly --auto 1')
       // 清单外 src 文件：硬禁区不拦，照常提交并起 run（mock 后端）
       expect(out.stdout).toContain('nightly --auto → night-src-ok')
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'drafts', 'night-src-ok.md'))).toBe(false)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'drafts', 'night-src-ok.md'))).toBe(false)
     } finally {
       repo.cleanup()
     }
@@ -243,8 +243,8 @@ describe('orchestrator nightly > drafts gc 自动清退（老化自动档）', (
   it('超龄未提交机器提案自动迁 superseded/（aged-out 标注）一次；队列痕迹/人工草稿/未超龄不动，队列卡零改动', () => {
     const repo = mkRepo({ workerBackend: 'mock' })
     try {
-      const draftsDir = path.join(repo.root, '.agents', 'orchestrator', 'drafts')
-      const pendingDir = path.join(repo.root, '.agents', 'orchestrator', 'queue', 'pending')
+      const draftsDir = path.join(repo.root, '.dockmaster', 'state', 'drafts')
+      const pendingDir = path.join(repo.root, '.dockmaster', 'state', 'queue', 'pending')
       fs.mkdirSync(draftsDir, { recursive: true })
       fs.mkdirSync(pendingDir, { recursive: true })
       // 相对真实 now 取龄：nightly 子进程内 Date.now() 有毫秒级偏移，14 天档位下无影响
@@ -308,7 +308,7 @@ describe('orchestrator nightly > 摘要 drafts gc 清退计数', () => {
     try {
       await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()))
       const addr = (server.address() as { port: number }).port
-      const draftsDir = path.join(repo.root, '.agents', 'orchestrator', 'drafts')
+      const draftsDir = path.join(repo.root, '.dockmaster', 'state', 'drafts')
       fs.mkdirSync(draftsDir, { recursive: true })
       // 相对真实 now 取龄（同上方 gc 用例口径，避开子进程 Date.now() 毫秒偏移）
       const stale = new Date(Date.now() - 20 * 86_400_000).toISOString()

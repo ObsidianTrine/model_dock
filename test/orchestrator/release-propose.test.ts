@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
-import { githubRepoBase, parseCommit, bumpLevel, incVersion, extractUnreleased, isProductCommit, commitFiles } from '../../.agents/scripts/orchestrator/release-propose.mjs'
+import { githubRepoBase, parseCommit, bumpLevel, incVersion, extractUnreleased, isProductCommit, commitFiles } from '../../.dockmaster/scripts/orchestrator/release-propose.mjs'
 import { mkRepo, git, runOrchInproc } from './helpers.js'
 
 describe('orchestrator release-propose > 纯函数', () => {
@@ -50,7 +50,7 @@ describe('orchestrator release-propose > 纯函数', () => {
     expect(isProductCommit(c, ['package.json', 'package-lock.json'])).toBe(true) // undici 先例：生产依赖随 SEA 分发
     expect(isProductCommit(c, [])).toBe(true) // 空提交看不了路径，宁多勿漏
     expect(isProductCommit(c, undefined)).toBe(true)
-    expect(isProductCommit(c, ['.agents/scripts/orchestrator.mjs'])).toBe(false)
+    expect(isProductCommit(c, ['.dockmaster/scripts/orchestrator.mjs'])).toBe(false)
     expect(isProductCommit(c, ['.github/workflows/test.yml', 'docs/guide/usage.md', 'test/a.test.ts'])).toBe(false)
     expect(isProductCommit(c, ['scripts/devtools/soak.mjs', 'scripts/release/release-check.mjs'])).toBe(false) // scripts/ 其余是开发工具
     expect(isProductCommit(c, ['.agents/x.md', 'src/util/fsx.ts'])).toBe(true) // 混合提交：src 决定产品侧
@@ -123,7 +123,7 @@ describe('orchestrator release-propose > CLI 端到端', () => {
       expect(out.stdout).toContain('上个已发布 tag: v1.0.0')
       expect(out.stdout).toContain('feat 1 / fix 1 / breaking 0')
       expect(out.stdout).toContain('确认后对 agent 说「发布 v1.1.0」')
-      const dir = path.join(repo.root, '.agents', 'orchestrator', 'release-proposals')
+      const dir = path.join(repo.root, '.dockmaster', 'state', 'release-proposals')
       const files = fs.readdirSync(dir).filter((f) => f.startsWith('v1.1.0-'))
       expect(files).toHaveLength(1)
       const text = fs.readFileSync(path.join(dir, files[0]), 'utf8')
@@ -147,7 +147,7 @@ describe('orchestrator release-propose > CLI 端到端', () => {
       git(repo.root, 'commit --allow-empty -m "feat: 新功能"')
       const out = await runOrchInproc(repo.root, 'release-propose', SKIP_REMOTE)
       expect(out.stdout).toContain('发版提案 v1.1.0')
-      const dir = path.join(repo.root, '.agents', 'orchestrator', 'release-proposals')
+      const dir = path.join(repo.root, '.dockmaster', 'state', 'release-proposals')
       const files = fs.readdirSync(dir).filter((f) => f.startsWith('v1.1.0-'))
       const text = fs.readFileSync(path.join(dir, files[0]), 'utf8')
       expect(text).toContain('未识别 GitHub 远端')
@@ -229,15 +229,15 @@ describe('orchestrator release-propose > 产品/基建分类（用户决策 2026
       fs.writeFileSync(path.join(repo.root, 'src', 'a.ts'), 'export {}\n')
       git(repo.root, 'add -A')
       git(repo.root, 'commit -m "feat(ui): 产品新功能"')
-      fs.mkdirSync(path.join(repo.root, '.agents'), { recursive: true })
-      fs.writeFileSync(path.join(repo.root, '.agents', 'notes.md'), 'note\n')
+      fs.mkdirSync(path.join(repo.root, '.dockmaster'), { recursive: true })
+      fs.writeFileSync(path.join(repo.root, '.dockmaster', 'notes.md'), 'note\n')
       git(repo.root, 'add -A')
       git(repo.root, 'commit -m "feat(orch): 基建能力"')
       const out = await runOrchInproc(repo.root, 'release-propose', SKIP_REMOTE)
       expect(out.stdout).toContain('发版提案 v1.1.0') // 产品 feat 计档位 → minor（基建 feat 不计）
       expect(out.stdout).toContain('产品侧信号: feat 1 / fix 0 / breaking 0')
       expect(out.stdout).toContain('产品 1 + 基建 1')
-      const dir = path.join(repo.root, '.agents', 'orchestrator', 'release-proposals')
+      const dir = path.join(repo.root, '.dockmaster', 'state', 'release-proposals')
       const files = fs.readdirSync(dir).filter((f) => f.startsWith('v1.1.0-'))
       const text = fs.readFileSync(path.join(dir, files[0]), 'utf8')
       expect(text).toContain('### 产品侧（进 CHANGELOG 草稿）')
@@ -254,8 +254,8 @@ describe('orchestrator release-propose > 产品/基建分类（用户决策 2026
   it('仅基建改动 → 没有可发布内容（基建不计，空态如实）', async () => {
     const repo = seedClean()
     try {
-      fs.mkdirSync(path.join(repo.root, '.agents'), { recursive: true })
-      fs.writeFileSync(path.join(repo.root, '.agents', 'notes.md'), 'note\n')
+      fs.mkdirSync(path.join(repo.root, '.dockmaster'), { recursive: true })
+      fs.writeFileSync(path.join(repo.root, '.dockmaster', 'notes.md'), 'note\n')
       git(repo.root, 'add -A')
       git(repo.root, 'commit -m "chore(agents): 纯基建改动"')
       expect((await runOrchInproc(repo.root, 'release-propose', SKIP_REMOTE)).stdout).toContain('没有可发布内容')
@@ -291,7 +291,7 @@ describe('orchestrator release-propose > 产品/基建分类（用户决策 2026
       g('commit --allow-empty -m "fix: 主干修复"')
       const out = await runOrchInproc(repo.root, 'release-propose', SKIP_REMOTE)
       expect(out.stdout).toContain('发版提案 v1.0.1')
-      const dir = path.join(repo.root, '.agents', 'orchestrator', 'release-proposals')
+      const dir = path.join(repo.root, '.dockmaster', 'state', 'release-proposals')
       const files = fs.readdirSync(dir).filter((f) => f.startsWith('v1.0.1-'))
       const text = fs.readFileSync(path.join(dir, files[0]), 'utf8')
       expect(text).toContain('v1.0.0..main 共') // 盘点范围随 cfg.baseBranch

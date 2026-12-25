@@ -9,7 +9,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { cardText, mkRepo, readCard, runOrch, eventsOf } from './helpers.js'
-import { ensureQueue, queueRoot } from '../../.agents/scripts/orchestrator/queue.mjs'
+import { ensureQueue, queueRoot } from '../../.dockmaster/scripts/orchestrator/queue.mjs'
 import {
   classifyOrphan,
   cooldownPassed,
@@ -20,8 +20,8 @@ import {
   scanBlockedCards,
   scanRunningCards,
   withAutoResumedAt,
-} from '../../.agents/scripts/orchestrator/autoresume.mjs'
-import { loadWorkflowConfig } from '../../.agents/scripts/workflow-config.mjs'
+} from '../../.dockmaster/scripts/orchestrator/autoresume.mjs'
+import { loadWorkflowConfig } from '../../.dockmaster/scripts/workflow-config.mjs'
 
 const HOUR = 60 * 60 * 1000
 const NOW = Date.parse('2026-11-02T12:00:00+08:00')
@@ -309,7 +309,7 @@ describe('orchestrator autoresume > scanBlockedCards 扫描（读不了跳过并
       ensureQueue(root)
       fs.writeFileSync(path.join(root, 'blocked', 'good.md'), cardText({ id: 'good' }))
       fs.writeFileSync(path.join(root, 'blocked', 'broken.md'), '不是合法任务卡')
-      const dir = path.join(repo.root, '.agents', 'orchestrator', 'logs', 'good')
+      const dir = path.join(repo.root, '.dockmaster', 'state', 'logs', 'good')
       fs.mkdirSync(dir, { recursive: true })
       fs.writeFileSync(path.join(dir, 'events.jsonl'), JSON.stringify(ev('blocked', { reason: 'HTTP 429' })) + '\n')
       const { candidates, unreadable, total } = scanBlockedCards(repo.root, root)
@@ -328,8 +328,8 @@ describe('orchestrator autoresume > scanBlockedCards 扫描（读不了跳过并
 describe('orchestrator autoresume > workflow.json autoResume 配置解析', () => {
   function fixture(workflow: Record<string, unknown>): string {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wfcfg-ar-'))
-    fs.mkdirSync(path.join(dir, '.agents'), { recursive: true })
-    fs.writeFileSync(path.join(dir, '.agents', 'workflow.json'), JSON.stringify(workflow))
+    fs.mkdirSync(path.join(dir, '.dockmaster'), { recursive: true })
+    fs.writeFileSync(path.join(dir, '.dockmaster', 'workflow.json'), JSON.stringify(workflow))
     return dir
   }
 
@@ -354,7 +354,7 @@ describe('orchestrator autoresume > workflow.json autoResume 配置解析', () =
   it('非法值回落缺省并 console.warn（键缺失不告警）', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const dir = fixture({ autoResume: 'banana' })
-    const wfPath = path.join(dir, '.agents', 'workflow.json')
+    const wfPath = path.join(dir, '.dockmaster', 'workflow.json')
     try {
       expect(loadWorkflowConfig(dir).autoResume).toEqual({ enabled: true, maxPerRun: 2, cooldownHours: 24, maxPerCard: 3 })
       expect(String(warn.mock.calls[0]?.[0])).toContain('autoResume')
@@ -383,8 +383,8 @@ describe('orchestrator autoresume > workflow.json autoResume 配置解析', () =
 /** 造一张已 blocked 的卡：卡文件进 blocked/，手写 events.jsonl（transient 现场）。 */
 function seedBlocked(repo: string, id: string, events: Array<Record<string, unknown>>) {
   ensureQueue(queueRoot(repo))
-  fs.writeFileSync(path.join(repo, '.agents', 'orchestrator', 'queue', 'blocked', `${id}.md`), cardText({ id }))
-  const dir = path.join(repo, '.agents', 'orchestrator', 'logs', id)
+  fs.writeFileSync(path.join(repo, '.dockmaster', 'state', 'queue', 'blocked', `${id}.md`), cardText({ id }))
+  const dir = path.join(repo, '.dockmaster', 'state', 'logs', id)
   fs.mkdirSync(dir, { recursive: true })
   fs.writeFileSync(path.join(dir, 'events.jsonl'), events.map((e) => JSON.stringify(e)).join('\n') + '\n')
 }
@@ -412,7 +412,7 @@ describe('orchestrator autoresume > drain 集成（mock 后端）', () => {
         { ts: '2026-11-01T03:10:00.000+08:00', seq: 3, type: 'circuit_breaker', reason: 'budget:max_wall_minutes', detail: '40/30 min' },
         { ts: '2026-11-01T03:15:00.000+08:00', seq: 4, type: 'blocked', reason: 'budget:max_wall_minutes' },
       ])
-      fs.writeFileSync(path.join(repo.root, '.agents', 'orchestrator', 'queue', 'blocked', 'broken.md'), '不是合法任务卡')
+      fs.writeFileSync(path.join(repo.root, '.dockmaster', 'state', 'queue', 'blocked', 'broken.md'), '不是合法任务卡')
 
       const run = runOrch(repo.root, 'drain --backend mock')
       expect(run.stdout).toContain('自动续 blocked 卡 tr1')
@@ -460,9 +460,9 @@ describe('orchestrator autoresume > drain 集成（mock 后端）', () => {
     const repo = mkRepo()
     try {
       seedBlocked(repo.root, 'tr3', RETRY_EXHAUSTED_EVENTS)
-      fs.mkdirSync(path.join(repo.root, '.agents', 'orchestrator'), { recursive: true })
+      fs.mkdirSync(path.join(repo.root, '.dockmaster', 'state'), { recursive: true })
       fs.writeFileSync(
-        path.join(repo.root, '.agents', 'orchestrator', 'degraded.json'),
+        path.join(repo.root, '.dockmaster', 'state', 'degraded.json'),
         JSON.stringify({ degraded_at: '2026-11-01T00:00:00.000Z', reason: '测试降级' }),
       )
       const run = runOrch(repo.root, 'drain --backend mock')
@@ -691,22 +691,22 @@ describe('orchestrator autoresume > scanRunningCards 扫描（读不了跳过并
 /** 造一张挂在 running/ 的卡 + 手写 events.jsonl（崩溃现场）。 */
 function seedRunning(repo: string, id: string, events: Array<Record<string, unknown>>) {
   ensureQueue(queueRoot(repo))
-  fs.writeFileSync(path.join(repo, '.agents', 'orchestrator', 'queue', 'running', `${id}.md`), cardText({ id }))
-  const dir = path.join(repo, '.agents', 'orchestrator', 'logs', id)
+  fs.writeFileSync(path.join(repo, '.dockmaster', 'state', 'queue', 'running', `${id}.md`), cardText({ id }))
+  const dir = path.join(repo, '.dockmaster', 'state', 'logs', id)
   fs.mkdirSync(dir, { recursive: true })
   fs.writeFileSync(path.join(dir, 'events.jsonl'), events.map((e) => JSON.stringify(e)).join('\n') + '\n')
 }
 
 /** 活锁：pid 用测试进程自身 + 新鲜心跳——taskLockLooksLive 判活成立（进程真实存在）。 */
 function seedLiveLock(repo: string, id: string) {
-  const p = path.join(repo, '.agents', 'orchestrator', `.run-${id}.lock`)
+  const p = path.join(repo, '.dockmaster', 'state', `.run-${id}.lock`)
   fs.mkdirSync(path.dirname(p), { recursive: true })
   fs.writeFileSync(p, JSON.stringify({ pid: process.pid, task: id, cmd: 'test', acquired_at: new Date().toISOString(), beat: Date.now() }))
 }
 
 /** 指定 pid 与心跳年龄的锁（P1-a 双条件用例：beat 静默 × pid 存活/死亡/缺失）。 */
 function seedLock(repo: string, id: string, pid: number | null, beatAgeMs: number) {
-  const p = path.join(repo, '.agents', 'orchestrator', `.run-${id}.lock`)
+  const p = path.join(repo, '.dockmaster', 'state', `.run-${id}.lock`)
   fs.mkdirSync(path.dirname(p), { recursive: true })
   fs.writeFileSync(
     p,
@@ -799,9 +799,9 @@ describe('orchestrator autoresume > 孤儿自愈 drain 集成（三分支）', (
         { ts: '2026-11-01T01:00:00.000+08:00', seq: 1, type: 'task_accepted', backend: 'mock' },
         { ts: '2026-11-01T01:01:00.000+08:00', seq: 2, type: 'worker_spawned', backend: 'mock', pid: 105 },
       ])
-      fs.mkdirSync(path.join(repo.root, '.agents', 'orchestrator'), { recursive: true })
+      fs.mkdirSync(path.join(repo.root, '.dockmaster', 'state'), { recursive: true })
       fs.writeFileSync(
-        path.join(repo.root, '.agents', 'orchestrator', 'degraded.json'),
+        path.join(repo.root, '.dockmaster', 'state', 'degraded.json'),
         JSON.stringify({ degraded_at: '2026-11-01T00:00:00.000Z', reason: '测试降级' }),
       )
       const run = runOrch(repo.root, 'drain --backend mock')
@@ -843,7 +843,7 @@ describe('orchestrator autoresume > 孤儿自愈 drain 集成（三分支）', (
       expect(run.stdout).toContain('frozen')
       expect(readCard(repo.root, 'running', 'frozen')).toBeTruthy()
       expect(eventsOf(repo.root, 'frozen').map((e) => e.type)).not.toContain('auto_resume')
-      const fleet = fs.readFileSync(path.join(repo.root, '.agents', 'orchestrator', 'logs', 'fleet.jsonl'), 'utf8')
+      const fleet = fs.readFileSync(path.join(repo.root, '.dockmaster', 'state', 'logs', 'fleet.jsonl'), 'utf8')
       expect(fleet).toContain('orphan_heal_beat_silent')
       // ② 属主已死：照常自动续（awaiting-human，与无锁孤儿同路径）
       expect(run.stdout).toContain('自动续孤儿卡 deadpid')
@@ -866,7 +866,7 @@ describe('orchestrator autoresume > 孤儿自愈 drain 集成（三分支）', (
       // 预置半成品现场：注册 worktree（feature/orph-stuck-c）+ 1 个提交——stuck 归类
       // 对账见提交 → 走续用路径（resume 原地续做）而非落 blocked 清空重做。
       // execFileSync 直参免 shell：三平台路径/引号一致。
-      const wt = path.join(repo.root, '.agents', 'worktrees', 'orph-stuck-c')
+      const wt = path.join(repo.root, '.dockmaster', 'worktrees', 'orph-stuck-c')
       execFileSync('git', ['worktree', 'add', wt, '-b', 'feature/orph-stuck-c'], { cwd: repo.root, stdio: 'ignore' })
       fs.writeFileSync(path.join(wt, 'half-done.txt'), '半成品现场\n')
       execFileSync('git', ['add', '-A'], { cwd: wt, stdio: 'ignore' })
@@ -893,8 +893,8 @@ describe('orchestrator autoresume > 孤儿自愈 drain 集成（三分支）', (
     try {
       // pending 卡 → 真跑 feature-branch start 认领（写 manual_claimed，进程退出即释放任务锁）
       ensureQueue(queueRoot(repo.root))
-      fs.writeFileSync(path.join(repo.root, '.agents', 'orchestrator', 'queue', 'pending', 'manual1.md'), cardText({ id: 'manual1' }))
-      execFileSync('node', [path.join(repo.root, '.agents', 'scripts', 'feature-branch.mjs'), 'start', 'manual1'], {
+      fs.writeFileSync(path.join(repo.root, '.dockmaster', 'state', 'queue', 'pending', 'manual1.md'), cardText({ id: 'manual1' }))
+      execFileSync('node', [path.join(repo.root, '.dockmaster', 'scripts', 'feature-branch.mjs'), 'start', 'manual1'], {
         cwd: repo.root,
         encoding: 'utf8',
         timeout: 120_000,
@@ -912,7 +912,7 @@ describe('orchestrator autoresume > 孤儿自愈 drain 集成（三分支）', (
       expect(types).not.toContain('auto_resume')
       expect(types).not.toContain('failed')
       // 只落 fleet 观测事件（不写卡 events.jsonl，属主可能正在写同一个文件）
-      const fleet = fs.readFileSync(path.join(repo.root, '.agents', 'orchestrator', 'logs', 'fleet.jsonl'), 'utf8')
+      const fleet = fs.readFileSync(path.join(repo.root, '.dockmaster', 'state', 'logs', 'fleet.jsonl'), 'utf8')
       expect(fleet).toContain('orphan_heal_manual_claimed')
     } finally {
       repo.cleanup()

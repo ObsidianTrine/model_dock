@@ -101,7 +101,7 @@ describe('orchestrator xte > scope_drift（越界文件数达阈值）', () => {
 
       // 第二轮（awaiting-human 直跑复用 worktree）：预置 3 个 hint 外未跟踪文件，
       // mock 的 git add -A 一并提交 → outside = 4 ≥ max(3, files_hint 长度 1)
-      const wt = path.join(repo.root, '.agents', 'worktrees', 'xte-sd')
+      const wt = path.join(repo.root, '.dockmaster', 'worktrees', 'xte-sd')
       for (const f of ['lib/a.js', 'lib/b.js', 'lib/c.js']) {
         fs.mkdirSync(path.dirname(path.join(wt, f)), { recursive: true })
         fs.writeFileSync(path.join(wt, f), '// xte scope drift test\n')

@@ -1,5 +1,5 @@
 {
-  "file": "../../.agents/scripts/orchestrator.mjs",
+  "file": "../../.dockmaster/scripts/orchestrator.mjs",
   "countAtLeast": [
     { "pattern": "gateName: fixup\\.gate, gateCriteria: fixup\\.criteria, prevResult: claimed", "atLeast": 1 },
     { "pattern": "gateName: uiFixup\\.gate, gateCriteria: uiFixup\\.criteria, prevResult: claimed", "atLeast": 1 },

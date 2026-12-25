@@ -5,9 +5,9 @@
 import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
-import { appendEvent, toIsoLocal } from '../../.agents/scripts/orchestrator/events.mjs'
-import { appendFleetEvent, countRecentTransient, countUpstreamStorm, fleetLogPath, readFleetEvents, shouldHold } from '../../.agents/scripts/orchestrator/weather.mjs'
-import { gatewayLogsDir } from '../../.agents/scripts/orchestrator/reconcile.mjs'
+import { appendEvent, toIsoLocal } from '../../.dockmaster/scripts/orchestrator/events.mjs'
+import { appendFleetEvent, countRecentTransient, countUpstreamStorm, fleetLogPath, readFleetEvents, shouldHold } from '../../.dockmaster/scripts/orchestrator/weather.mjs'
+import { gatewayLogsDir } from '../../.dockmaster/scripts/orchestrator/reconcile.mjs'
 import { cardText, eventsOf, mkRepo, readCard, runOrch, runOrchInproc } from './helpers.js'
 import { fakeHome } from '../helpers.js'
 
@@ -56,7 +56,7 @@ describe('weather > 纯逻辑单测', () => {
 
 /** 手工落任务事件线（不经 run）：构造窗口内/外的 worker_retry 现场。 */
 function seedRetries(repo: string, id: string, ageOffsetsMs: number[]) {
-  const dir = path.join(repo, '.agents', 'orchestrator', 'logs', id)
+  const dir = path.join(repo, '.dockmaster', 'state', 'logs', id)
   fs.mkdirSync(dir, { recursive: true })
   const lines = ageOffsetsMs.map((age, i) =>
     JSON.stringify({ ts: new Date(Date.now() - age).toISOString(), seq: i + 1, type: 'worker_retry', attempt: 1, max: 3 }),
@@ -117,7 +117,7 @@ describe('weather > 集成（drain 风暴滞留）', () => {
   it('worker_retry 经 appendEvent 落盘的真实 ts 同样入窗（toIsoLocal 兼容）', () => {
     const repo = mkRepo()
     try {
-      const dir = path.join(repo.root, '.agents', 'orchestrator', 'logs', 'iso-a')
+      const dir = path.join(repo.root, '.dockmaster', 'state', 'logs', 'iso-a')
       appendEvent(dir, 'worker_retry', { attempt: 1, max: 3 })
       appendEvent(dir, 'worker_retry', { attempt: 2, max: 3 })
       const events = fs

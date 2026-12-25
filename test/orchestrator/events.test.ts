@@ -11,8 +11,8 @@ import {
   readEvents,
   readInbox,
   toIsoLocal,
-} from '../../.agents/scripts/orchestrator/events.mjs'
-import { appendFollowUps } from '../../.agents/scripts/orchestrator/prompt.mjs'
+} from '../../.dockmaster/scripts/orchestrator/events.mjs'
+import { appendFollowUps } from '../../.dockmaster/scripts/orchestrator/prompt.mjs'
 
 function tmpDir() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'orch-ev-'))

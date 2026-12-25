@@ -87,9 +87,9 @@ describe('orchestrator fastlane > 失效规则（都要 fastlane_skipped 留痕�
   it('drift 降级期间：fastlane 失效回常规链路，且自动合并同样关闭', () => {
     const repo = mkRepo()
     try {
-      fs.mkdirSync(path.join(repo.root, '.agents', 'orchestrator'), { recursive: true })
+      fs.mkdirSync(path.join(repo.root, '.dockmaster', 'state'), { recursive: true })
       fs.writeFileSync(
-        path.join(repo.root, '.agents', 'orchestrator', 'degraded.json'),
+        path.join(repo.root, '.dockmaster', 'state', 'degraded.json'),
         JSON.stringify({ degraded_at: new Date().toISOString(), reason: '测试注入：降级期' }),
       )
       submitCard(repo.root, 'fl-drift', { fastlane: true, gate: 'L0', files_hint: ['docs/**'] })
@@ -165,7 +165,7 @@ describe('orchestrator fastlane > 自动合并与卡校验', () => {
       const cardFile = path.join(repo.root, 'card-fl-bad.md')
       fs.writeFileSync(cardFile, cardText({ id: 'fl-bad', fastlane: 'yes' as unknown as boolean }))
       // 告警走 console.warn（stderr）：runOrch 成功路径不回传 stderr，用 2>&1 合流捕获
-      const orch = path.join(process.cwd(), '.agents', 'scripts', 'orchestrator.mjs')
+      const orch = path.join(process.cwd(), '.dockmaster', 'scripts', 'orchestrator.mjs')
       const out = execSync(`node "${orch}" submit "${cardFile}" 2>&1`, { cwd: repo.root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
       expect(out).toContain('fastlane')
       expect(out).toContain('按 false 处理')
