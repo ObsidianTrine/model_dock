@@ -9,8 +9,8 @@ on:
   # 注意：schedule 只认默认分支（main）上的 workflow 文件，本文件合入 main 后才生效。
   schedule:
     - cron: '0 18 * * *' # 18:00 UTC = 北京时间次日 02:00
-  # 供 ci-autofix 给修复分支补发检查用：autofix PR 由 GITHUB_TOKEN 开出，平台不为它触发
-  # push/pull_request 事件（见 ci-autofix.yml 头注），收尾步骤用 workflow_dispatch 显式跑一条
+  # workflow_dispatch：运维手动对指定 ref 补跑一条全矩阵 test（ci-autofix 移除后不再有自动
+  # 补发消费方，保留手动口径）
   workflow_dispatch:
 
 permissions:
