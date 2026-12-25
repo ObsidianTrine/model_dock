@@ -245,17 +245,22 @@ export async function handleRequest(
       signal: fwdAbort.signal,
     })
   } catch (e) {
+    // 错误日志 provider/model 列绑「链上最后实际尝试候选」（relay 侧 attachLastCandidate 随错误带出；
+    // 缺席 = 链未跑或裸非 UpstreamError，回退 profile 基准服务/默认模型——取值口径与成功路径
+    // usedProviderId/modelAfter 对齐，字段名不动、schema 只增不改）
+    const lastProviderId = e instanceof UpstreamError ? e.lastProviderId : undefined
+    const lastModel = e instanceof UpstreamError ? e.lastModel : undefined
     if (fwdAbort.signal.aborted) {
       // 客户端已离开：无处应答，也不进 500 噪音；499（约定俗成的 client closed request）进请求日志
-      log({ harness: target.harness, profile: target.profileName, provider: target.profile.provider, path: url, status: 499, ms: Date.now() - started, err: t('客户端已断开，转发中止', 'Client disconnected; forwarding aborted'), cause: 'client_abort' })
+      log({ harness: target.harness, profile: target.profileName, provider: lastProviderId ?? target.profile.provider, path: url, status: 499, ms: Date.now() - started, err: t('客户端已断开，转发中止', 'Client disconnected; forwarding aborted'), cause: 'client_abort' })
       return
     }
     if (e instanceof UpstreamError) {
       log({
         harness: target.harness,
         profile: target.profileName,
-        provider: target.profile.provider,
-        model: target.profile.default_model,
+        provider: lastProviderId ?? target.profile.provider,
+        model: lastModel ?? target.profile.default_model,
         path: url,
         status: e.status ?? 502,
         ms: Date.now() - started,

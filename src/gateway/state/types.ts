@@ -8,9 +8,12 @@ export interface LogAttempt {
   provider: string
   status?: number
   ms?: number
-  /** 跳过/失败原因短码（与 LogEntry.cause 同一枚举）：proto_endpoint_missing / key_pool_empty / key_cooldown / key_pool_rejected / queue_full / model_mismatch / model_cooldown / connect_failed / headers_timeout
+  /** 跳过/失败原因短码（与 LogEntry.cause 同一枚举）：proto_endpoint_missing / key_pool_empty / key_cooldown / key_pool_rejected / queue_full / model_mismatch / model_cooldown / connect_failed / headers_timeout / reset_after_send
    *  model_cooldown = 模型级熔断快速失败（(provider, model) 熔断且无 model_fallback 映射，relay.ts
-   *  forwardToUpstream 候选级跳过，无真实上游往返；错误本身 cause 仍打 'quota'） */
+   *  forwardToUpstream 候选级跳过，无真实上游往返；错误本身 cause 仍打 'quota'）
+   *  reset_after_send = 连接被对端重置（ECONNRESET/EPIPE）——可能发生在请求体已送达之后（上游
+   *  可能已处理甚至已计费），区别于「确未送达」的 connect_failed；重放边界定案与
+   *  [gateway] failover_on_reset 严格模式见 docs/ops/known-issues.md */
   note?: string
 }
 

@@ -113,6 +113,13 @@ export interface GatewayConfig {
   auto_route_provider?: string
   /** 已送达状态下允许切换备用服务的上游状态码（如 [429,503]）；缺省空 = 不切换（安全边界：已送达的响应原样返回） */
   failover_status_codes?: number[]
+  /** 连接被对端重置（ECONNRESET/EPIPE）时是否切换备用服务（默认 true = 保持切换）。这类错误
+   *  可能在请求体已完整送达之后才发生——上游可能已处理甚至已计费，切换=可能重复计费；
+   *  但 reset 绝大多数发生在连接/请求早期，双计只是尾部风险，业界（Envoy/Higress）同样
+   *  保持切换。false = 严格不重放（计费敏感场景）：reset 类错误不再切候选、也不原地重发，
+   *  直接按连接失败落错（请求日志留痕 note=reset_after_send 可审计）；ECONNREFUSED/
+   *  ENOTFOUND/ETIMEDOUT 等其它传输错误（确未送达）不受本开关影响、照常切换 */
+  failover_on_reset?: boolean
   /** provider 并发闸（max_concurrency）满载时的排队等待上限 ms（默认 2000）；超时按并发满载处理（跳下一候选或回 429） */
   queue_wait_ms?: number
   /** 上游 429 限流的原地重试预算（整条候选链共享，默认 2；0 = 关闭原地重试）。有 Retry-After 头按其等待（≤5s 才等），无头按 1s/2s 指数退避；额度耗尽体不重试 */

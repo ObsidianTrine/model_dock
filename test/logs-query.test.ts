@@ -21,6 +21,7 @@ import type { LogEntry } from '../src/gateway/state.js'
 import { createGatewayServer } from '../src/gateway/server.js'
 import { logsDir } from '../src/util/paths.js'
 import { localIsoTs } from '../src/util/time.js'
+import { setSecret } from '../src/config/secrets.js'
 
 function listenEphemeral(server: http.Server): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -306,6 +307,80 @@ describe('streamRequestLogDays / logEntryMatches 扩展（cause / statusClass）
         if (early.length === 3) break
       }
       expect(early).toHaveLength(3)
+    } finally {
+      h.restore()
+    }
+  })
+})
+
+// 错误日志列绑实际候选（relay-reset-log-fixes 卡，2026-12-25）：dataplane 错误落账的
+// provider/model 此前固定写 profile 基准服务/默认模型，failover 后与真实最后尝试对象不符
+// （真实候选只藏在随行 attempts 里）。现在 UpstreamError 随错误带 lastProviderId/lastModel
+// （relay 错误出口 attachLastCandidate 填写，含链尾 down_all 包装），落账优先取它。
+// 整链端到端：两候选链、主候选连接失败切到备用后耗尽（down_all），断言顶层列 = 最后候选与实际发送模型。
+describe('错误日志 provider/model 列绑实际最后尝试候选（dataplane 落账）', () => {
+  const TOKEN = 'mdk_tok_lastcand'
+
+  /** 确认关闭端口（listen(0) 后 close）：连接被拒（ECONNREFUSED，确未送达），跨平台稳定 */
+  async function deadUrl(): Promise<string> {
+    const s = http.createServer()
+    await new Promise<void>((r) => s.listen(0, '127.0.0.1', () => r()))
+    const port = (s.address() as AddressInfo).port
+    await new Promise<void>((r) => s.close(() => r()))
+    return `http://127.0.0.1:${port}`
+  }
+
+  it('两候选链主候选失败切备用后耗尽：错误日志顶层 provider=最后候选（非基准服务）、model=实际发送模型', async () => {
+    const h = fakeHome()
+    const [deadA, deadB] = await Promise.all([deadUrl(), deadUrl()])
+    try {
+      await setSecret('pa', 'sk-pa', 'file')
+      await setSecret('pb', 'sk-pb', 'file')
+      const cfg = {
+        active_profile: 'default',
+        providers: {
+          pa: { base_url: deadA, protocol: 'anthropic', auth_style: 'bearer', key_ref: 'file:pa' },
+          pb: { base_url: deadB, protocol: 'anthropic', auth_style: 'bearer', key_ref: 'file:pb' },
+        },
+        // default_model 故意与请求模型不同：断言落账取的是「实际发送的模型」而非 profile 基准
+        profiles: { default: { provider: 'pa', default_model: 'def-model', fallback: ['pb'] } },
+        harness: { 'claude-code': { mode: 'gateway', route: 'default', token: TOKEN } },
+      } as never
+      const rt = buildRuntime(cfg, 'admin-token-lc')
+      const server = createGatewayServer(rt, { port: 0 })
+      const port = await listenEphemeral(server)
+      try {
+        const status = await new Promise<number>((resolve, reject) => {
+          const req = http.request(
+            { host: '127.0.0.1', port, path: '/v1/messages', method: 'POST', headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' } },
+            (res) => {
+              res.resume()
+              res.on('end', () => resolve(res.statusCode ?? 0))
+            },
+          )
+          req.on('error', reject)
+          req.end('{"model":"real-m","messages":[]}')
+        })
+        expect(status).toBe(502)
+        // 落账是响应收尾后的同步尾活：轮询到错误条目出现再断言
+        let last: LogEntry | undefined
+        for (let i = 0; i < 40; i++) {
+          last = rt.ring.findLast((e) => (e as LogEntry).path === '/v1/messages') as LogEntry | undefined
+          if (last?.status === 502) break
+          await new Promise((r) => setTimeout(r, 50))
+        }
+        expect(last?.status).toBe(502)
+        expect(last?.provider).toBe('pb') // 最后实际尝试候选（此前固定写基准服务 'pa'）
+        expect(last?.model).toBe('real-m') // 实际发送模型（此前固定写 default_model 'def-model'）
+        expect(last?.reason).toBe('down_all')
+        expect(last?.attempts?.map((a) => ({ provider: a.provider, note: a.note }))).toEqual([
+          { provider: 'pa', note: 'connect_failed' },
+          { provider: 'pb', note: 'connect_failed' },
+        ])
+      } finally {
+        server.closeAllConnections?.()
+        server.close()
+      }
     } finally {
       h.restore()
     }
