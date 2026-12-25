@@ -5,7 +5,7 @@ name: claude-review
 #
 #   risk-tier        确定性风险分级（零 API 消耗）：按改动文件打 risk:* label；
 #                    opened/reopened 时评论一次判定依据。分级规则 = scripts/gate/pr-risk-tier.mjs
-#                    （对齐 .agents/workflow.json 的 corePaths / releasePaths）。
+#                    （产品侧内嵌 corePaths / releasePaths）。
 #   auto-review      AI 审查（只读）：读 REVIEW.md 审查纪律，自验证每条发现、不重复既往
 #                    评论、复查只看新增 diff、风格/清理类不报、存量问题标 [存量]。
 #   security-review  AI 安全审查（可阻塞）：独立会话专查安全面；顶层评论 SECURITY-VERDICT
@@ -158,7 +158,7 @@ jobs:
         run: |
           gh pr diff --name-only "$PR" | node scripts/gate/pr-risk-tier.mjs --markdown > risk-tier.md
           cat risk-tier.md
-      - uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
+      - uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         if: steps.keyguard.outputs.skip != 'true' && steps.guard.outputs.skip != 'true'
         env:
           # 端点/模型/key 全部来自仓库配置（Secrets + Variables），供应商无关、零默认值
@@ -246,7 +246,7 @@ jobs:
           case "$msg" in
             "[dependabot-fix]"*|"[ci-autofix]"*) echo "skip=true" >> "$GITHUB_OUTPUT" ;;
           esac
-      - uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
+      - uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         if: steps.keyguard.outputs.skip != 'true' && steps.guard.outputs.skip != 'true'
         env:
           ANTHROPIC_BASE_URL: ${{ vars.CLAUDE_BASE_URL }}
@@ -341,7 +341,7 @@ jobs:
         if: steps.keyguard.outputs.skip != 'true'
         with:
           fetch-depth: 0
-      - uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
+      - uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         if: steps.keyguard.outputs.skip != 'true'
         env:
           # 端点/模型/key 全部来自仓库配置（Secrets + Variables），供应商无关、零默认值

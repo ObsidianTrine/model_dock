@@ -849,6 +849,7 @@ export interface SecretAccessOpts {
 /** 明文指纹（sha256 前 8 hex）：审计条目标注「哪一版 key」的可关联标识——不可逆出明文
  *  （高熵 key 的短前缀不可暴力），同 key 跨条目可对上、轮换后换指纹。 */
 function secretFingerprint(value: string): string {
+  // codeql[js/insufficient-password-hash] 误报：此处不是口令哈希，而是高熵 API key 的审计短指纹（仅取 sha256 前 8 hex，不用于认证或口令存储）
   return createHash('sha256').update(value).digest('hex').slice(0, 8)
 }
 

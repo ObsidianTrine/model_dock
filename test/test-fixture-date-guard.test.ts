@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url'
 //   排除不构成夹具的行：整行注释、it/test/describe 标题行、`anthropic-version` 等版本串行。
 //   门禁自身内嵌坏例夹具（只作静态样例、不执行），从扫描集剔除。
 //
-// 存量豁免：本仓已有 34 个测试文件在长期演进中形成了「展示/排序用固定日期 + 时钟用于轮询」的组合。
+// 存量豁免：本仓已有 20 个产品测试文件在长期演进中形成了「展示/排序用固定日期 + 时钟用于轮询」的组合。
 // 这些日期经逐文件核对**不参与当前时钟比较**（多为显式注入的固定 t0、历史元数据或展示字段），
 // 一次性登记在下表。豁免按文件登记（不记条数）——豁免文件里新增展示日期不会误红，代价是门禁不再
 // 复核这些文件的增量（并行开发下按条数棘轮会频繁撞红无关改动）。迁移某个文件到相对日期后整条删除；
@@ -41,21 +41,7 @@ export const EXEMPT: Record<string, string> = {
   'test/syncpull.test.ts': 'attached_at 历史夹具；时钟由 vi.setSystemTime 显式控制',
   'test/time.test.ts': '固定日期是 localIsoTs/localDateStr 的期望输出；真实时钟只用于漂移上界',
   'test/usage-cost.test.ts': '日志 ts 固定用于按天聚合；实时计数用例用相对 Date.now',
-  'test/webui-dom.test.ts': 'DOM 渲染夹具的展示日期不与当前时钟比较；健康证据用相对时间',
-  'test/orchestrator/autoresume.test.ts': '测试固定时钟 NOW=Date.parse(...)，事件 ts 相对它构造；真实时钟只用于锁心跳',
-  'test/orchestrator/cost.test.ts': '起止时间为展示夹具；localDate 默认参数不参与该断言',
-  'test/orchestrator/drafts-gc.test.ts': 'GC 用固定 NOW 与固定 created_at；CLI e2e 用相对真实时钟构造 20 天前',
-  'test/orchestrator/drift.test.ts': 'degraded_at 固定展示夹具；另一用例用真实时钟写入',
-  'test/orchestrator/fleet-console.test.ts': 'degraded_at 固定展示夹具；hoursAgo 用相对时间',
-  'test/orchestrator/provision.test.ts': 'mock 一次性凭据 expires_at 固定回放；续期用例用相对 Date.now',
-  'test/orchestrator/reconcile.test.ts': '按天日志文件名/日期固定用于按日读取断言；midnight 用真实时钟取当天窗口',
-  'test/orchestrator/research-multi.test.ts': 'topic.created_at 固定元数据；引用日期用 TODAY（相对当前时间）',
-  'test/orchestrator/sail.test.ts': 'startedAt/finishedAt 为成本展示夹具；created_at 用相对当前时间',
-  'test/orchestrator/snapshot-quality.test.ts': 'brief.created_at 固定元数据；引用日期用 TODAY（相对当前时间）',
-  'test/orchestrator/supply.test.ts': 'mock 凭据 expires_at 固定回放；真实时钟只用于轮询告警超时',
-  'test/orchestrator/transient.test.ts': '崩溃窗口 WIN/条目 ts 显式固定；其他用例用真实时钟构造当日窗口',
-  'test/orchestrator/weather-sea.test.ts': 'meltdown until 为固定夹具回放；真实时钟只用于轮询超时',
-  'test/orchestrator/weather.test.ts': '测试固定时钟 NOW=Date.parse(...)；事件 ts 相对构造',
+  'test/webui-dom.test.ts': 'DOM 渲染夹具的展示日期不与当前时钟比较；健康证据用相对时间'
 }
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -75,22 +61,27 @@ export interface DateBombHit {
 /** 单文件文本里的日期炸弹候选行（不判断文件是否有系统时钟）。 */
 export function findDateBombLines(text: string): DateBombHit[] {
   const hits: DateBombHit[] = []
-  text.replace(/\r\n/g, '\n').split('\n').forEach((raw, idx) => {
-    if (SKIP_LINE.test(raw.trim()) || VERSION_LINE.test(raw)) return
-    DATE_LITERAL.lastIndex = 0
-    let m: RegExpExecArray | null
-    while ((m = DATE_LITERAL.exec(raw))) hits.push({ line: idx + 1, literal: m[1] })
-  })
+  text
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .forEach((raw, idx) => {
+      if (SKIP_LINE.test(raw.trim()) || VERSION_LINE.test(raw)) return
+      DATE_LITERAL.lastIndex = 0
+      let m: RegExpExecArray | null
+      while ((m = DATE_LITERAL.exec(raw))) hits.push({ line: idx + 1, literal: m[1] })
+    })
   return hits
 }
 
-/** 递归收集 test/ 下所有 *.test.ts（posix 相对路径，排序稳定）。 */
+/** 递归收集 test/ 下产品测试 *.test.ts（跳过 Dockmaster 套件目录 test/orchestrator；posix 相对路径，排序稳定）。 */
 export function walkTestFiles(root: string): string[] {
   const out: string[] = []
   const walk = (dir: string, rel: string[]) => {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
-      if (e.isDirectory()) walk(path.join(dir, e.name), [...rel, e.name])
-      else if (e.name.endsWith('.test.ts')) out.push(['test', ...rel, e.name].join('/'))
+      if (e.isDirectory()) {
+        if (rel.length === 0 && e.name === 'orchestrator') continue
+        walk(path.join(dir, e.name), [...rel, e.name])
+      } else if (e.name.endsWith('.test.ts')) out.push(['test', ...rel, e.name].join('/'))
     }
   }
   walk(path.join(root, 'test'), [])
@@ -160,7 +151,7 @@ afterEach(() => {
 describe('防夹具日期炸弹：负例', () => {
   it('写死日期 + 同文件 Date.now() 能红', () => {
     const dir = makeFixture({
-      'test/bomb.test.ts': ["const created = '2026-11-08'", 'const now = Date.now()', ''].join('\n'),
+      'test/bomb.test.ts': ["const created = '2026-11-08'", 'const now = Date.now()', ''].join('\n')
     })
     const v = unexempted(dir)
     expect(v).toHaveLength(1)
@@ -170,21 +161,26 @@ describe('防夹具日期炸弹：负例', () => {
 
   it('写死日期 + 同文件无参 new Date() 也能红', () => {
     const dir = makeFixture({
-      'test/bomb2.test.ts': ["const created = '2026-11-08T00:00:00Z'", 'const now = new Date()', ''].join('\n'),
+      'test/bomb2.test.ts': ["const created = '2026-11-08T00:00:00Z'", 'const now = new Date()', ''].join('\n')
     })
     expect(unexempted(dir).map((x) => x.file)).toEqual(['test/bomb2.test.ts'])
   })
 
   it('相对日期夹具 + 系统时钟不误报', () => {
     const dir = makeFixture({
-      'test/ok.test.ts': ["import { todayIso } from './helpers/dates.js'", 'const created = todayIso()', 'const now = Date.now()', ''].join('\n'),
+      'test/ok.test.ts': [
+        "import { todayIso } from './helpers/dates.js'",
+        'const created = todayIso()',
+        'const now = Date.now()',
+        ''
+      ].join('\n')
     })
     expect(unexempted(dir)).toEqual([])
   })
 
   it('有写死日期但文件不用系统时钟不误报', () => {
     const dir = makeFixture({
-      'test/display.test.ts': ["const label = '2026-11-08'", 'export const x = label', ''].join('\n'),
+      'test/display.test.ts': ["const label = '2026-11-08'", 'export const x = label', ''].join('\n')
     })
     expect(unexempted(dir)).toEqual([])
   })
@@ -192,20 +188,20 @@ describe('防夹具日期炸弹：负例', () => {
   it('注释 / 用例标题 / 版本串里的日期不误报', () => {
     const dir = makeFixture({
       'test/title.test.ts': [
-        "// 事故记录：2026-11-08 首跑（行内注释整行跳过）",
+        '// 事故记录：2026-11-08 首跑（行内注释整行跳过）',
         "it('引用防线（2026-11-08 事故）', () => {",
         "  const version = '2023-06-01'",
         '  const now = Date.now()',
         '})',
-        '',
-      ].join('\n'),
+        ''
+      ].join('\n')
     })
     expect(unexempted(dir)).toEqual([])
   })
 
   it('豁免文件内的展示日期不误报（豁免按文件登记）', () => {
     const dir = makeFixture({
-      'test/orchestrator/autoresume.test.ts': ["const a = '2026-11-01'", 'const now = Date.now()', ''].join('\n'),
+      'test/usage-cost.test.ts': ["const a = '2026-11-01'", 'const now = Date.now()', ''].join('\n')
     })
     expect(unexempted(dir)).toEqual([])
   })

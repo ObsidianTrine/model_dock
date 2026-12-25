@@ -17,10 +17,9 @@
 | 装依赖 | `npm install` |
 | 编译到 `dist/` | `npm run build`（tsc） |
 | 测试 | `npx vitest run <相关测试文件>`；**日常改动按域跑相关用例，全绿即交付**（域分层规则见「测试指南」） |
-| 全量回归 | `npm test`（产品套件 test/*.test.ts）/ `npm run test:workflow`（编排器套件 test/orchestrator/**）——仅版本发布、develop→main 合并等大节点跑 |
+| 全量回归 | `npm test`（产品套件 test/*.test.ts）——仅版本发布、develop→main 合并等大节点跑；Dockmaster 编排套件已归独立母仓，不在本仓测试/CI 范围 |
 | 覆盖率 | `npm run test:coverage` |
 | Lint | `npm run lint`（ESLint，作用域 `src/**`，全 warn 级退出码恒 0；超基线由 test/eslint-baseline.test.ts 棘轮拦截） |
-| agents 工具链类型检查 | `npm run typecheck:agents`（`tsconfig.agents.json` 覆盖 `.agents/scripts/**` + `scripts/**` 的 .mjs；棘轮基线 `typecheck-agents-baseline.json`，只降不升） |
 | 格式化 | `npm run format`（Prettier 全仓写入）/ `npm run format:check`（仅检查，本轮未接 CI） |
 | 排障 debug 日志 | `gateway start --debug` / env `MODELRDOCK_DEBUG=1` / config `[gateway] debug = true`（热加载即效，后台 daemon 也可开）；落 `logs/debug-<date>.jsonl`（管理面访问 + 子进程明细），`doctor` 可查开关状态 |
 | 开发热跑 | `npm run dev -- <cmd>`（tsx 直跑源码，**无热重载**，改码后重启实例再验证） |
@@ -102,7 +101,7 @@
 - **弹层提示归宿（强制）**：Modal 开着时，其按钮触发的错误与提示一律写弹层底栏 msg 槽位（`.mferr` / `.testline`+语义色），**禁止走全局 toast**（磨砂遮罩 z-modal 100 会盖住 z-toast 50）；只有动作会关闭弹层/页面时反馈才写主页面左下角 toast；新弹层 foot 必须配 `{slot:'msg'}`；分流参考 `createOffer`（shareM）与 `updFail`（updM）；弹层内复制成功反馈 = 按钮图标/文案翻转。
 - **对外文档与用户文案**（CHANGELOG / README / 报错与界面文案）：用户视角、一条一事、粗体点题、不写内部黑话。改前必读 `.agents/conventions/docs-writing.md`（README 遵循「README 结构蓝图」，新增内容按「文档体系」表先归位），收尾过 `.agents/workflows/docs-sync.md` checklist（含链接与截图可达性），英文镜像同一交付同步。
 - **ESLint 棘轮基线门禁**：lint 作用域 `src/**`（不含 test/）；`eslint-baseline.json` 登记各规则存量 warn 计数，**只降不升**——新增违规 = test/eslint-baseline.test.ts 红（错误级违规不经基线直接红），修复后顺手下调对应数字。规则全 warn 级保证 `npm run lint` 退出码恒 0，硬门禁只在棘轮测试。type-aware lint 走 `typescript` 模块（TS 6 JS API），`tsc` 二进制仍是 native TS 7（官方 side-by-side 别名布局，见 package.json devDeps）。
-- **agents 工具链类型检查棘轮**：`tsconfig.agents.json` 用 `allowJs` + `checkJs` + `noEmit` 覆盖 `.agents/scripts/**` 与 `scripts/**` 的 .mjs（`strict` 但先关 `noImplicitAny`）；门禁是独立 npm script `npm run typecheck:agents`（`scripts/gate/typecheck-agents.mjs`），把 tsc 错误总数与逐错误码计数对 `typecheck-agents-baseline.json` 核对——**多于基线即红（新增回归），少于基线也红（基线陈旧，须下调数字）**。本地回放见 test/typecheck-agents-baseline.test.ts；该门禁不进 `npm test` 主路径。
+- **Dockmaster 遗留工具链门禁（不参与产品 CI）**：`tsconfig.agents.json` / `scripts/gate/typecheck-agents.mjs` / `typecheck-agents-baseline.json` 及 `.agents/**` 相关文件暂时保留，但其 npm script 已移除，不再进入 `npm test` 或 GitHub Actions；对应回放测试位于 `test/orchestrator/`（不随产品套件运行）。
 - **引擎可移植性棘轮门禁**：扫描面 = `.agents/engine-manifest.json` 的 `portabilityLint.scope`（`.agents/scripts/**` + `.agents/hooks/**`），禁入模式 = 项目专属字面量（宿主项目名/受保护端口/项目路径等——引擎代码里出现 = 新项目静默带入别人的红线）；`portability-baseline.json` 登记存量计数，**只降不升**（`node .agents/scripts/portability-lint.mjs --update-baseline` 重生成，修复后顺手下调）；永久兼容承诺串（旧项目名 env hatch 等）登记在 manifest 的 `portabilityLint.allowlist` 豁免。本地回放见 test/orchestrator/portability-lint.test.ts（随编排套件跑）。
 - **端口使用**：遵循上方「端口与实例约定」——**8687 任何形式的测试/访问/改动一律禁止**，**8890 一律不得占用**；测试统一 `MODELRDOCK_FAKE_HOME=<独立目录>` + `--port 189xx`。
 
@@ -125,11 +124,11 @@ Agent 回复用户时（无论是否涉及本仓库代码）遵循以下规则�
   |------|------|--------|
   | **L0** | 纯文档 | docs-lint（≤10s） |
   | **L1** | 日常改码 | **按域跑相关测试**：ModelDock 域（`src/**`）跑相关产品测试 `npx vitest run test/<文件>.test.ts`；Dockmaster 域（`.agents/**`、`test/orchestrator/**`）跑相关编排测试 `npx vitest run -c vitest.workflow.config.ts test/orchestrator/<文件>.test.ts`；更窄叠加 `-t "用例名关键词"`。跨文件 mock / 共享模块的改动，相关文件之外至少加跑一组组合文件（见下「vitest 隔离模型」），避免「单独跑绿、组合跑红」 |
-  | **L2** | finish 合并门禁 | `node scripts/gate/test-gate.mjs` 按改动域自动路由：**ModelDock 域**=产品全量（~3min）；**Dockmaster 域**=编排冒烟子集（≤60s，编排全量由 CI workflow-suite required check 兜底；**直接改动的编排测试文件一律自证入跑**，硬排除名单只约束固定抽检面、不豁免被改文件）；**混合域**=两者。接口：无参自动判域；`--base <ref>` 对比基准、`--head <ref>` 对比终点、`--staged` 只看暂存、`--dry` 只打印路由不执行、`--full` 强制双域全量（feature-branch finish 的 testCmd 已接） |
-  | **L3** | 大节点（发布 / develop→main） | 双套件全量 `npm test` + `npm run test:workflow`（实测合计 ~9min：产品 ~200s + 编排 ~320s，编排套件并行 maxWorkers=4）；发布侧 release-check 默认只跑产品域，CI preflight tested 兜底 |
+  | **L2** | finish 合并门禁 | `node scripts/gate/test-gate.mjs` 按改动域自动路由（Dockmaster 文件暂留时按其现有归域表处理）；产品域改动跑产品全量（~3min） |
+  | **L3** | 大节点（发布 / develop→main） | 产品套件全量 `npm test`（实测 ~200s）；发布侧 release-check 同口径，CI preflight tested 兜底。Dockmaster 编排套件已归独立母仓，不在本仓 CI / 发布门禁范围 |
 
-- **CI 触发分级（2026-11-03 定，见 `.github/workflows/test.yml` 注释）**：mac 腿退出 develop push 矩阵（只跑 PR / push main / 每日 schedule 巡检）；`test-workflow` job 常驻（required check），但仅当变更触达 `.agents/**` 或 `test/orchestrator/**` 才真跑套件，改 src/ 的日常推送只付 paths-filter 占位。
-- 套件：test/ 下两套——产品套件（`test/*.test.ts`，`npm test`）+ 编排器套件（`test/orchestrator/**`，`npm run test:workflow`），覆盖 store / backup / adapters / gateway / util / import-scan / sync / cloud / diag / update / ui 门禁等域；文件清单以 test/ 目录为准，此处不记计数（写死数字会随增删漂移）。均以 `fakeHome()` 隔离，`finally` 中 `h.restore()` 还原。
+- **CI 触发分级（2026-11-03 定，见 `.github/workflows/test.yml` 注释）**：mac 腿退出 develop push 矩阵（只跑 PR / push main / 每日 schedule 巡检）；CI 只跑产品套件（三平台 `test` 矩阵 / node22 / audit / isolate-canary），Dockmaster 编排套件 job 已移除。
+- 套件：本仓测试套件只覆盖产品域（`test/*.test.ts`，`npm test`），覆盖 store / backup / adapters / gateway / util / import-scan / sync / cloud / diag / update / ui 门禁等域；`test/orchestrator/**` 属 Dockmaster 编排套件（文件暂时保留，不经产品 `npm test` / CI 运行）。文件清单以 test/ 目录为准，此处不记计数（写死数字会随增删漂移）。均以 `fakeHome()` 隔离，`finally` 中 `h.restore()` 还原。
 - **按域套件速查**（L1 选文件的入口，文件名以 test/ 目录为准；同前缀属同域）：
 
   | 域 | 套件文件（test/） |
@@ -138,13 +137,13 @@ Agent 回复用户时（无论是否涉及本仓库代码）遵循以下规则�
   | 路由与接入 | `model-fallback-config` / `model-fallback-web` / `keypool` / `pin-protocol` / `attach-port` / `attach-port-flag` / `attach-cli` |
   | Web 控制台 | `webui-*` / `ui-html` / `ui-edit-backfill` / `ui-edit-cap` / `ui-min-fresh` / `console-cache` / `dedup-smoke` / `ui-lint` / `overview-presets-view` / `server-param-guard` |
   | 适配与安装 | `adapters` / `adapter-packs` / `presence` / `install` / `cliinstall` / `noderuntime` / `codex-catalog` / `codex-profiles` / `dshcatalog` |
-  | 配置与密钥 | `store` / `config-gaps` / `config-isomorphism` / `config-reference` / `secrets-*` / `fsx-memo` / `realhome-write-guard` / `backup` / `safeequal` |
+  | 配置与密钥 | `store` / `config-gaps` / `config-reference` / `secrets-*` / `fsx-memo` / `realhome-write-guard` / `backup` / `safeequal` |
   | 导入与目录 | `import-scan` / `import-sources` / `cli-import` / `presets` / `presets-userpresets-gaps` / `catalog-lazy` / `fetch` |
   | 凭据与计量 | `gateway-ephemeral` / `transfer` / `net` / `sysproxy` / `time` |
   | 同步与云 | `sync*` / `cloud*` / `lan` / `lansync` |
   | 更新 | `update-*` / `sea-state` / `sea-gateway-cli` |
   | 运维与 CLI | `gatewaycmd*` / `daemon-lifecycle` / `autostart` / `reset*` / `uninstall` / `ops-*` / `tray-*` / `diag` / `cli-*` / `mcp-scan` / `agent-security` / `profile-cli` / `daytype` / `holidays` / `i18n` / `stdio-silent-crash` / `sandbox-migrate` / `startup-lazy` / `passphrase-hint` |
-  | 门禁与基建 | `docs-lint` / `eslint-baseline` / `test-gate` / `test-suite-couplings` / `test-typecheck-gate` / `pr-risk-tier` / `cli-index-cmds` / `perf-*` / `gateway-audit*` |
+  | 门禁与基建 | `docs-lint` / `eslint-baseline` / `test-suite-couplings` / `test-typecheck-gate` / `test-fixture-date-guard` / `pr-risk-tier` / `cli-index-cmds` / `perf-*` / `gateway-audit*` |
 - **写入门禁**（2026-10-30 生产覆盖事故防线）：测试/agent 上下文进程（vitest 注入 `VITEST`、种子脚本显式 `MODELRDOCK_TEST=1`、**agent CLI 环境标记**——`ZCODE_*`/`CLAUDECODE` 等，见 `src/util/fsx.ts` AGENT_ENV_MARKERS）对真实 home（`~/.modeldock` 或 `MODELRDOCK_HOME`）的 `atomicWrite`/`withFileLock` 一律拒写并给可操作报错——**只看写入目标落点，不看沙箱 env 是否已配**；ModelDock 自家入口进程（cli.ts 三路分发）置受信写者标记不受误伤；有意写真实 home 的场景（当前仅 test/autostart.test.ts 的 win 真注册表用例）在用例内设 `MODELRDOCK_ALLOW_REAL_HOME_WRITE=1` 豁免。测试收尾必须 `await stopSyncEngine()` 再恢复 env（同步引擎长尾 tick 是两次事故的直接写手）。
 - 单测一律 `server.listen(0)` 取随机端口，**绝不监听 8687 / 8890 / 任何写死端口**；手测沙箱配方见「端口与实例约定」。
 - 文件权限断言按 `process.platform === 'win32'` 做平台分支（NTFS 不认权限位）。
@@ -152,7 +151,7 @@ Agent 回复用户时（无论是否涉及本仓库代码）遵循以下规则�
 
 ### vitest 隔离模型：跨文件 mock 是雷区（必读）
 
-双 config 均 `isolate: false`（vitest4 forks 池）：**同一 worker 进程内所有测试文件共享模块注册表与模块 mock 注册表**。池策略现状（2026-11-11）：产品套件 maxWorkers 缺省 1（2026-10-01 policy.test.ts worker 生命周期 CI 卡死前科 + 顺序耦合对），编排套件缺省并行 4（B3 实验证据 docs/archive/test-orch-parallel-exp.md，CI 复证窗口顺延——2026-11-17 调度台 run 级核验完成：观察窗 11-13–11-15 绿、11-16 因无关域夹具时间炸弹红（research.test.ts，修复 baa55d9 已合本地 develop 待 push 转绿），「连续 3 天绿」未成立、顺延决策维持，新观察窗自修复 push 落 origin 之日起算，见报告「落地结果」节），`VITEST_MAX_WORKERS` 可覆盖两处缺省。两条硬约束：
+双 config 均 `isolate: false`（vitest4 forks 池；注：`vitest.workflow.config.ts` 与 `test/orchestrator/**` 为 Dockmaster 独立母仓遗留文件，暂时保留但不随产品 `npm test` / CI 运行）：**同一 worker 进程内所有测试文件共享模块注册表与模块 mock 注册表**。池策略现状（2026-11-11）：产品套件 maxWorkers 缺省 1（2026-10-01 policy.test.ts worker 生命周期 CI 卡死前科 + 顺序耦合对），编排套件缺省并行 4（B3 实验证据 docs/archive/test-orch-parallel-exp.md，CI 复证窗口顺延——2026-11-17 调度台 run 级核验完成：观察窗 11-13–11-15 绿、11-16 因无关域夹具时间炸弹红（research.test.ts，修复 baa55d9 已合本地 develop 待 push 转绿），「连续 3 天绿」未成立、顺延决策维持，新观察窗自修复 push 落 origin 之日起算，见报告「落地结果」节），`VITEST_MAX_WORKERS` 可覆盖两处缺省。两条硬约束：
 
 1. **同一个模块不要被两个测试文件 `vi.mock`**——谁生效取决于执行顺序，表现为「单独跑绿、一起跑红」（最典型：别的文件的断言突然收到 0 次调用）。
 2. **不要用 `vi.clearAllMocks()` / `vi.restoreAllMocks()` 做跨用例清场**（会连其他文件的模块 mock 一起清/还原）；只清自己的：`vi.mocked(x).mockClear()`、`vi.spyOn(...).mockRestore()`。
@@ -168,7 +167,7 @@ spawnSync(process.execPath, ['--import', loader, path.join(ROOT, 'src', 'cli.ts'
 
 判断方法：涉及多处共享模块的改动，**单独跑新文件绿 ≠ 全量绿**，必须组合跑（至少 `uninstall.test` / `update-cli.test` / `store.test`）。参考实现：`test/reset.test.ts`、`test/reset-cli.test.ts`。
 
-- **编排套件宿主仓红线（2026-11-16 自毁事故防线）**：编排套件全量/组合跑（`npm run test:workflow`、大范围 vitest run）**禁止在与队列卡同名（或存在待 finish 卡）的 linked worktree 内执行**——并发 finish 的清理段（worktree remove + 目录 rmSync + branch -d）会把正在跑套件的 worktree 连根删掉（零事件签名，实验室已逐形状复现）；同理禁止在套件运行窗口内对宿主仓并发跑 finish/手工 worktree/分支操作。套件对宿主仓的越界改动由 `test/orchestrator/host-guard.mjs` 哨兵（vitest globalSetup 前后快照对账，两套件同享）越界即红兜底；finish 侧配套了撞窗预检与 marker 等待重试（`AGENTS_ALLOW_COLLISION_WINDOW=1` 豁免，见「多 Agent 并行开发约定」），编排器活跃时 finish 不再白烧套件窗口。
+- **编排套件宿主仓红线（2026-11-16 自毁事故防线，遗留说明）**：Dockmaster 编排套件已归独立母仓；`test/orchestrator/**` 文件暂时保留期间，若手动执行 `npx vitest run -c vitest.workflow.config.ts`（大范围 vitest run）**禁止在与队列卡同名（或存在待 finish 卡）的 linked worktree 内运行**——并发 finish 的清理段（worktree remove + 目录 rmSync + branch -d）会把正在跑套件的 worktree 连根删掉（零事件签名，实验室已逐形状复现）；同理禁止在套件运行窗口内对宿主仓并发跑 finish/手工 worktree/分支操作。`test/orchestrator/host-guard.mjs` 哨兵文件保留但已不挂产品 vitest `globalSetup`。
 
 ## 多 Agent 并行开发约定（feature-branch 工作流）
 
@@ -232,11 +231,11 @@ agent 在 GitHub Actions 上做分层 PR 审查与依赖升级验证（配置在
 
 | 文件 | 作用 | 需要 secrets |
 |------|------|------|
-| `workflows/test.yml` | 产品三平台矩阵 + 工作流套件；触发分级（2026-11-03）：mac 腿仅 PR / push main / 每日 schedule，workflow-suite 仅 `.agents/**`、`test/orchestrator/**` 变更才真跑（否则占位绿保 required check） | 无 |
+| `workflows/test.yml` | 产品三平台矩阵（+ node22 / audit / isolate-canary 巡检）；Dockmaster 编排套件 job 已移除。触发分级：mac 腿仅 PR / push main / 每日 schedule | 无 |
 | `workflows/claude-review.yml` | 分层 PR 审查：`risk-tier` 确定性打 `risk:*` label（零消耗）+ `auto-review` 只读审查（REVIEW.md 纪律，[P0]/[P1]/[P2] + inline，3 轮收敛）+ `security-review`（`SECURITY-VERDICT` 门禁，FAIL 即失败）；`@claude` 评论可交互追问 | `CLAUDE_AUTH_TOKEN`（key；risk-tier 不需要） |
 | `workflows/codeql.yml` | 确定性静态安全扫描（JS/TS；push/PR 仅 main+develop + 每周 cron）：与 security-review 的 LLM 审查互补，补「缺密钥时 skip 视为通过」的确定性缺口；零 secrets；required check 已登记 main/develop（2026-11-15，check 名 `CodeQL (javascript-typescript)`） | 无 |
 | `REVIEW.md` + `.github/CODEOWNERS` | 审查纪律 + 敏感路径归属；审查者动手前必读 | 无 |
-| `scripts/gate/pr-risk-tier.mjs` | PR 风险分级脚本（规则对齐 workflow.json corePaths/releasePaths；测试 `test/pr-risk-tier.test.ts`） | 无 |
+| `scripts/gate/pr-risk-tier.mjs` | PR 风险分级脚本（产品侧内嵌 corePaths/releasePaths；测试 `test/pr-risk-tier.test.ts`） | 无 |
 | `.agents/review-evals/` | 审查评测集：事故/revert 变考题（`scripts/gate/review-eval.mjs` 跑分）——**出事故后必读加题**，改 REVIEW.md/prompt/模型后全量重跑 | 无 |
 | `dependabot.yml` | npm + GitHub Actions 依赖周更；minor/patch 成组降噪，major 单独出 | 无 |
 | `workflows/dependabot-fix.yml` | Claude 验证 Dependabot PR（build+test 全绿评论可合并；失败做最小修复推回；大破坏不硬修） | `CLAUDE_AUTH_TOKEN` + `DEPENDABOT_GH_TOKEN`（PAT） |

@@ -8,17 +8,21 @@ import { REPO_ROOT } from './helpers.js'
  * 每一项都必须是已知的历史脏文件——谁往 exclude 加文件（让新测试逃过类型检查）或删掉登记，
  * 这里立刻红，逼先补类型或给出理由。
  *
- * 现为**空清单**（2026-11-26 E-01 收口）：test/ 全量受检——orchestrator 侧靠
- * test/orchestrator/agents-scripts.d.ts 把 .agents 的 .mjs 声明为 any 边界，产品侧逐文件补了
- * 夹具断言。以后要豁免，两边同时加并在这里写明原因。
+ * 当前唯一登记项是 `test/orchestrator`（Dockmaster 编排套件已拆独立母仓，相关文件暂时保留但
+ * 产品类型检查不覆盖）。以后要豁免其他产品测试文件，两边同时加并在这里写明原因。
  */
-const REGISTERED_EXCLUDE: string[] = []
+const REGISTERED_EXCLUDE: string[] = ['test/orchestrator']
 
 describe('test/ 类型检查门禁（T30）', () => {
   it('tsconfig.test.json 存在且豁免清单与登记完全一致（防白名单无意识生长）', () => {
     const cfgText = fs.readFileSync(path.join(REPO_ROOT, 'tsconfig.test.json'), 'utf8')
     // tsconfig 是 JSONC（带注释），剥掉 // 注释行后按 JSON 解析
-    const cfg = JSON.parse(cfgText.split('\n').filter((l) => !l.trim().startsWith('//')).join('\n'))
+    const cfg = JSON.parse(
+      cfgText
+        .split('\n')
+        .filter((l) => !l.trim().startsWith('//'))
+        .join('\n')
+    )
     expect(cfg.compilerOptions?.noEmit).toBe(true)
     expect(cfg.exclude).toEqual(REGISTERED_EXCLUDE)
   })

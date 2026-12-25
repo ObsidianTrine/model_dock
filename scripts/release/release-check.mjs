@@ -2,14 +2,10 @@
 /**
  * 发布前机器门禁一键检查——docs/ops/RELEASE_CHECKLIST.md §1 的执行器。
  *
- * 用法：node scripts/release/release-check.mjs <版本> [--skip-test] [--with-orchestrator]
+ * 用法：node scripts/release/release-check.mjs <版本> [--skip-test]
  *   版本：1.2.0 或 v1.2.0（对应 CHANGELOG 的 ## [1.2.0] 段与 tag v1.2.0）；
  *   必须大于最近已发布 tag（semver 只增不减，与最近 tag 相等=重复发布同样阻断）
- *   --skip-test：跳过 npm test（与 --with-orchestrator 的编排套件）；build/audit 照常跑
- *   --with-orchestrator：显式追加编排套件全量（npm run test:workflow）。默认不跑——
- *     2026-11-12 起 release-check 收窄到产品域（L3 收口提速），编排套件由
- *     CI workflow-suite required check（.agents/**、test/orchestrator/** 变更才真跑）
- *     与 finish 门禁 test-gate（编排冒烟子集）分层兜底
+ *   --skip-test：跳过 npm test；build/audit 照常跑
  *
  * 退出码：存在 ✗（阻断项）→ 1，否则 0。⚠（警告项）不改退出码，但必须逐条过目。
  *
@@ -24,10 +20,9 @@ import fs from 'node:fs'
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const args = process.argv.slice(2)
 const skipTest = args.includes('--skip-test')
-const withOrchestrator = args.includes('--with-orchestrator')
-const ver = String(args.find((a) => a !== '--skip-test' && a !== '--with-orchestrator') || '').replace(/^v/, '')
+const ver = String(args.find((a) => a !== '--skip-test') || '').replace(/^v/, '')
 if (!/^\d+\.\d+\.\d+$/.test(ver)) {
-  console.error('用法：node scripts/release/release-check.mjs <版本> [--skip-test] [--with-orchestrator]    // 版本形如 1.2.0')
+  console.error('用法：node scripts/release/release-check.mjs <版本> [--skip-test]    // 版本形如 1.2.0')
   process.exit(1)
 }
 const tag = `v${ver}`
@@ -152,20 +147,6 @@ if (skipTest) {
     add('pass', `npm test 全绿：${testStats.passed} 例${testStats.skipped ? `（另 ${testStats.skipped} 跳过）` : ''} / ${testStats.files} 文件`)
   } else {
     add('fail', 'npm test 未全绿', '修复后重跑；缺依赖先 npm ci。输出尾部：\n' + out.split('\n').slice(-15).join('\n'))
-  }
-  // 工作流套件与产品套件拆分运行（方案 A）：不进 npm test，CI 单独 job 跑。
-  // 2026-11-12 起 release-check 默认收窄到产品域（L3 收口提速）：编排套件由 CI
-  // workflow-suite required check（.agents/**、test/orchestrator/** 变更才真跑）与
-  // finish 门禁 test-gate（编排冒烟子集）分层兜底；确需本地全量用 --with-orchestrator。
-  if (testStats) {
-    if (withOrchestrator) {
-      console.error('…… npm run test:workflow（约 2-4 分钟）')
-      const w = npm(['run', 'test:workflow'])
-      if (w.status === 0) add('pass', 'npm run test:workflow 全绿（编排器 + 守卫 hook）')
-      else add('fail', 'test:workflow 未全绿', '修复后重跑。输出尾部：\n' + ((w.stdout || '') + (w.stderr || '')).split('\n').slice(-15).join('\n'))
-    } else {
-      add('pass', '编排套件本地不跑（release-check 默认收窄到产品域）', '由 CI workflow-suite（required check）+ finish 门禁 test-gate 编排冒烟分层兜底；确需本地全量：node scripts/release/release-check.mjs <版本> --with-orchestrator')
-    }
   }
 }
 if (hardFails() === 0) {

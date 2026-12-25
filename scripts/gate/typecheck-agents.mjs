@@ -3,7 +3,7 @@
 // （修好了要下调基线，否则棘轮会慢慢松掉）。本文件自身也在被检查范围内，改动后按脚本提示重测。
 //
 // 退出码：0 = 与基线一致；1 = 超基线 / 低于基线 / tsc 执行异常。
-// 用法：npm run typecheck:agents
+// 用法：node scripts/gate/typecheck-agents.mjs（遗留手动入口；原 npm script 已随 Dockmaster 拆出移除）
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'

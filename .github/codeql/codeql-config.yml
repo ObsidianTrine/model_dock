@@ -1,0 +1,5 @@
+name: ModelDock CodeQL config
+# 只扫 ModelDock 产品代码：Dockmaster 编排器与编排测试已归独立母仓，相关文件暂时保留但不参与产品 CI。
+paths-ignore:
+  - .agents/**
+  - test/orchestrator/**

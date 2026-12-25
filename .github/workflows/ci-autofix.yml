@@ -208,7 +208,7 @@ jobs:
           tail -n 4000 /tmp/failed-logs-full.txt > /tmp/failed-logs.txt || true
           echo "failed jobs:"; cat /tmp/failed-jobs.txt
           echo "log lines kept: $(wc -l < /tmp/failed-logs.txt)"
-      - uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
+      - uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         id: claude
         env:
           # 端点/模型/key 全部来自仓库配置（Secrets + Variables），供应商无关、零默认值
@@ -253,22 +253,14 @@ jobs:
                全量回归不要在会话里跑：PR 开出后工作流会自动给修复分支补发 test 检查，回归在 CI 上做；
                push 之后若还要完善，再 commit 推同一分支即可，PR 自动更新。开 PR 失败也不要放弃收尾：
                把根因分析 + 修复说明写到 /tmp/autofix-conclusion.md（收尾兜底会据此决定是否代开 PR）。
-            6. 审查盲区回流（仅开 PR 时、且确属盲区才写）：若根因属于「测试门禁本应拦住却没拦住」——
-               测试缺口（缺用例 / 断言太弱）或既有审查纪律未覆盖的缺陷模式，在 PR 描述末尾追加一段
-               ```json 围栏代码块作为考题草稿，字段对齐 .agents/review-evals/cases/*.json：
-                 {"id": "YYYY-MM-<短横线短语>", "title": "<一句话 bug 描述>",
-                  "reviewRef": "<修复提交短sha>^", "files": ["<根因文件>"],
-                  "expect": ["<根因关键词>"], "note": "<为什么当时的测试/审查没拦住>"}
-               只写草稿供人工回流（人工按 .agents/review-evals/README.md 决定是否入库），
-               禁止自行改动 .agents/review-evals/ 下任何文件。根因纯属人为失误、既有门禁本可拦住的，不算盲区。
-            7. 无法自动修复（根因不明 / 修复面过大 / 需要产品决策）：不硬改、不开 PR，把「根因分析 +
+            6. 无法自动修复（根因不明 / 修复面过大 / 需要产品决策）：不硬改、不开 PR，把「根因分析 +
                影响面 + 人工处理建议」写进 /tmp/autofix-conclusion.md 后结束会话。
-            8. 回合预算纪律（最重要）：本会话上限 80 回合。2026-11-11 排查：此前 4 次会话烧穿 50 上限，
+            7. 回合预算纪律（最重要）：本会话上限 80 回合。2026-11-11 排查：此前 4 次会话烧穿 50 上限，
                全部死在 push 分支之后、gh pr create 之前——所以第 5 步的提交四连必须尽早连续完成，
                预算过半（约 40 回合）还没提交就先提交开 PR，再继续完善。若判定修复面会超过几处文件、
-               或已用到约 60 回合仍未接近完成，立即止损：按第 7 步写结论文件后结束。任何情况下都必须
+               或已用到约 60 回合仍未接近完成，立即止损：按第 6 步写结论文件后结束。任何情况下都必须
                先写 /tmp/autofix-conclusion.md（或开好 PR）再结束——宁可结论简短，也不可无声失败。
-            9. 红线：只做最小修复，不重构、不顺手改无关文件；不修改 .github/workflows/ 下任何文件
+            8. 红线：只做最小修复，不重构、不顺手改无关文件；不修改 .github/workflows/ 下任何文件
                （改 CI 超出本次修复授权）；不 push 到 main / develop（只推修复分支）。
 
             结论一律中文、结论先行、简洁。最终产出只有两种合法形态：修复 PR（gh pr create），或

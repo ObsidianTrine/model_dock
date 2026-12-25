@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildRules, classifyRisk, matchPattern } from '../scripts/gate/pr-risk-tier.mjs'
+import { DEFAULT_RISK_RULES, buildRules, classifyRisk, matchPattern } from '../scripts/gate/pr-risk-tier.mjs'
 
 describe('matchPattern', () => {
   it('目录 /** 前缀匹配（不吞同级近名目录）', () => {
@@ -8,7 +8,7 @@ describe('matchPattern', () => {
     expect(matchPattern('.github/workflows/**', '.github/workflows/test.yml')).toBe(true)
   })
 
-  it('目录尾斜杠（.agents/workflow.json releasePaths 形态）按前缀匹配', () => {
+  it('目录尾斜杠（releasePaths 形态）按前缀匹配', () => {
     expect(matchPattern('.github/workflows/', '.github/workflows/test.yml')).toBe(true)
     expect(matchPattern('.github/workflows/', '.github/workflow-x/y.yml')).toBe(false)
   })
@@ -75,5 +75,13 @@ describe('classifyRisk', () => {
     expect(classifyRisk(['scripts/installer/installer.iss'], full).tier).toBe('high')
     expect(classifyRisk(['scripts/installer/inno/setup.iss'], full).tier).toBe('high')
     expect(classifyRisk(['src/gateway/proxy.ts'], full).tier).toBe('high')
+  })
+
+  it('产品侧内嵌规则覆盖网关核心与发布面（不依赖外部编排配置）', () => {
+    const full = buildRules(DEFAULT_RISK_RULES)
+    expect(classifyRisk(['src/cli.ts'], full).tier).toBe('high')
+    expect(classifyRisk(['src/gateway/server.ts'], full).tier).toBe('high')
+    expect(classifyRisk(['.github/workflows/test.yml'], full).tier).toBe('high')
+    expect(classifyRisk(['scripts/build/build-sea.mjs'], full).tier).toBe('high')
   })
 })

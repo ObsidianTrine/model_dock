@@ -27,11 +27,11 @@
 ## 风险分级（第 5 层）
 
 - **判定**：`scripts/gate/pr-risk-tier.mjs` 按改动文件匹配规则，取最高档：
-  - **高**：`.agents/workflow.json` 的 `corePaths`（网关核心/配置存储/密钥/路径锚点/CLI 入口）与 `releasePaths`（CI 工作流/发布构建），加上安装器（installer.iss/inno）、SEA 配置、`src/gateway/proxy.ts`（密钥注入面）、`.github/CODEOWNERS`；
-  - **低**：文档（`*.md`、docs/**）、`.agents/` 约定与工作流文档、issue/PR 模板；
+  - **高**：`scripts/gate/pr-risk-tier.mjs` 内嵌的 `corePaths`（网关核心/配置存储/密钥/路径锚点/CLI 入口）与 `releasePaths`（CI 工作流/发布构建），加上安装器（installer.iss/inno）、SEA 配置、`src/gateway/proxy.ts`（密钥注入面）、`.github/CODEOWNERS`；
+  - **低**：文档（`*.md`、docs/**）、issue/PR 模板；
   - **中**：其余一切（未命中规则不默认放行）。
 - **输出**：`risk:*` label（`gh label create --force` 幂等建 label，旧档位自动摘除）；opened/reopened 时评论一次判定依据表格（synchronize 不刷屏）。
-- **调整规则**：改 `.agents/workflow.json` 的 corePaths/releasePaths 或脚本内补充段；规则与 CODEOWNERS 敏感路径保持同源，改一边记得改另一边。
+- **调整规则**：改 `scripts/gate/pr-risk-tier.mjs` 的 `DEFAULT_RISK_RULES`（corePaths/releasePaths）或脚本内补充段；规则与 CODEOWNERS 敏感路径保持同源，改一边记得改另一边。
 - **等级要求**（评论里会写）：低=自动检查全绿即可合并；中=owner 实际读过 diff 与审查发现；高=逐项核对 AI 审查与安全审查发现 + PR 描述写清测试方式与回滚。
 - **本地手测**：`git diff --name-only develop...HEAD | node scripts/gate/pr-risk-tier.mjs`（`--markdown` / `--tier-only` / `--json`）。
 
@@ -39,7 +39,7 @@
 
 - 独立 job（独立会话，不与一般审查混注意力）：只查注入、密钥泄漏、鉴权越权、路径穿越、供应链与安装器五类。
 - **verdict 机制**：顶层评论首行固定 `SECURITY-VERDICT: PASS` 或 `SECURITY-VERDICT: FAIL（N 项）`；job 内确定性步骤 `gh pr view` 抓最后一行 verdict——FAIL 或**没有 verdict（bot 静默失败）都判失败**（保守侧）。
-- **required check（已启用，2026-10-29 经 `gh api` 配置）**：main 与 develop 两个分支的保护均已设置——Required status checks = 三 OS `test` 矩阵 + `test-workflow` + `risk-tier` + `security-review`（2026-11-15 起追加 `CodeQL (javascript-typescript)`，见下节）；同时开启 **required conversation resolution**（PR 上的审查线程必须 resolve 才能合并，对应文章「每条发现必须被回答」）。语义注意：
+- **required check（已启用，2026-10-29 经 `gh api` 配置）**：main 与 develop 两个分支的保护均已设置——Required status checks = 三 OS `test` 矩阵 + `risk-tier` + `security-review`（2026-11-15 起追加 `CodeQL (javascript-typescript)`，见下节）；Dockmaster 编排套件拆独立母仓后，`test-workflow` 已从 test.yml 移除，并于 2026-12-23 核验 main / develop required checks 已无该项。同时开启 **required conversation resolution**（PR 上的审查线程必须 resolve 才能合并，对应文章「每条发现必须被回答」）。语义注意：
   - `strict=false`（不强制分支最新）、`enforce_admins=false`（owner 保留人工覆盖权）、未设 PR 审查要求（单人流本地合并，分支保护只管 PR 合并侧，不拦直推）。
   - **三件套 secrets 未配置时 `security-review` job 整体 skip，skip 视为通过**——门禁随 secrets 配置自动生效，不会卡 PR。
   - 改动检查名单时同步更新本节与 `.github/workflows/*.yml` 的 job `name:`（required check 按名字精确匹配）。

@@ -25,7 +25,6 @@ npm install
 | Build | `npm run build` |
 | Run from source | `npm run dev -- <cmd>` |
 | Local gateway | `scripts/sandbox/run_dev.bat` (Win) / `scripts/sandbox/run_dev.sh` (mac/Linux) |
-| Workflow suite | `npm run test:workflow` (.agents/ orchestrator & guard hooks, run as the repo changes) |
 
 ## Code orientation
 
