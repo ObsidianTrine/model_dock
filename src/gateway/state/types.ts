@@ -199,11 +199,19 @@ export interface GatewayRuntime {
    *  /_modeldock/metrics 的 model_fallback 段。内存态重启清零；reload 清理同 modelHealth 口径。
    *  可选 + 惰性建表（同上）。 */
   modelFallbackCounts?: Map<string, ModelFallbackCounter>
+  /** providerId+model → 半开探针放行累计次数（key/口径同 modelHealth，model = 被探的主模型）：
+   *  modelMeltdownGate 放行探针时 +1（markModelProbe），纯观测面，消费于 /_modeldock/metrics
+   *  的 model_meltdown[].probe_count。单调累计（探针已发生是历史事实，重熔断不清零）；
+   *  内存态重启清零；reload 清理同 modelHealth 口径。可选 + 惰性建表（同上）。 */
+  modelProbeCounts?: Map<string, number>
 }
 
 /** 模型粒度熔断状态（model_fallback 域）：与 provider 级 HealthState 同构但更瘦——只由
  *  quota（额度耗尽）档记账（recordModelOutcome），无 okStreak/lastMs；解熔断靠 ok 记账
- *  或 15min TTL 自然过期（预改写据此恢复试回主模型）。 */
+ *  或 15min TTL 自然过期。TTL 过期后进入「半开」：主模型角色经 modelMeltdownGate 每
+ *  PROBE_INTERVAL_MS 放一个探针请求试回（probeAt 记上次放行时刻），其余流量继续按熔断
+ *  语义改写/快速失败；探针失败立即重熔断，成功由 ok 记账全量恢复。备用模型角色仍走裸
+ *  isModelMeltdown（链尾合成处不探，见 routing.ts）。 */
 export interface ModelHealthState {
   /** 60s 滑动错误窗口（t0 起算点，count 错误次数） */
   errWindow: { t0: number; count: number }
@@ -211,6 +219,9 @@ export interface ModelHealthState {
   meltdown_until?: number
   /** 触发本次熔断的错误类（当前仅 quota） */
   meltdown_cls?: 'quota'
+  /** 上次半开探针放行时刻（epoch ms；闸内同步登记，见 modelMeltdownGate）；仅在熔断
+   *  TTL 已过期的半开期有语义，解熔断/重熔断时清 undefined */
+  probeAt?: number
 }
 
 /** 模型级容灾改发计数条目（纯观测，不参与熔断/门禁判定）：fallbackCount = 改发累计

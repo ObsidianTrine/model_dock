@@ -9,6 +9,7 @@ This file records ModelDock's version history. The format follows [Keep a Change
 
 ### Improved
 
+- **Model-failover meltdown now recovers via "half-open" instead of swinging back all at once**: after the primary model's 15-minute meltdown expires, traffic no longer floods back instantly — one request per minute is let through as a probe of the primary model: on success everything recovers, and if quota is still exhausted the meltdown re-arms for another 15 minutes; meanwhile the rest of the traffic keeps riding the backup model, no longer hammering the drained upstream and polluting error logs.
 - **The model-failover price warning no longer blocks adding a mapping**: picking a cross-tier backup model (or one with no known price) used to reject the save outright; now a price-gap warning is shown and you can save after confirming — click "Click again to confirm save" in the console, or add `--force` on the CLI. Without confirmation nothing is written, so the guardrail keeps its meaning; removing a mapping is no longer blocked by price gaps among the remaining entries.
 
 ### Fixed

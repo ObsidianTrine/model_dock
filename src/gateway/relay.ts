@@ -5,7 +5,7 @@ import { matchAlias } from '../util/glob.js'
 import { t } from '../util/i18n.js'
 import type { Protocol, ProviderConfig } from '../config/types.js'
 import { recordOutcome, pickTarget, keyInCooldown, markKeyCooldown, nextRotation, type GatewayRuntime, type OrderedCandidate, type ResolvedTarget } from './state.js'
-import { isModelMeltdown, recordModelFallback, recordModelOutcome } from './state/routing.js'
+import { isModelMeltdown, modelMeltdownGate, recordModelFallback, recordModelOutcome } from './state/routing.js'
 import type { LogAttempt, LogEntry } from './state/types.js'
 import { debugLog, debugOn } from './state/debuglog.js'
 import { dispatcherFor } from './proxy.js'
@@ -576,21 +576,25 @@ export async function forwardToUpstream(
 
   // 模型级容灾（M1）熔断感知预改写：主模型已熔断（60s 窗 3 次 quota → 熔断 15min）时直接换
   // model_fallback 备用模型发送，跳过注定 402 的上游往返（LiteLLM cooldown 语义）；15min TTL
-  // 过期后 isModelMeltdown 自然转 false，流量试回主模型。备用模型自身也在熔断期则不动——
-  // 让它照常撞一次上游并按既有语义切换/回传，不静默吞掉。仅 provider 配了 model_fallback 才
-  // 构造闸门（未配置零开销）；非对话端点 rewriteModel 函数头原样返回，闸门自然不被咨询。
+  // 过期后不全体回摆——主模型角色经 modelMeltdownGate 半开探针：每 60s 放行一个真实请求试回
+  // 主模型（闸内登记），其余继续改写；探针成功 ok 记账全量恢复，失败立即重熔断（半开语义见
+  // routing.ts）。备用模型自身也在熔断期则不动——让它照常撞一次上游并按既有语义切换/回传，
+  // 不静默吞掉。仅 provider 配了 model_fallback 才构造闸门（未配置零开销）；非对话端点
+  // rewriteModel 函数头原样返回，闸门自然不被咨询。
   // 闸门此处只标记命中（mfHit）不计数：吸收计数在下方「确认发出」点落账——闸门命中后仍可能
   // 因端点缺失 candidateSkip（请求根本没发出，改发未发生），且 429 原地重试会再次进入本函数
   // 重新命中闸门（去重见 ForwardOptions.mfCounted）。
   const mfMap = provider.model_fallback
   let mfHit: string | undefined
   // skipModelFallbackGate（探针路径）：闸门整体不构造——mfGate 为 undefined 时 rewriteModel 的
-  // 预改写判定短路，熔断中模型按原模型直发（mfHit 恒 undefined，下方 recordModelFallback 自然不计）
+  // 预改写判定短路，熔断中模型按原模型直发（mfHit 恒 undefined，下方 recordModelFallback 自然不计；
+  // 探针套件路径也不经 modelMeltdownGate，不消耗半开探针窗口）
   const mfGate = !opts.skipModelFallbackGate && mfMap && isNonEmptyRecord(mfMap)
     ? (final: string): string | undefined => {
         const fb = mfMap[final]
         if (!fb || fb === final) return undefined // 无映射 / 自映射：不动
-        if (!isModelMeltdown(rt, providerId, final)) return undefined // 主模型未熔断：不动
+        const gate = modelMeltdownGate(rt, providerId, final) // 主模型角色三态闸（'probe' 时闸内已登记探针）
+        if (gate !== 'melting' && gate !== 'probe-wait') return undefined // 未熔断 / 半开探针放行：不改写
         if (isModelMeltdown(rt, providerId, fb)) return undefined // 备用也在熔断：不去撞
         mfHit = final
         return fb
@@ -601,27 +605,33 @@ export async function forwardToUpstream(
   // 时，跳过注定 402 的上游往返——熔断语义就是「假设 15min 内死」，与 provider 级熔断经
   // pickTarget eligible() 跳过同语义（LiteLLM cooldown 同款）。有映射的熔断模型已被上方闸门
   // 预改写直落备用模型（modelAfter = 备用模型，未熔断），不会进到此分支；provider 未配映射时
-  // isModelMeltdown 恒 false（recordModelOutcome 只对配映射 provider 记账），显式判「无映射 /
-  // 自映射」（下方 mfTo）是双保险。candidateSkip 跳链上下一候选（同 key_cooldown 语义，链上
-  // 别家可能伺服同一模型，不中止整条链）；attempt 记 note=model_cooldown（该候选无真实上游往返，
-  // 经 attemptNote 覆盖——cause 保持 quota 供日志/前端按额度类展示）。
+  // 熔断判定恒 none（recordModelOutcome 只对配映射 provider 记账），显式判「无映射 /
+  // 自映射」（下方 mfTo）是双保险。主模型角色走三态闸：TTL 过期后的半开期每 60s 放行一个
+  // 真实请求探回主模型（闸内登记），窗口内其余请求继续快速失败。candidateSkip 跳链上下一候选
+  // （同 key_cooldown 语义，链上别家可能伺服同一模型，不中止整条链）；attempt 记
+  // note=model_cooldown（该候选无真实上游往返，经 attemptNote 覆盖——cause 保持 quota 供
+  // 日志/前端按额度类展示）。
   const finalModel = rewritten.modelAfter
   // 自映射（手编 config.toml 绕过保存期校验，上方闸门已按 fb===final 不动）等同无映射：
   // 若仍算「有映射」，熔断模型的快速失败被架空——每请求照常撞注定 402 的上游
   const mfTo = finalModel !== undefined ? mfMap?.[finalModel] : undefined
   // skipModelFallbackGate（探针路径）同步绕过快速失败：探测熔断中的模型要拿到上游真实状态，
-  // 而不是本地 402 快速失败的回声
-  if (!opts.skipModelFallbackGate && finalModel !== undefined && isModelMeltdown(rt, providerId, finalModel) && (!mfTo || mfTo === finalModel)) {
-    const e = new UpstreamError(
-      402,
-      t('模型「{model}」在服务「{name}」处于额度熔断期（连续额度耗尽，冷却约 15 分钟），本次请求未发送上游', 'Model "{model}" on provider "{name}" is in quota meltdown (repeated quota exhaustion; ~15 min cooldown); this request was not sent upstream', { model: finalModel, name: provider.name ?? providerId }),
-      t('冷却结束后自动恢复试回；或在「编辑服务」里为该模型配置 model_fallback 备用模型（熔断期间自动改发）', 'It retries the original model automatically after the cooldown; or configure a model_fallback mapping for it in "Edit Service" (traffic is auto-switched during meltdown)')
-    )
-    e.candidateSkip = true
-    e.localSkip = true // 请求未出网（快速失败）：海况分桶旁路（skipSea）
-    e.cause = 'quota'
-    e.attemptNote = 'model_cooldown'
-    throw e
+  // 而不是本地 402 快速失败的回声（也不消耗半开探针窗口）
+  if (!opts.skipModelFallbackGate && finalModel !== undefined && (!mfTo || mfTo === finalModel)) {
+    const gate = modelMeltdownGate(rt, providerId, finalModel) // 'probe' 时闸内已登记探针
+    if (gate === 'melting' || gate === 'probe-wait') {
+      const e = new UpstreamError(
+        402,
+        t('模型「{model}」在服务「{name}」处于额度熔断期（连续额度耗尽，冷却约 15 分钟），本次请求未发送上游', 'Model "{model}" on provider "{name}" is in quota meltdown (repeated quota exhaustion; ~15 min cooldown); this request was not sent upstream', { model: finalModel, name: provider.name ?? providerId }),
+        t('冷却结束后自动恢复试回；或在「编辑服务」里为该模型配置 model_fallback 备用模型（熔断期间自动改发）', 'It retries the original model automatically after the cooldown; or configure a model_fallback mapping for it in "Edit Service" (traffic is auto-switched during meltdown)')
+      )
+      e.candidateSkip = true
+      e.localSkip = true // 请求未出网（快速失败）：海况分桶旁路（skipSea）
+      e.cause = 'quota'
+      e.attemptNote = 'model_cooldown'
+      throw e
+    }
+    // 'probe'：半开探针放行出网（成败由 recordModelOutcome 半开分支收口）；'none'：照旧不拦
   }
   const proto = clientProtocolFromPath(opts.path, provider.protocol)
   const url = joinUpstreamUrl(upstreamEndpoint(provider, proto), opts.path, proto)
@@ -1296,7 +1306,17 @@ export async function forwardWithFailover(
       else if (quota) recordOutcome(rt, c.providerId, { ok: false, cls: 'quota', ms })
       else if (up.status === 429) recordOutcome(rt, c.providerId, { ok: false, cls: '429', ms })
       else if (up.status >= 400) recordOutcome(rt, c.providerId, { ok: false, ms }) // 4xx 中性不计熔断（口径见 state/routing.ts recordOutcome 注）
-      else recordOutcome(rt, c.providerId, { ok: true, ms: lastSendMs })
+      else {
+        recordOutcome(rt, c.providerId, { ok: true, ms: lastSendMs })
+        // 模型级熔断的 ok 记账（半开探针成功的全量回摆收口，2026-12-25）：此前 relay 只在 quota
+        // 失败路喂 recordModelOutcome，成功从不喂——熔断只能靠 TTL 过期「裸恢复」，半开探针
+        // 200 后 meltdown_until 仍是过期时间戳、闸永远停在 probe-wait，模型永远回不到 none。
+        // 只为已有 modelHealth 条目的键喂 ok（成功流不建账，无熔断史的模型零开销）；
+        // recordModelOutcome 的 ok 分支清熔断与探针标记（见 state/routing.ts）。
+        if (sentModel !== undefined && rt.modelHealth?.has(`${c.providerId}\u0000${sentModel}`)) {
+          recordModelOutcome(rt, c.providerId, sentModel, { ok: true, ms: lastSendMs })
+        }
+      }
       const canSwitch = (switchable?.has(up.status) ?? false) || quota || modelMissing
       // 切换闸门（B，2026-11-29）：剩余候选经目录核对全都伺服不了本模型时，改发是必然失败的
       // 「进墙重放」——可重试的 429/额度被降级成 Unsupported-model 400 且真因被掩盖（实证见
