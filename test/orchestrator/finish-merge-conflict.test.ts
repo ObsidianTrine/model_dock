@@ -11,7 +11,7 @@ import path from 'node:path'
 import { mkRepo, git } from './helpers.js'
 
 function runScript(repo: string, args: string[], extraEnv: Record<string, string> = {}) {
-  const script = path.join(repo, '.agents', 'scripts', 'feature-branch.mjs')
+  const script = path.join(repo, '.dockmaster', 'scripts', 'feature-branch.mjs')
   const r = spawnSync(process.execPath, [script, ...args], {
     cwd: repo,
     encoding: 'utf8',
@@ -43,7 +43,7 @@ function makeRepoWithHelper(): { root: string; cleanup: () => void } {
 }
 
 function commitBranchSide(repo: string, task: string) {
-  const wt = path.join(repo, '.agents', 'worktrees', task)
+  const wt = path.join(repo, '.dockmaster', 'worktrees', task)
   fs.writeFileSync(path.join(wt, 'shared.txt'), 'branch-side\n')
   git(wt, 'add -A')
   git(wt, 'commit -m branch-change')
@@ -95,7 +95,7 @@ describe('finish merge 冲突处理', () => {
     try {
       const s = runScript(repo.root, ['start', 'happy-probe'])
       expect(s.status).toBe(0)
-      const wt = path.join(repo.root, '.agents', 'worktrees', 'happy-probe')
+      const wt = path.join(repo.root, '.dockmaster', 'worktrees', 'happy-probe')
       fs.appendFileSync(path.join(wt, 'README.md'), '\nchange\n')
       git(wt, 'add -A')
       git(wt, 'commit -m change')

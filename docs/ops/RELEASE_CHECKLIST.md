@@ -1,7 +1,7 @@
 # ModelDock 发布前检查清单（Release Checklist）
 
 > **用途**：每次版本发布前的质量门禁。机器可查项由 `scripts/release/release-check.mjs` 一键执行，人工判断项逐条过目——**发布内容盘点前跑一遍，推 main 后再跑一遍（`--skip-test`，与等 CI 并行）**。
-> **与 release.md 的分工**：[release.md](../../.agents/workflows/release.md) 是发布**流程**（步骤顺序与命令）；本文件是**门禁清单**（质量标准与执行器）。
+> **与 release.md 的分工**：[release.md](../../.dockmaster/workflows/release.md) 是发布**流程**（步骤顺序与命令）；本文件是**门禁清单**（质量标准与执行器）。
 > **维护**：流程或策略变更后，同步更新本文件与 release.md / [AGENTS.md](../../AGENTS.md)。基线数字（用例数等）**不写死在本文件**——脚本实测并提示与 usage.md 的漂移。
 
 ---
@@ -44,7 +44,7 @@ node scripts/release/release-check.mjs v1.2.0 --skip-test    # 测试刚在别�
 ## 2. 人工判断项（脚本替代不了）
 
 **内容与文档**
-- [ ] 按 release.md 步骤 1 完成盘点归纳；CHANGELOG / README 措辞过 [docs-writing](../../.agents/conventions/docs-writing.md) 规范（用户视角、一条一事、粗体点题、无内部黑话）
+- [ ] 按 release.md 步骤 1 完成盘点归纳；CHANGELOG / README 措辞过 [docs-writing](../../.dockmaster/conventions/docs-writing.md) 规范（用户视角、一条一事、粗体点题、无内部黑话）
 - [ ] README / docs/guide/usage.md 与新版本一致（新能力 bullet、命令表）
 - [ ] 破坏性变更已识别：有则升 major，并在 usage.md 写迁移说明
 - [ ] 无未合并的 WIP / 半成品开关；内部改动（CI / 测试 / 工具链）未混进 CHANGELOG
@@ -59,7 +59,7 @@ node scripts/release/release-check.mjs v1.2.0 --skip-test    # 测试刚在别�
 
 ## 3. 发布执行
 
-按 [release.md](../../.agents/workflows/release.md) 步骤 2-5：develop 合入 main 并推送 → **推完即把 §1 脚本再跑一遍**（`--skip-test`，与等 CI 并行——其检查项不依赖 CI 结论）→ 等 test.yml 三平台全绿 → 打 annotated tag 只推这一个 → 验证 11 资产与 Release 正文（`scripts/release/release-verify.mjs` 一键执行，人工核对兜底）。回滚与「撤回版本号永不复用」规则见 release.md「出错回滚」。
+按 [release.md](../../.dockmaster/workflows/release.md) 步骤 2-5：develop 合入 main 并推送 → **推完即把 §1 脚本再跑一遍**（`--skip-test`，与等 CI 并行——其检查项不依赖 CI 结论）→ 等 test.yml 三平台全绿 → 打 annotated tag 只推这一个 → 验证 11 资产与 Release 正文（`scripts/release/release-verify.mjs` 一键执行，人工核对兜底）。回滚与「撤回版本号永不复用」规则见 release.md「出错回滚」。
 
 ## 4. 发布后验证（24 小时内）
 

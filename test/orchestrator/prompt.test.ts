@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { buildFixupContextSections, buildFixupPrompt, buildPromptFileRefBody, buildReviewerPrompt, buildReviewRetryPrompt, buildWorkerPrompt, checkRecitation, extractFirstError, FIXUP_FIRST_ERROR_HEADING, FIXUP_GATE_HEADING, FIXUP_PREV_RESULT_HEADING, FIXUP_SECTION_CAP_CHARS, formatPrevResult, parseAcceptanceDeclared, parseResultBlock, parseReviewVerdict, RESULT_MARKER } from '../../.agents/scripts/orchestrator/prompt.mjs'
-import { loadCard } from '../../.agents/scripts/orchestrator/queue.mjs'
+import { buildFixupContextSections, buildFixupPrompt, buildPromptFileRefBody, buildReviewerPrompt, buildReviewRetryPrompt, buildWorkerPrompt, checkRecitation, extractFirstError, FIXUP_FIRST_ERROR_HEADING, FIXUP_GATE_HEADING, FIXUP_PREV_RESULT_HEADING, FIXUP_SECTION_CAP_CHARS, formatPrevResult, parseAcceptanceDeclared, parseResultBlock, parseReviewVerdict, RESULT_MARKER } from '../../.dockmaster/scripts/orchestrator/prompt.mjs'
+import { loadCard } from '../../.dockmaster/scripts/orchestrator/queue.mjs'
 import { cardText } from './helpers.js'
 
 const card = () => loadCard(cardText(), 'card.md')
@@ -300,7 +300,7 @@ describe('orchestrator prompt > fixup 三段定向上下文（2026-11-15 P1-⑦�
 describe('orchestrator prompt > 大 prompt 落文件收缩体（D17）', () => {
   it('引用全文路径 + worktree 路径 + 目标/验收/红线摘要 + 契约块模板；体量远小于阈值', () => {
     const c = ctx(os.tmpdir())
-    const full = '/repo/.agents/orchestrator/logs/t1/prompt-full.md'
+    const full = '/repo/.dockmaster/state/logs/t1/prompt-full.md'
     const body = buildPromptFileRefBody({ promptPath: full, card: card(), ctx: c, originalChars: 42_000 })
     expect(body).toContain(full)
     expect(body).toContain('42000') // 原始字符数如实标注

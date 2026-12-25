@@ -27,7 +27,7 @@
 
 ## 检查清单
 
-- [ ] 文档已同步：用户可见改动已按 [.agents/conventions/docs-writing.md](https://github.com/ObsidianTrine/model_dock/blob/main/.agents/conventions/docs-writing.md) 更新 CHANGELOG / README
+- [ ] 文档已同步：用户可见改动已按 [.dockmaster/conventions/docs-writing.md](https://github.com/ObsidianTrine/model_dock/blob/main/.dockmaster/conventions/docs-writing.md) 更新 CHANGELOG / README
 - [ ] 无新增 native addon 依赖（SEA 打包前提）
 - [ ] 测试未监听 8687（生产）/ 8890（dev）、未触碰生产实例
 - [ ] AI 审查与安全审查的全部发现已处理（修复，或在线程里回复理由后 resolve）

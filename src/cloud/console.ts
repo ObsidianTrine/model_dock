@@ -12,7 +12,7 @@ export function renderConsolePage(): string {
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ModelDock Cloud</title>
 <style>
-  /* 语义色与桌面控制台（src/gateway/ui.ts）同源，见 .agents/conventions/ui-kit.md §3；
+  /* 语义色与桌面控制台（src/gateway/ui.ts）同源，见 .dockmaster/conventions/ui-kit.md §3；
      字号 16px 是移动端特例（iOS 聚焦防缩放），控件为移动变体 */
   :root{--bg:#0f1115;--card:#171a21;--border:#2a2f3a;--text:#e5e7eb;--muted:#9ca3af;--ok:#22c55e;--warn:#d97706;--err:#ef4444;--accent:#3b82f6}
   *{box-sizing:border-box}

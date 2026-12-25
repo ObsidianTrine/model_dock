@@ -18,9 +18,9 @@ import {
   taskLockLooksLive,
   taskLockPath,
   TASK_LOCK_STALE_MS,
-} from '../../.agents/scripts/orchestrator/task-lock.mjs'
-import { isAlive, orphanOwnership, processElapsedMs } from '../../.agents/scripts/orchestrator/kill-tree.mjs'
-import { logDir } from '../../.agents/scripts/orchestrator/events.mjs'
+} from '../../.dockmaster/scripts/orchestrator/task-lock.mjs'
+import { isAlive, orphanOwnership, processElapsedMs } from '../../.dockmaster/scripts/orchestrator/kill-tree.mjs'
+import { logDir } from '../../.dockmaster/scripts/orchestrator/events.mjs'
 
 /** 确定已退出的 pid（spawn 即退）：陈锁构造用。 */
 function deadPid(): number {
@@ -53,7 +53,7 @@ function seedLock(dir: string, id: string, lock: Record<string, unknown>): void 
 }
 
 function placeRunningCard(repo: string, id: string) {
-  const dir = path.join(repo, '.agents', 'orchestrator', 'queue', 'running')
+  const dir = path.join(repo, '.dockmaster', 'state', 'queue', 'running')
   fs.mkdirSync(dir, { recursive: true })
   fs.writeFileSync(path.join(dir, `${id}.md`), cardText({ id }))
 }
@@ -183,7 +183,7 @@ describe('task-lock > 孤儿清理属主校验（run 端到端，mock 后端）'
       seedSpawnEvent(repo.root, 'orphan-reuse', sleeper, 2 * 3600_000) // 事件 2h 前：现 pid 必非当时代 worker
       runOrch(repo.root, 'run orphan-reuse --backend mock')
       expect(isAlive(sleeper)).toBe(true) // 无辜进程存活（旧实现被 taskkill /T /F 误杀）
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'queue', 'awaiting-human', 'orphan-reuse.md'))).toBe(true)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'queue', 'awaiting-human', 'orphan-reuse.md'))).toBe(true)
     } finally {
       try { process.kill(sleeper) } catch { /* 已退 */ }
       repo.cleanup()

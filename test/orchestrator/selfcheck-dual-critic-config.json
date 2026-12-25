@@ -1,5 +1,5 @@
 {
-  "file": "../../.agents/scripts/workflow-config.mjs",
+  "file": "../../.dockmaster/scripts/workflow-config.mjs",
   "countAtLeast": [
     { "pattern": "function resolveReview\\(raw\\)", "atLeast": 1 },
     { "pattern": "function resolveDualCritic\\(raw\\)", "atLeast": 1 },

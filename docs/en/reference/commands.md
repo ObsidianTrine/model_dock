@@ -1,7 +1,7 @@
 # CLI command reference (commands)
 
 **English** ｜ [简体中文](../../reference/commands.md)
-<!-- i18n-slot: append new-language links on the line above; convention: .agents/conventions/docs-writing.md -->
+<!-- i18n-slot: append new-language links on the line above; convention: .dockmaster/conventions/docs-writing.md -->
 
 > Quick lookup for every CLI command. Unlike [config-reference.md](./config-reference.md) (script-generated), this table is **maintained by hand** — the command surface is defined in `src/cli/index.ts`; update this table when the surface changes (a generator, mirroring config-reference, may replace it later).
 > Option-level details and examples: [Usage guide §5](../guide/usage.md); common conventions (`--yes` skips confirmation, `--json` structured output) apply to most commands.

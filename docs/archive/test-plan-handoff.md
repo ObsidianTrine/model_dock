@@ -362,9 +362,9 @@ npx vitest run test/xxx.test.ts   # 单文件
 
 1. 每批一个 `feature-branch` 任务：
    ```bash
-   node .agents/scripts/feature-branch.mjs start test-<批次小写名>     # 如 test-holidays-cache
+   node .dockmaster/scripts/feature-branch.mjs start test-<批次小写名>     # 如 test-holidays-cache
    ```
-   在 `.agents/worktrees/<task-id>/` 内写测试，提交、`npm test` 全绿后 `finish`。
+   在 `.dockmaster/worktrees/<task-id>/` 内写测试，提交、`npm test` 全绿后 `finish`。
 2. **并行分工按文件分区**（避免同一文件冲突）：P0 五批可同时跑（各自新文件）；P1-1 与 P1-2 都动网关/ops 的测试
    辅助函数时先约定放 `test/helpers.ts` 还是各自内联（建议各自内联，helpers 只放通用 fakeHome）。
 3. 未完成必须在 worktree 的 `NOTES.md` 写清「已完成 / 剩余 / 如何验证」（start 会自动生成模板）。

@@ -1,7 +1,7 @@
 # ModelDock
 
 **English** ｜ [简体中文](../../README.md)
-<!-- i18n-slot: append new-language links on the line above (e.g. ｜ [日本語](../ja/README.md)); convention: .agents/conventions/docs-writing.md -->
+<!-- i18n-slot: append new-language links on the line above (e.g. ｜ [日本語](../ja/README.md)); convention: .dockmaster/conventions/docs-writing.md -->
 
 [![test](https://github.com/ObsidianTrine/model_dock/actions/workflows/test.yml/badge.svg)](https://github.com/ObsidianTrine/model_dock/actions/workflows/test.yml)
 [![Release](https://img.shields.io/github/v/release/ObsidianTrine/model_dock)](https://github.com/ObsidianTrine/model_dock/releases)
@@ -153,7 +153,7 @@ modeldock uninstall             # uninstall the program (config & keys kept); --
 | [New computer & multi-machine sync](guide/multi-machine-sync.md) | Complete steps & troubleshooting for sync-folder onboarding |
 | [Cloud deployment](guide/deploy-cloud.md) | Self-hosted cloud sync hub runbook, manage all devices from one phone page |
 | [Design doc](../design/hld.md) (Chinese) | Architecture, ADRs, threat model |
-| [AI pipeline guide](../../.agents/docs/ai-pipeline-guide.md) (Chinese) | End-to-end use of the autonomous pipeline: from a one-line intent to a release proposal — task in, merge out |
+| [AI pipeline guide](../../.dockmaster/docs/ai-pipeline-guide.md) (Chinese) | End-to-end use of the autonomous pipeline: from a one-line intent to a release proposal — task in, merge out |
 | [CI bots](../ops/ci-bots.md) (Chinese) | GitHub Actions layered PR review & Dependabot: setup and usage (maintainers) |
 | [AI review system](../ops/ai-review-system.md) (Chinese) | Design & ops of layered code review: what each layer catches, how to keep improving |
 | [Design deviations ledger](../ops/design-deviations.md) (Chinese) | Ledger of capabilities delivered beyond or deviating from the original design (maintainers) |
@@ -166,7 +166,7 @@ The main gateway listens on `127.0.0.1` only and is not remotely accessible (by 
 
 ## Contributing
 
-The repo ships with a built-in **Dockmaster** autonomous orchestration deck: contributors can hand off a task with one line (`/dockmaster have an agent do X`) — the dockmaster breaks it down, runs it headlessly, enforces test gates and merges the result. See the [Dockmaster manual](../../.agents/workflows/orchestrator.md).
+The repo ships with a built-in **Dockmaster** autonomous orchestration deck: contributors can hand off a task with one line (`/dockmaster have an agent do X`) — the dockmaster breaks it down, runs it headlessly, enforces test gates and merges the result. See the [Dockmaster manual](../../.dockmaster/workflows/orchestrator.md).
 
 Issues are welcome for bug reports and feature requests; for usage questions, ask in [Discussions](https://github.com/ObsidianTrine/model_dock/discussions). Before submitting a PR, please read the [contributing guide](CONTRIBUTING.md) and [AGENTS.md](../../AGENTS.md) (engineering conventions and hard constraints, maintained in Chinese), and make sure `npm test` passes.
 

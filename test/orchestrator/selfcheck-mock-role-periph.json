@@ -1,5 +1,5 @@
 {
-  "file": "../../.agents/scripts/orchestrator/push-review.mjs",
+  "file": "../../.dockmaster/scripts/orchestrator/push-review.mjs",
   "countAtLeast": [
     { "pattern": "role: 'push-reviewer',", "atLeast": 1 }
   ],

@@ -3,8 +3,8 @@
 import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
-import { buildPlannerPrompt, buildReviewerPrompt, parseCardBlock, sanitizeIntent, CARD_MARKER } from '../../.agents/scripts/orchestrator/prompt.mjs'
-import { loadCard } from '../../.agents/scripts/orchestrator/queue.mjs'
+import { buildPlannerPrompt, buildReviewerPrompt, parseCardBlock, sanitizeIntent, CARD_MARKER } from '../../.dockmaster/scripts/orchestrator/prompt.mjs'
+import { loadCard } from '../../.dockmaster/scripts/orchestrator/queue.mjs'
 import { cardText, mkRepo, runOrch, tryOrch } from './helpers.js'
 
 function submitCard(repo: string, id: string, overrides: Record<string, unknown> = {}) {
@@ -14,7 +14,7 @@ function submitCard(repo: string, id: string, overrides: Record<string, unknown>
 }
 
 function listPendingOf(repo: string): string[] {
-  const dir = path.join(repo, '.agents', 'orchestrator', 'queue', 'pending')
+  const dir = path.join(repo, '.dockmaster', 'state', 'queue', 'pending')
   return fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.md')).map((f) => f.slice(0, -3)) : []
 }
 
@@ -61,7 +61,7 @@ describe('orchestrator planner > intent 命令端到端（mock 后端）', () =>
       const pending = listPendingOf(repo.root)
       expect(pending).toHaveLength(1)
       expect(pending[0]).toBe('fix-the-presets-merge-bug') // mock 从意图推导 slug id
-      const card = fs.readFileSync(path.join(repo.root, '.agents', 'orchestrator', 'queue', 'pending', `${pending[0]}.md`), 'utf8')
+      const card = fs.readFileSync(path.join(repo.root, '.dockmaster', 'state', 'queue', 'pending', `${pending[0]}.md`), 'utf8')
       expect(card).toContain('created_by: planner')
       expect(card).toContain('gate: L3')
       expect(() => loadCard(card, 'p.md')).not.toThrow() // 落盘卡合法
@@ -77,11 +77,11 @@ describe('orchestrator planner > intent 命令端到端（mock 后端）', () =>
       expect(out.stdout).toContain('草稿已生成')
       expect(out.stdout).toContain('drafts')
       expect(listPendingOf(repo.root)).toHaveLength(0)
-      const draftName = fs.readdirSync(path.join(repo.root, '.agents', 'orchestrator', 'drafts'))[0]
+      const draftName = fs.readdirSync(path.join(repo.root, '.dockmaster', 'state', 'drafts'))[0]
       expect(draftName).toMatch(/\.md$/)
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'drafts', draftName))).toBe(true)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'drafts', draftName))).toBe(true)
       // 草稿可被 submit 正常消费
-      runOrch(repo.root, `submit "${path.join(repo.root, '.agents', 'orchestrator', 'drafts', draftName)}"`)
+      runOrch(repo.root, `submit "${path.join(repo.root, '.dockmaster', 'state', 'drafts', draftName)}"`)
       expect(listPendingOf(repo.root)).toHaveLength(1)
     } finally {
       repo.cleanup()
@@ -101,7 +101,7 @@ describe('orchestrator planner > intent 命令端到端（mock 后端）', () =>
       expect(d.status).toBe(0)
       expect(d.stdout).toContain('草稿已生成')
       expect(listPendingOf(repo.root)).toHaveLength(0)
-      const drafts = fs.readdirSync(path.join(repo.root, '.agents', 'orchestrator', 'drafts'))
+      const drafts = fs.readdirSync(path.join(repo.root, '.dockmaster', 'state', 'drafts'))
       expect(drafts).toContain('hollow-acceptance-task.md')
     } finally {
       repo.cleanup()
@@ -124,7 +124,7 @@ describe('orchestrator planner > intent 命令端到端（mock 后端）', () =>
     try {
       const out = runOrch(repo.root, 'intent "fix the presets merge bug" --backend mock')
       expect(out.status).toBe(0)
-      const logsDir = path.join(repo.root, '.agents', 'orchestrator', 'logs')
+      const logsDir = path.join(repo.root, '.dockmaster', 'state', 'logs')
       const sessions = fs.readdirSync(logsDir).filter((d) => d.startsWith('planner-'))
       expect(sessions).toHaveLength(1)
       const decDir = path.join(logsDir, sessions[0], 'decisions')
@@ -161,7 +161,7 @@ describe('orchestrator planner > scan --run（high 卡自动发起闭环）', ()
       const out = runOrch(repo.root, 'scan --tests --run --backend mock')
       // scan 生成 testfail 提案 → --run 提交进队列并自动发起 → mock 不真修 → 调试熔断 blocked
       expect(out.stdout).toContain('scan --run')
-      const blocked = path.join(repo.root, '.agents', 'orchestrator', 'queue', 'blocked')
+      const blocked = path.join(repo.root, '.dockmaster', 'state', 'queue', 'blocked')
       expect(fs.readdirSync(blocked).some((f) => f.startsWith('scan-testfail-'))).toBe(true)
     } finally {
       repo.cleanup()
@@ -176,7 +176,7 @@ describe('orchestrator planner > scan --run（high 卡自动发起闭环）', ()
       fs.writeFileSync(path.join(src, 'a.ts'), '// TODO: someday\nexport {}\n')
       const out = runOrch(repo.root, 'scan --todo --run --backend mock')
       expect(out.stdout).not.toContain('scan --run →')
-      const draftsDir = path.join(repo.root, '.agents', 'orchestrator', 'drafts')
+      const draftsDir = path.join(repo.root, '.dockmaster', 'state', 'drafts')
       expect(fs.readdirSync(draftsDir).some((f) => f.startsWith('scan-todo-'))).toBe(true) // low 提案留在 drafts
       expect(listPendingOf(repo.root)).toHaveLength(0)
     } finally {

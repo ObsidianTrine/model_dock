@@ -9,7 +9,7 @@ import {
   appendResearchLedger,
   readResearchLedger,
   researcherStanding,
-} from '../../.agents/scripts/orchestrator/research.mjs'
+} from '../../.dockmaster/scripts/orchestrator/research.mjs'
 import { mkRepo, runOrch } from './helpers.js'
 
 const entry = (over: Record<string, unknown> = {}) => ({ kind: 'l1', brief_id: 'b', model: 'ship', researcher_model: 'ship', level: 'pass', ...over })

@@ -12,8 +12,8 @@ import {
   codexHeadlessBackend,
   codexSpawnInvocation,
   usageFromEvent,
-} from '../../.agents/scripts/orchestrator/backends/codex-headless.mjs'
-import { resolveReviewBackendName as staticRef } from '../../.agents/scripts/orchestrator/backends/claude-headless.mjs'
+} from '../../.dockmaster/scripts/orchestrator/backends/codex-headless.mjs'
+import { resolveReviewBackendName as staticRef } from '../../.dockmaster/scripts/orchestrator/backends/claude-headless.mjs'
 
 // 后端 spawn 回调事件：只钉测试断言的字段（形状由后端实现决定，其余字段不入断言）
 interface SpawnEvent {

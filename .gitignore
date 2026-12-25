@@ -67,3 +67,11 @@ tmp/
 
 # 某些 Windows 工具在仓库根创建的注册表镜像空目录（审计 D-06，2026-11-26 已清理一次）
 /HKCU/
+
+# >>> agents (managed by init; edit outside this block) >>>
+.dockmaster/state/
+.dockmaster/worktrees/
+.dockmaster/project/evals/discovery/outputs/
+.dockmaster/project/evals/review/runs/
+.zcode/
+# <<< agents <<<

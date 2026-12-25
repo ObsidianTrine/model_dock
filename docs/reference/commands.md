@@ -1,7 +1,7 @@
 # CLI 命令参考（commands）
 
 **简体中文** ｜ [English](../en/reference/commands.md)
-<!-- i18n-slot：新增语言时在上一行末尾追加链接（如 ｜ [日本語](ja/commands.md)），约定见 .agents/conventions/docs-writing.md -->
+<!-- i18n-slot：新增语言时在上一行末尾追加链接（如 ｜ [日本語](ja/commands.md)），约定见 .dockmaster/conventions/docs-writing.md -->
 
 > 全部 CLI 命令与用途速查。与 [config-reference.md](./config-reference.md)（脚本生成）不同，本表**手工维护**——命令面以 `src/cli/index.ts` 为准，改命令面时同步本表（后续可仿 config-reference 接生成器）。
 > 每条命令的选项细节与示例见 [使用指南 §5](../guide/usage.md)；通用约定（`--yes` 跳过确认、`--json` 结构化输出）适用于多数命令。

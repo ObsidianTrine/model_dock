@@ -6,17 +6,17 @@ import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { canAutoSubmit, AUTO_SUBMIT_GATE } from '../../.agents/scripts/orchestrator/autopilot.mjs'
-import { loadWorkflowConfig } from '../../.agents/scripts/workflow-config.mjs'
-import { nightlyArgs } from '../../.agents/scripts/orchestrator/schedule.mjs'
-import { listCards, queueRoot } from '../../.agents/scripts/orchestrator/queue.mjs'
+import { canAutoSubmit, AUTO_SUBMIT_GATE } from '../../.dockmaster/scripts/orchestrator/autopilot.mjs'
+import { loadWorkflowConfig } from '../../.dockmaster/scripts/workflow-config.mjs'
+import { nightlyArgs } from '../../.dockmaster/scripts/orchestrator/schedule.mjs'
+import { listCards, queueRoot } from '../../.dockmaster/scripts/orchestrator/queue.mjs'
 import { mkRepo, runOrch } from './helpers.js'
 
 function tmpCfg(raw: unknown): ReturnType<typeof loadWorkflowConfig> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orch-ap-'))
   try {
-    fs.mkdirSync(path.join(dir, '.agents'), { recursive: true })
-    fs.writeFileSync(path.join(dir, '.agents', 'workflow.json'), JSON.stringify(raw))
+    fs.mkdirSync(path.join(dir, '.dockmaster'), { recursive: true })
+    fs.writeFileSync(path.join(dir, '.dockmaster', 'workflow.json'), JSON.stringify(raw))
     return loadWorkflowConfig(dir)
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
@@ -153,10 +153,10 @@ describe('autopilot > 本仓白名单（docs/bugfix/refactor）提交语义', ()
       expect(out.stdout).toContain('gate=L1')
       expect(listCards(queueRoot(repo.root), 'pending')).toHaveLength(1)
       const pendingId = listCards(queueRoot(repo.root), 'pending')[0]
-      const card = fs.readFileSync(path.join(repo.root, '.agents', 'orchestrator', 'queue', 'pending', `${pendingId}.md`), 'utf8')
+      const card = fs.readFileSync(path.join(repo.root, '.dockmaster', 'state', 'queue', 'pending', `${pendingId}.md`), 'utf8')
       expect(card).toContain('gate: L1')
       expect(card).toContain('type: refactor')
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'drafts', `${pendingId}.md`))).toBe(false) // 提交后草稿清掉
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'drafts', `${pendingId}.md`))).toBe(false) // 提交后草稿清掉
     } finally {
       repo.cleanup()
     }

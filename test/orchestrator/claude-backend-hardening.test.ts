@@ -15,7 +15,7 @@ import {
   newWorkerSettingsPath,
   resolveReviewBackendName,
   writeWorkerSettings,
-} from '../../.agents/scripts/orchestrator/backends/claude-headless.mjs'
+} from '../../.dockmaster/scripts/orchestrator/backends/claude-headless.mjs'
 
 const probeOf = (map: Record<string, boolean>) => (name: string) => map[name] ?? true
 

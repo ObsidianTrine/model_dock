@@ -10,7 +10,7 @@ import path from 'node:path'
 import { mkRepo, git } from './helpers.js'
 
 function runScript(repo: string, args: string[]) {
-  const script = path.join(repo, '.agents', 'scripts', 'feature-branch.mjs')
+  const script = path.join(repo, '.dockmaster', 'scripts', 'feature-branch.mjs')
   const r = spawnSync(process.execPath, [script, ...args], {
     cwd: repo,
     encoding: 'utf8',
@@ -26,7 +26,7 @@ describe('finish 零提交分支显式失败', () => {
     try {
       const s = runScript(repo.root, ['start', 'zero-probe'])
       expect(s.status).toBe(0)
-      const wt = path.join(repo.root, '.agents', 'worktrees', 'zero-probe')
+      const wt = path.join(repo.root, '.dockmaster', 'worktrees', 'zero-probe')
 
       // start 后不提交任何东西（NOTES.md 模板为未跟踪文件，finish 会先自清再判零提交）
       const r = runScript(repo.root, ['finish', 'zero-probe'])
@@ -48,7 +48,7 @@ describe('finish 零提交分支显式失败', () => {
     try {
       const s = runScript(repo.root, ['start', 'happy-probe'])
       expect(s.status).toBe(0)
-      const wt = path.join(repo.root, '.agents', 'worktrees', 'happy-probe')
+      const wt = path.join(repo.root, '.dockmaster', 'worktrees', 'happy-probe')
       fs.appendFileSync(path.join(wt, 'README.md'), '\nchange\n')
       git(wt, 'add -A')
       git(wt, 'commit -m change')

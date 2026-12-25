@@ -21,7 +21,7 @@ export function renderMobilePage(): string {
 <link rel="apple-touch-icon" href="/m/icon-192.png">
 <title data-i18n="ModelDock · 手机||ModelDock · Mobile">ModelDock · 手机</title>
 <style>
-/* 令牌与桌面控制台（src/gateway/ui.ts）同源，见 .agents/conventions/ui-kit.md；
+/* 令牌与桌面控制台（src/gateway/ui.ts）同源，见 .dockmaster/conventions/ui-kit.md；
  * 控件（.act/.badge/#toast/#confirm）为移动变体保留：16px 输入=iOS 聚焦防缩放特例，44px=触控最小高度 */
 :root{--bg:#0f1115;--card:#171a21;--text:#e5e7eb;--muted:#9ca3af;--border:#2a2f3a;--accent:#3b82f6;--accent-weak:#16233c;--ok:#22c55e;--ok-weak:#10241a;--warn:#d97706;--err:#ef4444;--scrim:rgba(0,0,0,.55);--on-accent:#fff;
 --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;

@@ -1,0 +1,25 @@
+{
+  "id": "go",
+  "title": "Go",
+  "detect": { "any": ["go.mod"] },
+  "layout": {
+    "codeRoots": ["cmd/", "internal/", "pkg/"],
+    "testRoots": ["test/", "tests/"],
+    "docRoots": ["docs/"],
+    "codeExts": [".go"],
+    "commentSyntax": ["//"]
+  },
+  "commands": {
+    "testCmd": "go test ./...",
+    "testCmdL0": null,
+    "setupCmd": "go mod download",
+    "buildCmd": "go build ./...",
+    "lintCmd": null,
+    "typecheckCmd": null
+  },
+  "securityScan": null,
+  "corePaths": ["go.mod", "go.sum"],
+  "releasePaths": [".github/workflows/", "scripts/release/"],
+  "productPaths": ["cmd/", "internal/", "pkg/"],
+  "notes": []
+}

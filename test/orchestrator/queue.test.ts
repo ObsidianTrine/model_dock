@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { DEFAULT_BUDGET, STATES, checkAcceptanceQuality, ensureQueue, findCard, loadCard, listCards, moveCard, parseYamlSubset, queueRoot, splitAcceptanceItems, validateCard } from '../../.agents/scripts/orchestrator/queue.mjs'
+import { DEFAULT_BUDGET, STATES, checkAcceptanceQuality, ensureQueue, findCard, loadCard, listCards, moveCard, parseYamlSubset, queueRoot, splitAcceptanceItems, validateCard } from '../../.dockmaster/scripts/orchestrator/queue.mjs'
 import { cardText, mkRepo } from './helpers.js'
 
 describe('orchestrator queue > YAML 子集解析', () => {

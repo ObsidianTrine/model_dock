@@ -17,11 +17,11 @@ import {
   usageFromEvent,
   DSH_HOOK_MATCHER,
   writeDshHookOverlay,
-} from '../../.agents/scripts/orchestrator/backends/dsh-headless.mjs'
-import { resolveReviewBackendName as staticRef } from '../../.agents/scripts/orchestrator/backends/claude-headless.mjs'
-import { isTransientWorkerFailure } from '../../.agents/scripts/orchestrator/transient.mjs'
+} from '../../.dockmaster/scripts/orchestrator/backends/dsh-headless.mjs'
+import { resolveReviewBackendName as staticRef } from '../../.dockmaster/scripts/orchestrator/backends/claude-headless.mjs'
+import { isTransientWorkerFailure } from '../../.dockmaster/scripts/orchestrator/transient.mjs'
 
-const DSH_BACKEND_SRC = fileURLToPath(new URL('../../.agents/scripts/orchestrator/backends/dsh-headless.mjs', import.meta.url))
+const DSH_BACKEND_SRC = fileURLToPath(new URL('../../.dockmaster/scripts/orchestrator/backends/dsh-headless.mjs', import.meta.url))
 
 // 后端 spawn 回调事件：只钉测试断言的字段（形状由后端实现决定，其余字段不入断言）
 interface SpawnEvent {

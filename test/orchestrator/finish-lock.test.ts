@@ -10,14 +10,14 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { mkRepo } from './helpers.js'
 
-const LOCK_REL = path.join('.agents', 'worktrees', '.finish.lock')
+const LOCK_REL = path.join('.dockmaster', 'worktrees', '.finish.lock')
 
 /** 在临时仓库里跑一次 finish（无 worktree 的任务名 = 锁后探针），返回结果与锁状态。
  *  FINISH_LOCK_WAIT_SECONDS=0：本套件钉的是**判活分类**语义（心跳新鲜度），不是等待
  *  行为——finish 锁自 T13 起默认有界等待 300s（FINISH_LOCK_WAIT_SECONDS 可调），不关掉
  *  等待的话「新鲜锁拒绝」用例会白等 300s 撞测试超时（实跑踩中）。 */
 function runFinish(repo: string, task: string) {
-  const script = path.join(repo, '.agents', 'scripts', 'feature-branch.mjs')
+  const script = path.join(repo, '.dockmaster', 'scripts', 'feature-branch.mjs')
   const r = spawnSync(process.execPath, [script, 'finish', task], {
     cwd: repo,
     encoding: 'utf8',
@@ -29,7 +29,7 @@ function runFinish(repo: string, task: string) {
 }
 
 function writeLock(repo: string, payload: unknown) {
-  fs.mkdirSync(path.join(repo, '.agents', 'worktrees'), { recursive: true })
+  fs.mkdirSync(path.join(repo, '.dockmaster', 'worktrees'), { recursive: true })
   fs.writeFileSync(path.join(repo, LOCK_REL), typeof payload === 'string' ? payload : JSON.stringify(payload))
 }
 
@@ -91,7 +91,7 @@ describe('finish 锁判活（心跳）', () => {
 
   it('原子写纪律（lockio tmp+rename）：拒绝/接管路径全程无 .finish.lock.*.tmp 残留', () => {
     const repo = mkRepo()
-    const wtDir = path.join(repo.root, '.agents', 'worktrees')
+    const wtDir = path.join(repo.root, '.dockmaster', 'worktrees')
     const tmpLeftovers = () => fs.readdirSync(wtDir).filter((f) => f.startsWith('.finish.lock.') && f.endsWith('.tmp'))
     try {
       // 拒绝路径（他人活锁）：心跳不启动也不写盘，更不许有 tmp

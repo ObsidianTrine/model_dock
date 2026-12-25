@@ -8,8 +8,8 @@ import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { createXteAlarm } from '../../.agents/scripts/orchestrator/xte.mjs'
-import { appendEvent, readEvents } from '../../.agents/scripts/orchestrator/events.mjs'
+import { createXteAlarm } from '../../.dockmaster/scripts/orchestrator/xte.mjs'
+import { appendEvent, readEvents } from '../../.dockmaster/scripts/orchestrator/events.mjs'
 import { cardText, eventsOf, git, mkRepo, readCard, runOrch, tryOrch } from './helpers.js'
 
 type XteAlarm = ReturnType<typeof createXteAlarm>

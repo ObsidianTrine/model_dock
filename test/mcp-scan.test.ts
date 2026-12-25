@@ -117,7 +117,7 @@ describe('MCP 盘点扫描（scanMcpServers）', () => {
     // ① 主配置有 servers：fallback 整体忽略（同 scope 回退规则）
     let home = mkHome()
     writeJson(home, ['.zcode', 'cli', 'config.json'], { mcp: { servers: { mysql: { command: 'npx', args: ['-y', 'mcp-mysql'] } } } })
-    writeJson(home, ['.agents', 'mcp.json'], { mcpServers: { ghost: { command: 'node' } } })
+    writeJson(home, ['.dockmaster', 'mcp.json'], { mcpServers: { ghost: { command: 'node' } } })
     let r = await scan(home)
     expect(r.entries.map((e) => e.name)).toEqual(['mysql'])
     expect(r.entries[0].harness).toBe('zcode')
@@ -125,7 +125,7 @@ describe('MCP 盘点扫描（scanMcpServers）', () => {
     // ② 主配置无 mcp 段：读 fallback
     home = mkHome()
     writeJson(home, ['.zcode', 'cli', 'config.json'], { provider: {} })
-    writeJson(home, ['.agents', 'mcp.json'], { mcpServers: { jira: { url: 'https://example.com/mcp' } } })
+    writeJson(home, ['.dockmaster', 'mcp.json'], { mcpServers: { jira: { url: 'https://example.com/mcp' } } })
     r = await scan(home)
     expect(r.entries.map((e) => e.name)).toEqual(['jira'])
     expect(r.entries[0].transport).toBe('http')

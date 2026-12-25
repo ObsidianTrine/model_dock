@@ -6,13 +6,19 @@
         {
           "matcher": "Edit|Write|MultiEdit|NotebookEdit",
           "hooks": [
-            { "type": "command", "command": "node .agents/hooks/guard-develop.mjs" }
+            {
+              "type": "command",
+              "command": "node .dockmaster/hooks/guard-base.mjs"
+            }
           ]
         },
         {
           "matcher": "Bash|PowerShell",
           "hooks": [
-            { "type": "command", "command": "node .agents/hooks/policy-zcode.mjs" }
+            {
+              "type": "command",
+              "command": "node .dockmaster/hooks/policy-zcode.mjs"
+            }
           ]
         }
       ]

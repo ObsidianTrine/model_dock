@@ -1,0 +1,25 @@
+{
+  "id": "python",
+  "title": "Python",
+  "detect": { "any": ["pyproject.toml", "setup.py", "requirements.txt", "pytest.ini", "tox.ini"] },
+  "layout": {
+    "codeRoots": ["src/", "app/"],
+    "testRoots": ["tests/", "test/"],
+    "docRoots": ["docs/"],
+    "codeExts": [".py"],
+    "commentSyntax": ["#"]
+  },
+  "commands": {
+    "testCmd": "python -m pytest -q",
+    "testCmdL0": "python -m compileall -q .",
+    "setupCmd": null,
+    "buildCmd": null,
+    "lintCmd": null,
+    "typecheckCmd": null
+  },
+  "securityScan": { "cmd": "pip-audit -f json", "format": "pip-audit" },
+  "corePaths": ["pyproject.toml", "setup.py", "setup.cfg", "requirements.txt", "pytest.ini", "tox.ini", "mypy.ini"],
+  "releasePaths": [".github/workflows/", "scripts/release/"],
+  "productPaths": [],
+  "notes": ["lintCmd/typecheckCmd 仅在检测到 ruff/mypy 配置时由 init 补入；不做猜测。", "setupCmd 故意留空：requirements.txt / editable install 的装法因项目而异，由项目显式配置。", "平铺目录（无 src/）的仓库用 project 画像显式声明 codeRoots。"]
+}

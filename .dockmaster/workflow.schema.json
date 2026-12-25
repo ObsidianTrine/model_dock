@@ -1,0 +1,226 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/dockmaster/workflow.schema.json",
+  "title": "Dockmaster workflow.json",
+  "description": "项目描述符：项目形状/命令/红线。所有键可选；init 只补缺失键，不覆盖既有值。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "version": { "type": "number" },
+    "projectName": { "type": "string", "description": "展示名（通知/调度任务名）" },
+    "baseBranch": { "type": "string", "description": "feature 分支的合并目标" },
+    "baseBranches": { "type": "array", "items": { "type": "string" }, "description": "guard 保护的基准分支显式清单" },
+    "productionBranch": { "type": "string", "description": "生产/发布分支（hotfix 车道 backport 的拣选目标；缺省 main）" },
+    "testCmd": { "$ref": "#/$defs/command" },
+    "testCmdL0": { "$ref": "#/$defs/command" },
+    "setupCmd": { "$ref": "#/$defs/command", "description": "worktree 建好后的一次性环境准备（feature-branch start 消费）" },
+    "buildCmd": { "type": "string" },
+    "lintCmd": { "type": "string" },
+    "typecheckCmd": { "type": "string" },
+    "uiCheckCmd": { "type": "string" },
+    "packageManager": { "type": "string" },
+    "protectedPorts": { "type": "array", "items": { "type": ["string", "number"] } },
+    "corePaths": { "type": "array", "items": { "type": "string" } },
+    "releasePaths": { "type": "array", "items": { "type": "string" } },
+    "reviewNotes": { "type": "string" },
+    "pushReviewNotes": { "type": "array", "items": { "type": "string" } },
+    "onboardingDocs": { "type": "array", "items": { "type": "string" } },
+    "knownIssuesDoc": { "type": ["string", "null"] },
+    "productPaths": { "type": "array", "items": { "type": "string" } },
+    "envPrefix": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*$", "description": "escape hatch 环境变量前缀（缺省 AGENTS）" },
+    "listenCommandNames": { "type": "array", "items": { "type": "string" }, "description": "项目自备的监听类 CLI 名（参与端口红线缺省端口判定）" },
+    "scheduleId": { "type": "string", "description": "计划任务 id（缺省按项目名派生）" },
+    "gatewayLogDir": { "type": "string" },
+    "gatewayAdmin": { "type": "boolean", "description": "显式 true 才允许读网关 admin 面（缺省 false）" },
+    "gatewayProvision": { "type": "boolean", "description": "显式 true 才签发/吊销每任务一次性凭据（需 gatewayAdmin 同开）" },
+    "driftThreshold": { "type": "number", "description": "drift 降级阈值，可调不可关（非法值回落 0.2 并告警）" },
+    "reviewMaxTurns": { "type": "integer", "minimum": 1 },
+    "gateTimeoutMinutes": { "type": "integer", "minimum": 1 },
+    "retryWaitBaseMs": { "type": "integer", "minimum": 0 },
+    "fastlaneAllowed": { "type": "boolean", "description": "缺省 true；仅显式 false 关闭任务卡 fastlane 快速通道" },
+    "memory": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "T-8 记忆系统开关（缺省全开；不设键 = 与历史行为一致的项目零变化）",
+      "properties": {
+        "injection": { "type": "boolean", "description": "策展记忆索引注入各船 prompt（sysLayer 八船 + reviewer）；缺省 true" },
+        "extraction": { "type": "boolean", "description": "nightly 偏好提取产候选（阶段三消费）；缺省 true" }
+      }
+    },
+    "gatePreflight": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "门禁预检（preflight.mjs，2026-12-07）：新鲜任务在零改动基准 worktree 先跑一遍 testCmd，基准红 = 拒派（fail-closed）；预检超时 fail-open",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "timeoutMinutes": { "type": "integer", "minimum": 1, "description": "预检超时（与 gateTimeoutMinutes 取 min，缺省 5）" }
+      }
+    },
+    "xte": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "偏航报警升级（xte.mjs，2026-12-07）：test_loop 同错误指纹连续 ≥3 轮熔断开关",
+      "properties": {
+        "testLoopActuate": { "type": "boolean", "description": "true = 同指纹连续 fail 达限即熔断 blocked（缺省 false 只留痕）" },
+        "sameFailLimit": { "type": "integer", "minimum": 3, "description": "同指纹 fail 熔断轮数下限（缺省 3）" }
+      }
+    },
+    "gates": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "可选静态门禁开关（缺省全关 = 行为不变）",
+      "properties": {
+        "cppSyntax": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "C++ 语法门禁（cpp-syntax.mjs）：cl /Zs 仅语法检查；C1083 降级 warning；无编译器 skipped",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "maxChangedFiles": { "type": "integer", "minimum": 1, "description": "改动 C++ 文数上限（超限 skipped 建议拆卡，缺省 20）" },
+            "extraIncludes": { "type": "array", "items": { "type": "string" }, "description": "附加 include 目录（Qt/SDK 路径）" },
+            "defines": { "type": "array", "items": { "type": "string" }, "description": "附加宏定义" },
+            "std": { "type": "string", "description": "clang 模式 -std 缺省 c++17" }
+          }
+        }
+      }
+    },
+    "vts": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "交管台（vts.mjs，坞长的常驻值班形态；vts.enabled 才可启动）：observe 档只记录不自主派发（人批示照常执行），duty 档白名单内自动派工（授权复用 autopilot）",
+      "properties": {
+        "enabled": { "type": "boolean", "description": "true 才允许启动 vts start（常驻进程属持久行为）" },
+        "mode": { "enum": ["observe", "duty"], "description": "observe=只记录；duty=白名单内自动派工（canAutoSubmit ∩ gate≠L3）" },
+        "pollIntervalSec": { "type": "integer", "minimum": 5, "description": "守听轮询间隔秒（缺省 30）" },
+        "drainWorkers": { "type": "integer", "minimum": 1, "description": "duty 档 drain 并发（缺省回落 scheduling.maxWorkers）" }
+      }
+    },
+    "provisionFailLimit": { "type": "integer", "minimum": 1, "description": "一次性凭据连续签发失败熔断阈值（缺省 2）" },
+
+    "worker": { "$ref": "#/$defs/engine" },
+    "review": { "$ref": "#/$defs/engine" },
+    "tiers": { "type": "object", "additionalProperties": { "type": "object" }, "description": "任务等级 → tokenEnv/workerModel；键名即卡面 tier 值" },
+    "budgetProfiles": { "type": "object", "additionalProperties": { "type": "object" }, "description": "按引擎的预算校准表（只认 max_* 正整数键）" },
+    "scheduling": { "type": "object", "description": "调度并发（maxWorkers 等）" },
+    "watchdog": { "type": "object", "description": "看门狗模式/模型（mode: observe|actuate）" },
+    "autopilot": { "type": "object", "description": "自动提交闸门（enabled 等）" },
+    "propose": { "type": "object", "description": "提案生成（feedback/model）" },
+    "weatherHold": { "type": "object", "description": "海况停航（enabled/threshold/windowMinutes/upstream）" },
+    "autoResume": { "type": "object" },
+    "trace": { "type": "object" },
+    "configGuard": { "type": "object", "description": "workflow.json 自改守卫（enabled 缺省 true）" },
+    "draftsGc": { "type": "object" },
+    "scanAutoFix": { "type": "object" },
+    "escalation": { "type": "object", "description": "引擎降级（enabled/fallbackBackend）" },
+    "dynamicDispatch": { "type": "object", "description": "包络内动态选船（enabled/envelope）" },
+    "notify": { "type": "object", "description": "通知（digest/signSecretService 等）" },
+    "research": { "type": "object", "description": "调研船（model/snapshotMax）" },
+    "freeSail": { "type": "object" },
+    "upstream": { "type": "object" },
+    "autoApprove": { "type": "object", "description": "分层审核超时委托（enabled 等，fail-closed）" },
+    "spec": { "type": "object", "description": "spec 流程（industrialDesign）" },
+    "scopePurity": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "scope_purity 门禁强度；缺省 { block: false } = 越界只警告",
+      "properties": { "block": { "type": "boolean" } }
+    },
+    "scan": { "type": "object", "description": "巡检（smartFilter/smartModel）" },
+
+    "layout": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "codeRoots": { "type": "array", "items": { "type": "string" } },
+        "testRoots": { "type": "array", "items": { "type": "string" } },
+        "docRoots": { "type": "array", "items": { "type": "string" } },
+        "codeExts": { "type": "array", "items": { "type": "string" } },
+        "commentSyntax": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "securityScan": {
+      "oneOf": [
+        { "type": "null" },
+        { "type": "string" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "cmd": { "type": ["string", "null"] },
+            "format": { "enum": ["npm-audit", "pip-audit"] }
+          }
+        }
+      ]
+    },
+    "ci": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": { "workflowName": { "type": "string" } }
+    },
+    "obs": {
+      "type": "object",
+      "description": "网关观测适配器契约；键缺失 = 观测面关闭",
+      "additionalProperties": false,
+      "properties": {
+        "apiPrefix": { "type": "string", "pattern": "^/[A-Za-z0-9._-]+$" },
+        "adminHeader": { "type": "string", "pattern": "^[A-Za-z0-9-]+$" },
+        "homeDir": { "type": "string", "pattern": "^[^\\\\/]+$" },
+        "homeEnvs": { "type": "array", "items": { "type": "string" } },
+        "displayName": { "type": "string" }
+      }
+    },
+    "release": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "sectionLang": { "type": ["string", "null"] } }
+    },
+    "engineGuard": {
+      "type": "object",
+      "description": "可移植门禁的项目字面量清单（项目数据，不是引擎数据）",
+      "additionalProperties": false,
+      "properties": {
+        "bannedLiterals": { "type": "array", "items": { "type": "string" } },
+        "allowlist": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["pattern"],
+            "additionalProperties": true,
+            "properties": {
+              "id": { "type": "string" },
+              "pattern": { "type": "string" },
+              "flags": { "type": "string" },
+              "note": { "type": "string" }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "command": {
+      "description": "字符串 / 数组（按序执行）/ 平台映射 {win32,unix}",
+      "oneOf": [
+        { "type": "string" },
+        { "type": "array", "items": { "type": "string" } },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "win32": { "type": ["string", "array"] },
+            "unix": { "type": ["string", "array"] }
+          }
+        }
+      ]
+    },
+    "engine": {
+      "description": "执行/审查引擎选型（backend + model）；逐字段解析见 workflow-config.mjs resolveEngine/resolveReview",
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "backend": { "type": "string" },
+        "model": { "type": "string" }
+      }
+    }
+  }
+}

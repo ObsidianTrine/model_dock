@@ -9,19 +9,19 @@ import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { readAudit } from '../../.agents/scripts/policy.mjs'
+import { readAudit } from '../../.dockmaster/scripts/policy.mjs'
 import { mkRepo } from './helpers.js'
 
-// 工具链临时仓：自带 .agents/scripts 全量副本 + 合法 workflow.json，是裁决与审计的锚定根。
+// 工具链临时仓：自带 .dockmaster/scripts 全量副本 + 合法 workflow.json，是裁决与审计的锚定根。
 // 会话 cwd 用非 git 临时目录 → hookIntegrity/scriptsTamper 两层环境校验对无基线会话整体跳过。
 // protectedPorts / listenCommandNames 显式随夹具：evaluateCommand 两键缺省空 = 不做端口
 // 红线，端口类用例需与主仓 workflow.json 同配才能复现真实裁决。
 const repo = mkRepo({
   extra: { protectedPorts: ['8687', '8890'], listenCommandNames: ['modeldock', 'gateway'] },
 })
-const HOOK = path.join(repo.root, '.agents', 'hooks', 'policy-worker.mjs')
+const HOOK = path.join(repo.root, '.dockmaster', 'hooks', 'policy-worker.mjs')
 fs.mkdirSync(path.dirname(HOOK), { recursive: true })
-fs.copyFileSync(path.resolve(process.cwd(), '.agents', 'hooks', 'policy-worker.mjs'), HOOK)
+fs.copyFileSync(path.resolve(process.cwd(), '.dockmaster', 'hooks', 'policy-worker.mjs'), HOOK)
 afterAll(() => repo.cleanup())
 
 /** 跑 hook（cwd=临时非 git 目录，审计随 hook 副本脚本锚定落 fixture 仓）。 */
@@ -86,7 +86,7 @@ describe('policy-worker hook > 合法操作放行（exit 0）', () => {
 
 describe('policy-worker hook > 拦截审计（策略守护完整版）', () => {
   it('拦截与放行都写审计日志，含 hook/裁决/原因/目标', () => {
-    const auditFile = path.join(repo.root, '.agents', 'policy', 'audit.jsonl')
+    const auditFile = path.join(repo.root, '.dockmaster', 'state', 'audit', 'policy.jsonl')
     // 前置裁决用例也写审计：先清累计事件，断言只对本轮两条 invocation 负责
     fs.rmSync(auditFile, { force: true })
     expect(runHook('git push origin main')).toBe(2)

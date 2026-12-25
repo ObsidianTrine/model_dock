@@ -4,8 +4,8 @@ import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { issuesToCards, runScan, sanitize, scanAudit, scanCI, scanIssues, scanKnownIssues, scanTodo, sha8 } from '../../.agents/scripts/orchestrator/scan.mjs'
-import { listCards, queueRoot } from '../../.agents/scripts/orchestrator/queue.mjs'
+import { issuesToCards, runScan, sanitize, scanAudit, scanCI, scanIssues, scanKnownIssues, scanTodo, sha8 } from '../../.dockmaster/scripts/orchestrator/scan.mjs'
+import { listCards, queueRoot } from '../../.dockmaster/scripts/orchestrator/queue.mjs'
 import { git, mkRepo, runOrch } from './helpers.js'
 
 describe('orchestrator scan > sanitize 消毒（prompt injection 纵深）', () => {
@@ -68,7 +68,7 @@ describe('orchestrator scan > scan 命令端到端', () => {
       const src = path.join(repo.root, 'src')
       fs.mkdirSync(src, { recursive: true })
       fs.writeFileSync(path.join(src, 'a.ts'), '// FIXME: legacy hack\nexport {}\n')
-      const draftsDir = path.join(repo.root, '.agents', 'orchestrator', 'drafts')
+      const draftsDir = path.join(repo.root, '.dockmaster', 'state', 'drafts')
       const out = runOrch(repo.root, 'scan --todo')
       expect(out.stdout).toContain('已生成提案')
       expect(listCards(queueRoot(repo.root), 'pending')).toHaveLength(0) // 提案不直接进队列
@@ -102,7 +102,7 @@ describe('orchestrator scan > scan 命令端到端', () => {
       fs.mkdirSync(src, { recursive: true })
       fs.writeFileSync(path.join(src, 'a.ts'), '// TODO: 提交链路\nexport {}\n')
       runOrch(repo.root, 'scan --todo')
-      const draftsDir = path.join(repo.root, '.agents', 'orchestrator', 'drafts')
+      const draftsDir = path.join(repo.root, '.dockmaster', 'state', 'drafts')
       const draft = path.join(draftsDir, fs.readdirSync(draftsDir)[0])
       runOrch(repo.root, `submit "${draft}"`)
       const pending = listCards(queueRoot(repo.root), 'pending')
@@ -133,7 +133,7 @@ describe('orchestrator scan > scan 命令端到端', () => {
     try {
       const out = runOrch(repo.root, 'scan --tests')
       expect(out.stdout).toContain('已生成提案')
-      const drafts = fs.readdirSync(path.join(repo.root, '.agents', 'orchestrator', 'drafts')).filter((f) => f.endsWith('.md'))
+      const drafts = fs.readdirSync(path.join(repo.root, '.dockmaster', 'state', 'drafts')).filter((f) => f.endsWith('.md'))
       expect(drafts[0]).toMatch(/^scan-testfail-\d{4}-\d{2}-\d{2}\.md$/)
       // 同日重复扫描去重（id 含日期）
       const again = runOrch(repo.root, 'scan --tests')
@@ -383,7 +383,7 @@ describe('orchestrator scan > --run 硬禁区对齐', () => {
       expect(out.stdout).toContain('不自动提交')
       expect(out.stdout).toContain('命中核心/发布路径')
       expect(out.stdout).not.toContain('scan --run →')
-      const drafts = fs.readdirSync(path.join(repo.root, '.agents', 'orchestrator', 'drafts')).filter((f) => f.startsWith('scan-testfail-'))
+      const drafts = fs.readdirSync(path.join(repo.root, '.dockmaster', 'state', 'drafts')).filter((f) => f.startsWith('scan-testfail-'))
       expect(drafts).toHaveLength(1) // 提案原地保留等人工
       expect(listCards(queueRoot(repo.root), 'pending')).toHaveLength(0)
     } finally {
@@ -397,7 +397,7 @@ describe('orchestrator scan > --run 硬禁区对齐', () => {
       const out = runOrch(repo.root, 'scan --tests --run')
       expect(out.stdout).toMatch(/scan --run → scan-testfail-\d{4}-\d{2}-\d{2}/)
       // 提交即离开 drafts（run 后卡片落队列状态目录；gate 失败落 blocked/failed 亦属正常闭环）
-      expect(fs.readdirSync(path.join(repo.root, '.agents', 'orchestrator', 'drafts')).filter((f) => f.endsWith('.md'))).toHaveLength(0)
+      expect(fs.readdirSync(path.join(repo.root, '.dockmaster', 'state', 'drafts')).filter((f) => f.endsWith('.md'))).toHaveLength(0)
       const queued = ['pending', 'running', 'reviewing', 'awaiting-human', 'merged', 'failed', 'blocked'].flatMap((s) => listCards(queueRoot(repo.root), s))
       expect(queued).toHaveLength(1)
     } finally {
@@ -413,7 +413,7 @@ describe('orchestrator scan > --run 硬禁区对齐', () => {
       expect(out.stdout).toContain('不自动提交')
       expect(out.stdout).toContain('deps 类型永不自动提交')
       expect(out.stdout).not.toContain('scan --run →')
-      const drafts = fs.readdirSync(path.join(repo.root, '.agents', 'orchestrator', 'drafts')).filter((f) => f.startsWith('scan-audit-'))
+      const drafts = fs.readdirSync(path.join(repo.root, '.dockmaster', 'state', 'drafts')).filter((f) => f.startsWith('scan-audit-'))
       expect(drafts).toHaveLength(1)
       expect(listCards(queueRoot(repo.root), 'pending')).toHaveLength(0)
     } finally {

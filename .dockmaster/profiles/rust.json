@@ -1,0 +1,25 @@
+{
+  "id": "rust",
+  "title": "Rust / Cargo",
+  "detect": { "any": ["Cargo.toml"] },
+  "layout": {
+    "codeRoots": ["src/"],
+    "testRoots": ["tests/"],
+    "docRoots": ["docs/"],
+    "codeExts": [".rs"],
+    "commentSyntax": ["//"]
+  },
+  "commands": {
+    "testCmd": "cargo test --all",
+    "testCmdL0": null,
+    "setupCmd": "cargo fetch",
+    "buildCmd": "cargo build",
+    "lintCmd": null,
+    "typecheckCmd": null
+  },
+  "securityScan": null,
+  "corePaths": ["Cargo.toml", "Cargo.lock"],
+  "releasePaths": [".github/workflows/", "scripts/release/"],
+  "productPaths": ["src/"],
+  "notes": []
+}

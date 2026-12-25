@@ -4,7 +4,7 @@
  *
  * 按改动文件的域归属自动路由验证强度：
  *   产品域（src/**、scripts/**、顶层 test/** 等）→ 产品全量 npm test（约 3-4 分钟）
- *   编排域（.agents/**、test/orchestrator/**）  → 编排冒烟子集（目标 ≤60s；编排全量由 CI
+ *   编排域（.dockmaster/**、.agents/skills/**、test/orchestrator/**）  → 编排冒烟子集（目标 ≤60s；编排全量由 CI
  *                                                 workflow-suite required check 按路径分级兜底）
  *   双域 / 未匹配文件                           → 两段都跑（保守）
  *   纯 .md 变更（不触双域名单）                  → docs-lint（≤10s，L0）
@@ -12,7 +12,7 @@
  *
  * 用法：
  *   node scripts/gate/test-gate.mjs                # 自动口径：merge-base <baseBranch>..HEAD
- *                                             # （worktree finish 场景；baseBranch 读 .agents/workflow.json）
+ *                                             # （worktree finish 场景；baseBranch 读 .dockmaster/workflow.json）
  *   node scripts/gate/test-gate.mjs --base <ref>   # 用指定基准对比（diff = merge-base <ref>..HEAD）
  *   node scripts/gate/test-gate.mjs --head <ref>   # 区间终点默认 HEAD；历史归类抽验用（如 --base A~1 --head A）
  *   node scripts/gate/test-gate.mjs --staged       # 只看暂存区（pre-commit 场景）
@@ -48,7 +48,7 @@ export const DUAL_RULES = [
 ];
 
 /** 编排域（Dockmaster）：跑编排冒烟子集 */
-export const DOCKMASTER_RULES = ['.agents/**', 'test/orchestrator/**'];
+export const DOCKMASTER_RULES = ['.dockmaster/**', '.agents/skills/**', 'test/orchestrator/**'];
 
 /** 产品域（ModelDock）：跑产品全量 npm test */
 export const PRODUCT_RULES = [
@@ -183,8 +183,8 @@ export const CONTRACT_ORCH_TRIGGERS = [
   'src/gateway/server.ts',
   'src/gateway/state.ts',
   'src/providers/pricing-core.ts',
-  '.agents/scripts/orchestrator/cost.mjs',
-  '.agents/scripts/orchestrator/budget.mjs',
+  '.dockmaster/scripts/orchestrator/cost.mjs',
+  '.dockmaster/scripts/orchestrator/budget.mjs',
 ];
 
 export const CONTRACT_ORCH_TESTS = [
@@ -195,8 +195,8 @@ export const CONTRACT_ORCH_TESTS = [
 
 /** 产品侧定点联动：触发文件 → 追加的产品套件用例（files 模式） */
 export const CONTRACT_PRODUCT_RULES = [
-  { trigger: '.agents/conventions/ui-kit.md', tests: ['test/ui-lint.test.ts'] }, // UI 令牌规范是 ui-lint 门禁的事实源
-  { trigger: '.agents/workflow.json', tests: ['test/pr-risk-tier.test.ts'] },    // pr-risk-tier 规则对齐 workflow.json corePaths/releasePaths
+  { trigger: '.dockmaster/conventions/ui-kit.md', tests: ['test/ui-lint.test.ts'] }, // UI 令牌规范是 ui-lint 门禁的事实源
+  { trigger: '.dockmaster/workflow.json', tests: ['test/pr-risk-tier.test.ts'] },    // pr-risk-tier 规则对齐 workflow.json corePaths/releasePaths
 ];
 
 /**
@@ -401,10 +401,10 @@ function parseNames(zText) {
   return String(zText).split('\0').map((s) => s.trim()).filter(Boolean);
 }
 
-/** 读 .agents/workflow.json 的 baseBranch；读不到返回 null（调用方兜底 develop 并告警） */
+/** 读 .dockmaster/workflow.json 的 baseBranch；读不到返回 null（调用方兜底 develop 并告警） */
 function resolveBaseBranch() {
   try {
-    const wf = JSON.parse(fs.readFileSync(path.join(ROOT, '.agents', 'workflow.json'), 'utf8'));
+    const wf = JSON.parse(fs.readFileSync(path.join(ROOT, '.dockmaster', 'workflow.json'), 'utf8'));
     if (typeof wf.baseBranch === 'string' && wf.baseBranch) return wf.baseBranch;
   } catch {
     /* 缺文件 / 解析失败 → 兜底 */
@@ -570,7 +570,7 @@ function runMain() {
   }
   const warnings = [];
   const baseBranch = resolveBaseBranch();
-  if (!baseBranch) warnings.push('未读到 .agents/workflow.json 的 baseBranch——按 develop 兜底');
+  if (!baseBranch) warnings.push('未读到 .dockmaster/workflow.json 的 baseBranch——按 develop 兜底');
 
   let changed = null;
   let conservative = false;

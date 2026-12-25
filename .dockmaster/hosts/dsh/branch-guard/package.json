@@ -1,0 +1,25 @@
+{
+  "name": "agents-branch-guard",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "DSH 写类工具的分支守卫：把 Claude Code 的 PreToolUse hook 语义挂到 ctx.tools.guard()，裁决仍由 .dockmaster/hooks/guard-base.mjs 提供",
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

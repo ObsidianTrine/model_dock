@@ -1,0 +1,20 @@
+{
+  "$comment": [
+    "机器级（用户级）注册真源：只经 node .dockmaster/scripts/host-sync.mjs --install-machine 使用。",
+    "作用：本机任意项目只要带着 .dockmaster/，Claude Code 的写类工具就受守卫保护，",
+    "即使该项目没拷 .claude/ —— 这是「忘拷贝」的兜底带（dispatch 按 cwd 向上找项目根）。",
+    "项目已有自己的 .claude/settings.json 注册时，dispatch 直接让位，不会双跑双审计。",
+    "{{DISPATCH}} 由脚本替换为 ~/.dockmaster/hooks/claude-dispatch.mjs 的绝对路径（安装时拷贝过去）。"
+  ],
+  "host": "claude-machine",
+  "file": "~/.claude/settings.json",
+  "copyFrom": "claude-dispatch.mjs",
+  "installTo": "~/.dockmaster/hooks/claude-dispatch.mjs",
+  "eventPath": ["hooks", "PreToolUse"],
+  "entries": [
+    {
+      "matcher": "Edit|Write|MultiEdit|NotebookEdit",
+      "hooks": [{ "type": "command", "command": "node {{DISPATCH}}" }]
+    }
+  ]
+}

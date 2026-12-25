@@ -1,0 +1,28 @@
+{
+  "$comment": [
+    "Claude Code 的 hook 注册真源。要改注册就改本文件，再跑 node .dockmaster/scripts/host-sync.mjs；",
+    "不要只手改 .claude/settings.json（它是可再生产物，--check 会因为漂移而失败）。",
+    "同步是合并式的：目标文件里已有的其他键（env/model/permissions/其他 hook）一个都不会丢。",
+    "条目语义：matcher 是 Claude Code 的工具名正则；guard-base 拦基准分支直改，",
+    "本仓基准分支为 develop（main 为发布分支，二者都在保护清单）：代码文件直改一律拦，纯文档按 policy.mjs 的矩阵放行。",
+    "Bash 那条是**只审计不拦截**（policy-audit，恒 exit 0）：人工会话的命令量大，",
+    "硬拦会误伤日常（临时 push 自己的分支、临时在保护端口起服务排查）；拦截权归人，",
+    "hook 只把「命中红线」写进 state/audit/policy.jsonl 并提示一次。",
+    "真正的硬拦截在自治侧（policy-worker.mjs 经 claude --settings 注入，不进本文件）。",
+    "2026-12-07 架构审查补齐：此前项目级 Bash 侧无任何 hook，红线命中在人工会话里无痕迹。"
+  ],
+  "host": "claude",
+  "always": true,
+  "file": ".claude/settings.json",
+  "eventPath": ["hooks", "PreToolUse"],
+  "entries": [
+    {
+      "matcher": "Edit|Write|MultiEdit|NotebookEdit",
+      "hooks": [{ "type": "command", "command": "node .dockmaster/hooks/guard-base.mjs" }]
+    },
+    {
+      "matcher": "Bash",
+      "hooks": [{ "type": "command", "command": "node .dockmaster/hooks/policy-audit.mjs" }]
+    }
+  ]
+}

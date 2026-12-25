@@ -8,15 +8,15 @@ import { createHmac } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { feishuSign, LARK_SIGN_SECRET_ENV, notify, notifyActionCard, resolveSignSecret, webhookPayload } from '../../.agents/scripts/orchestrator/notify.mjs'
+import { feishuSign, LARK_SIGN_SECRET_ENV, notify, notifyActionCard, resolveSignSecret, webhookPayload } from '../../.dockmaster/scripts/orchestrator/notify.mjs'
 
 const FEISHU = 'https://open.feishu.cn/open-apis/bot/v2/hook/xxx'
 const SECRET = 'test-sign-secret-DO-NOT-LEAK'
 
 function mkRepo(workflow: Record<string, unknown> = {}): { root: string; cleanup: () => void } {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'notify-sign-'))
-  fs.mkdirSync(path.join(root, '.agents'), { recursive: true })
-  fs.writeFileSync(path.join(root, '.agents', 'workflow.json'), JSON.stringify(workflow))
+  fs.mkdirSync(path.join(root, '.dockmaster'), { recursive: true })
+  fs.writeFileSync(path.join(root, '.dockmaster', 'workflow.json'), JSON.stringify(workflow))
   return { root, cleanup: () => fs.rmSync(root, { recursive: true, force: true }) }
 }
 

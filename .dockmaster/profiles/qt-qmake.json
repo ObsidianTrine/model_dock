@@ -1,0 +1,26 @@
+{
+  "id": "qt-qmake",
+  "title": "Qt / qmake",
+  "detect": { "anyGlobs": ["*.pro", "*.pri"] },
+  "layout": {
+    "codeRoots": ["src/"],
+    "testRoots": ["test/", "tests/"],
+    "docRoots": ["docs/"],
+    "codeExts": [".cpp", ".cc", ".cxx", ".h", ".hpp", ".pro", ".pri", ".ui"],
+    "commentSyntax": ["//"]
+  },
+  "commands": {
+    "testCmd": null,
+    "testCmdL0": null,
+    "setupCmd": null,
+    "buildCmd": null,
+    "lintCmd": null,
+    "typecheckCmd": null
+  },
+  "format": [{ "template": "clang-format/clang-format", "to": ".clang-format" }],
+  "securityScan": null,
+  "corePaths": [],
+  "releasePaths": [".github/workflows/", "scripts/release/"],
+  "productPaths": [],
+  "notes": ["Qt 构建链（qmake+nmake/MSVC）通常依赖本机环境，默认不配 buildCmd；用项目画像显式给出验证命令。"]
+}

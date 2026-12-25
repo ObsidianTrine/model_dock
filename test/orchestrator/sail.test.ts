@@ -18,9 +18,9 @@ import {
   collectUpstreamRechecks,
   SAIL_IDLE_BACKOFF_CAP_MIN,
   DEFAULT_SAIL_SUBMIT_TYPES,
-} from '../../.agents/scripts/orchestrator/sail.mjs'
-import { queueRoot, listCards, ensureQueue } from '../../.agents/scripts/orchestrator/queue.mjs'
-import { fleetLogPath } from '../../.agents/scripts/orchestrator/weather.mjs'
+} from '../../.dockmaster/scripts/orchestrator/sail.mjs'
+import { queueRoot, listCards, ensureQueue } from '../../.dockmaster/scripts/orchestrator/queue.mjs'
+import { fleetLogPath } from '../../.dockmaster/scripts/orchestrator/weather.mjs'
 import { cardText, mkRepo, readCard, runOrch, tryOrch } from './helpers.js'
 
 function submitCard(repo: string, id: string, overrides: Record<string, unknown> = {}) {
@@ -31,7 +31,7 @@ function submitCard(repo: string, id: string, overrides: Record<string, unknown>
 
 /** 最近一次航行的报告目录（logs/sail/<ts>/）。只认目录——events.jsonl 等散文件同层落盘时不参与「最新航次」排序。 */
 function latestSailDir(repo: string): string {
-  const dir = path.join(repo, '.agents', 'orchestrator', 'logs', 'sail')
+  const dir = path.join(repo, '.dockmaster', 'state', 'logs', 'sail')
   const entries = fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort()
   return path.join(dir, entries[entries.length - 1])
 }
@@ -42,7 +42,7 @@ function latestReport(repo: string): string {
 
 /** 预置 brief（meta+brief+可选 verdict）：提案经 ORCH_MOCK_PLANNER_RESEARCH 直接引用，跳过派调研。 */
 function plantBrief(repo: string, id: string, verdict: Record<string, unknown> | null): void {
-  const dir = path.join(repo, '.agents', 'orchestrator', 'research', id)
+  const dir = path.join(repo, '.dockmaster', 'state', 'research', id)
   fs.mkdirSync(dir, { recursive: true })
   fs.writeFileSync(
     path.join(dir, 'meta.json'),
@@ -277,7 +277,7 @@ describe('orchestrator sail > 上游管线复查通道与派发轮孤儿自愈�
   it('collectUpstreamRechecks 纯函数：sail verdict 阻断 + fleet unsafe 留痕 ∩ 现存 drafts；已出 drafts 的 id 出局；事件文件缺失 fail-open 空名单', () => {
     const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'sail-recheck-'))
     try {
-      const sailLog = path.join(repo, '.agents', 'orchestrator', 'logs', 'sail')
+      const sailLog = path.join(repo, '.dockmaster', 'state', 'logs', 'sail')
       fs.mkdirSync(sailLog, { recursive: true })
       fs.writeFileSync(
         path.join(sailLog, 'events.jsonl'),
@@ -288,7 +288,7 @@ describe('orchestrator sail > 上游管线复查通道与派发轮孤儿自愈�
         ].join('\n') + '\n',
       )
       fs.writeFileSync(
-        path.join(repo, '.agents', 'orchestrator', 'logs', 'fleet.jsonl'),
+        path.join(repo, '.dockmaster', 'state', 'logs', 'fleet.jsonl'),
         JSON.stringify({ ts: 'x', seq: 1, type: 'sail_research_unsafe', draft: 'd2', topic: 't1', brief: null }) + '\n',
       )
       const drafts = [{ id: 'd1' }, { id: 'd2' }, { id: 'd3' }]
@@ -311,12 +311,12 @@ describe('orchestrator sail > 上游管线复查通道与派发轮孤儿自愈�
     try {
       plantBrief(repo.root, 'mock-planner', verdictFixture('unsafe', [{ claim: 'mock 结论占位。', status: 'contradicted', note: 'mock 复核矛盾' }]))
       runOrch(repo.root, 'sail --duration 12s --interval 1 --backend mock', { ORCH_MOCK_PLANNER_FEATURE: '1', ORCH_MOCK_PLANNER_RESEARCH: 'mock-planner' })
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'specs', 'planner-mock-task', 'design.md'))).toBe(false)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'specs', 'planner-mock-task', 'design.md'))).toBe(false)
       // 人工 research verify 改判：verdict.json 覆写为 ok（真实链路 = research verify 落盘）
-      fs.writeFileSync(path.join(repo.root, '.agents', 'orchestrator', 'research', 'mock-planner', 'verdict.json'), JSON.stringify(verdictFixture('ok'), null, 2))
+      fs.writeFileSync(path.join(repo.root, '.dockmaster', 'state', 'research', 'mock-planner', 'verdict.json'), JSON.stringify(verdictFixture('ok'), null, 2))
       runOrch(repo.root, 'sail --duration 12s --interval 1 --backend mock', { ORCH_MOCK_PLANNER_FEATURE: '1', ORCH_MOCK_PLANNER_RESEARCH: 'mock-planner' })
       // 改判 → 复查通道把上周期 blocked 提案重喂管线 → spec 落盘待人审
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'specs', 'planner-mock-task', 'design.md'))).toBe(true)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'specs', 'planner-mock-task', 'design.md'))).toBe(true)
       expect(latestReport(repo.root)).toContain('复查通道')
       expect(latestReport(repo.root)).toContain('上游管线：spec planner-mock-task 已落盘待人审')
     } finally {
@@ -329,16 +329,16 @@ describe('orchestrator sail > 上游管线复查通道与派发轮孤儿自愈�
     try {
       plantBrief(repo.root, 'mock-planner', verdictFixture('unsafe', [{ claim: 'mock 结论占位。', status: 'contradicted', note: 'mock 复核矛盾' }]))
       runOrch(repo.root, 'sail --duration 12s --interval 1 --backend mock', { ORCH_MOCK_PLANNER_FEATURE: '1', ORCH_MOCK_PLANNER_RESEARCH: 'mock-planner' })
-      const eventsFile = path.join(repo.root, '.agents', 'orchestrator', 'logs', 'sail', 'events.jsonl')
+      const eventsFile = path.join(repo.root, '.dockmaster', 'state', 'logs', 'sail', 'events.jsonl')
       const count1 = (fs.readFileSync(eventsFile, 'utf8').match(/research_verdict_blocked/g) ?? []).length
       expect(count1).toBeGreaterThanOrEqual(1)
       runOrch(repo.root, 'sail --duration 12s --interval 1 --backend mock', { ORCH_MOCK_PLANNER_FEATURE: '1', ORCH_MOCK_PLANNER_RESEARCH: 'mock-planner' })
       // 复查轮重进管线再阻断一次（重进实证）；verdict 未改判就永远到不了 spec
       const count2 = (fs.readFileSync(eventsFile, 'utf8').match(/research_verdict_blocked/g) ?? []).length
       expect(count2).toBeGreaterThan(count1)
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'specs', 'planner-mock-task', 'design.md'))).toBe(false)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'specs', 'planner-mock-task', 'design.md'))).toBe(false)
       // 不烧调研配额：research/ 下仍只有预置的 mock-planner 一个 brief 目录
-      const dirs = fs.readdirSync(path.join(repo.root, '.agents', 'orchestrator', 'research'), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name)
+      const dirs = fs.readdirSync(path.join(repo.root, '.dockmaster', 'state', 'research'), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name)
       expect(dirs).toEqual(['mock-planner'])
     } finally {
       repo.cleanup()
@@ -353,7 +353,7 @@ describe('orchestrator sail > 上游管线复查通道与派发轮孤儿自愈�
       ensureQueue(qroot)
       fs.mkdirSync(path.join(qroot, 'running'), { recursive: true })
       fs.writeFileSync(path.join(qroot, 'running', 'sail-orph.md'), cardText({ id: 'sail-orph' }))
-      const orphLog = path.join(repo.root, '.agents', 'orchestrator', 'logs', 'sail-orph')
+      const orphLog = path.join(repo.root, '.dockmaster', 'state', 'logs', 'sail-orph')
       fs.mkdirSync(orphLog, { recursive: true })
       fs.writeFileSync(
         path.join(orphLog, 'events.jsonl'),
@@ -390,7 +390,7 @@ describe('orchestrator sail > 停止条件与留痕', () => {
   it('stop 文件即停：首周期检测到即收帆出报告并清掉 stop 文件', () => {
     const repo = mkRepo()
     try {
-      const stop = path.join(repo.root, '.agents', 'orchestrator', '.sail-stop')
+      const stop = path.join(repo.root, '.dockmaster', 'state', '.sail-stop')
       fs.mkdirSync(path.dirname(stop), { recursive: true })
       fs.writeFileSync(stop, '')
       const out = runOrch(repo.root, 'sail --minutes 5 --interval 0 --backend mock')
@@ -409,8 +409,8 @@ describe('orchestrator sail > 停止条件与留痕', () => {
   it('drift 降级生效：sail 收帆（保险丝不允许自己插回去）', () => {
     const repo = mkRepo()
     try {
-      fs.mkdirSync(path.join(repo.root, '.agents', 'orchestrator'), { recursive: true })
-      fs.writeFileSync(path.join(repo.root, '.agents', 'orchestrator', 'degraded.json'), JSON.stringify({ degraded_at: new Date().toISOString(), reason: '测试注入' }))
+      fs.mkdirSync(path.join(repo.root, '.dockmaster', 'state'), { recursive: true })
+      fs.writeFileSync(path.join(repo.root, '.dockmaster', 'state', 'degraded.json'), JSON.stringify({ degraded_at: new Date().toISOString(), reason: '测试注入' }))
       const out = runOrch(repo.root, 'sail --minutes 5 --interval 0 --backend mock')
       expect(out.stdout).toContain('drift 降级')
       expect(out.stdout).toContain('自由航行收帆')
@@ -451,16 +451,16 @@ describe('orchestrator sail > 全自治闭环（mock）', () => {
       const out = runOrch(repo.root, 'sail --duration 12s --interval 1 --backend mock', { ORCH_MOCK_PLANNER_FEATURE: '1' })
       expect(out.stdout).toContain('到达时长上限')
       // spec 三件套落盘（id=提案 id）+ 调研 brief 落盘 + 提案未进队列
-      const specDir = path.join(repo.root, '.agents', 'orchestrator', 'specs', 'planner-mock-task')
+      const specDir = path.join(repo.root, '.dockmaster', 'state', 'specs', 'planner-mock-task')
       expect(fs.existsSync(path.join(specDir, 'design.md'))).toBe(true)
       expect(fs.existsSync(path.join(specDir, 'requirements.md'))).toBe(true)
       expect(fs.existsSync(path.join(specDir, 'tasks.md'))).toBe(true)
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'research', 'mock-planner', 'brief.md'))).toBe(true)
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'queue', 'pending', 'planner-mock-task.md'))).toBe(false)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'research', 'mock-planner', 'brief.md'))).toBe(true)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'queue', 'pending', 'planner-mock-task.md'))).toBe(false)
       // 提案 research 字段被盖成 brief id；brief 引用非空
-      const draft = fs.readFileSync(path.join(repo.root, '.agents', 'orchestrator', 'drafts', 'planner-mock-task.md'), 'utf8')
+      const draft = fs.readFileSync(path.join(repo.root, '.dockmaster', 'state', 'drafts', 'planner-mock-task.md'), 'utf8')
       expect(draft).toMatch(/research: mock-planner/)
-      const brief = fs.readFileSync(path.join(repo.root, '.agents', 'orchestrator', 'research', 'mock-planner', 'brief.md'), 'utf8')
+      const brief = fs.readFileSync(path.join(repo.root, '.dockmaster', 'state', 'research', 'mock-planner', 'brief.md'), 'utf8')
       expect(brief).toContain('https://example.com/mock-research')
       // 航海报告如实收录上游管线去向
       const report = latestReport(repo.root)
@@ -480,10 +480,10 @@ describe('orchestrator sail > 全自治闭环（mock）', () => {
       expect(out.stdout).toContain('⛔ 上游管线')
       expect(out.stdout).toContain('usage=unsafe')
       // spec 三件套不落盘；提案也不进队列（feature 本就不自动提交）
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'specs', 'planner-mock-task', 'design.md'))).toBe(false)
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'queue', 'pending', 'planner-mock-task.md'))).toBe(false)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'specs', 'planner-mock-task', 'design.md'))).toBe(false)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'queue', 'pending', 'planner-mock-task.md'))).toBe(false)
       // 事件留痕：brief id + usage 值（logs/sail/events.jsonl）
-      const events = fs.readFileSync(path.join(repo.root, '.agents', 'orchestrator', 'logs', 'sail', 'events.jsonl'), 'utf8')
+      const events = fs.readFileSync(path.join(repo.root, '.dockmaster', 'state', 'logs', 'sail', 'events.jsonl'), 'utf8')
       expect(events).toContain('"type":"research_verdict_blocked"')
       expect(events).toContain('"card":"planner-mock-task"')
       expect(events).toContain('"brief":"mock-planner"')
@@ -505,8 +505,8 @@ describe('orchestrator sail > 全自治闭环（mock）', () => {
       const out = runOrch(repo.root, 'sail --duration 12s --interval 1 --backend mock', { ORCH_MOCK_PLANNER_FEATURE: '1', ORCH_MOCK_PLANNER_RESEARCH: 'mock-planner' })
       expect(out.stdout).toContain('⛔ 上游管线')
       expect(out.stdout).toContain('claim contradicted 一票否决')
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'specs', 'planner-mock-task', 'design.md'))).toBe(false)
-      const events = fs.readFileSync(path.join(repo.root, '.agents', 'orchestrator', 'logs', 'sail', 'events.jsonl'), 'utf8')
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'specs', 'planner-mock-task', 'design.md'))).toBe(false)
+      const events = fs.readFileSync(path.join(repo.root, '.dockmaster', 'state', 'logs', 'sail', 'events.jsonl'), 'utf8')
       expect(events).toContain('"usage":"needs_review"')
       expect(events).toContain('"contradicted":true')
     } finally {
@@ -520,7 +520,7 @@ describe('orchestrator sail > 全自治闭环（mock）', () => {
       plantBrief(repo.root, 'mock-planner', verdictFixture('ok'))
       const out = runOrch(repo.root, 'sail --duration 12s --interval 1 --backend mock', { ORCH_MOCK_PLANNER_FEATURE: '1', ORCH_MOCK_PLANNER_RESEARCH: 'mock-planner' })
       expect(out.stdout).not.toContain('⛔ 上游管线')
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'specs', 'planner-mock-task', 'design.md'))).toBe(true)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'specs', 'planner-mock-task', 'design.md'))).toBe(true)
       expect(latestReport(repo.root)).toContain('上游管线：spec planner-mock-task 已落盘待人审')
     } finally {
       repo.cleanup()
@@ -533,7 +533,7 @@ describe('orchestrator sail > 全自治闭环（mock）', () => {
       plantBrief(repo.root, 'mock-planner', null)
       const out = runOrch(repo.root, 'sail --duration 12s --interval 1 --backend mock', { ORCH_MOCK_PLANNER_FEATURE: '1', ORCH_MOCK_PLANNER_RESEARCH: 'mock-planner' })
       expect(out.stdout).not.toContain('⛔ 上游管线')
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'specs', 'planner-mock-task', 'design.md'))).toBe(true)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'specs', 'planner-mock-task', 'design.md'))).toBe(true)
       expect(latestReport(repo.root)).toContain('上游管线：spec planner-mock-task 已落盘待人审')
     } finally {
       repo.cleanup()
@@ -552,13 +552,13 @@ describe('orchestrator sail > 全自治闭环（mock）', () => {
       const pending = [...listCards(queueRoot(repo.root), 'pending')].sort()
       expect(pending).toEqual(['planner-mock-task-t1', 'planner-mock-task-t2'])
       for (const id of pending) {
-        const card = fs.readFileSync(path.join(repo.root, '.agents', 'orchestrator', 'queue', 'pending', `${id}.md`), 'utf8')
+        const card = fs.readFileSync(path.join(repo.root, '.dockmaster', 'state', 'queue', 'pending', `${id}.md`), 'utf8')
         expect(card).toContain('gate: L1')
         expect(card).toContain('type: feature')
         expect(card).toContain('spec: planner-mock-task')
       }
       // 进度锚与三件套照常落盘
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'specs', 'planner-mock-task', 'progress.json'))).toBe(true)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'specs', 'planner-mock-task', 'progress.json'))).toBe(true)
       // 航海报告如实区分自动拆卡（与「落盘待人审」分叉）
       const report = latestReport(repo.root)
       expect(report).toContain('已自动拆卡进队列')

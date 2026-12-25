@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "分支守卫",
+    "description": "仓库停在受保护的基准分支时，拦截 write/edit/apply_patch 写类调用。分支矩阵、仓库取证与审计日志仍由 .dockmaster/hooks/guard-base.mjs 提供，Claude Code 与 DSH 执行的是同一条规则。",
+    "detail": "docs/DETAIL.md"
+  }
+}

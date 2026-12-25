@@ -1,15 +1,24 @@
 {
-    "hooks": {
-        "PreToolUse": [
-            {
-                "matcher": "Edit|Write|MultiEdit|NotebookEdit",
-                "hooks": [
-                    {
-                        "type": "command",
-                        "command": "node .agents/hooks/guard-develop.mjs"
-                    }
-                ]
-            }
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node .dockmaster/hooks/policy-audit.mjs"
+          }
         ]
-    }
+      },
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node .dockmaster/hooks/guard-base.mjs"
+          }
+        ]
+      }
+    ]
+  }
 }

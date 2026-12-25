@@ -10,7 +10,7 @@
 import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
-import { verifyClaimVerbatim, slugifyTopic, writeBrief } from '../../.agents/scripts/orchestrator/research.mjs'
+import { verifyClaimVerbatim, slugifyTopic, writeBrief } from '../../.dockmaster/scripts/orchestrator/research.mjs'
 import { mkRepo, runOrch } from './helpers.js'
 
 const TODAY = new Date().toISOString().slice(0, 10)
@@ -213,7 +213,7 @@ describe('orchestrator verdict-fuzzy > verifyBriefOnce log 与落盘（e2e mock�
       expect(out.stdout).toContain('⚠ 1 条 claim 非逐字摘录——降级保留（non_verbatim，编造红旗封顶 needs_review）')
       expect(out.stdout).toContain('· 1 条 claim 轻度转述按 fuzzy 放行')
       const verdict = JSON.parse(
-        fs.readFileSync(path.join(repo.root, '.agents', 'orchestrator', 'research', 'fz-probe', 'verdict.json'), 'utf8'),
+        fs.readFileSync(path.join(repo.root, '.dockmaster', 'state', 'research', 'fz-probe', 'verdict.json'), 'utf8'),
       )
       expect(verdict.fabricated_claims).toBe(1)
       const fuzzyClaim = verdict.claims.find((c: any) => c.verbatim === 'fuzzy')
@@ -238,7 +238,7 @@ describe('orchestrator verdict-fuzzy > verifyBriefOnce log 与落盘（e2e mock�
       expect(out.stdout).not.toContain('轻度转述按 fuzzy 放行')
       expect(out.stdout).not.toContain('非逐字摘录已丢弃')
       const verdict = JSON.parse(
-        fs.readFileSync(path.join(repo.root, '.agents', 'orchestrator', 'research', 'fz-plain', 'verdict.json'), 'utf8'),
+        fs.readFileSync(path.join(repo.root, '.dockmaster', 'state', 'research', 'fz-plain', 'verdict.json'), 'utf8'),
       )
       expect(verdict.fabricated_claims).toBe(0)
       for (const c of verdict.claims) expect(c.verbatim).toBeUndefined()

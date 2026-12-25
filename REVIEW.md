@@ -41,5 +41,5 @@
 ## 分级提示
 
 PR 的风险档位由 `scripts/gate/pr-risk-tier.mjs` 按改动文件自动判定（risk:* label）：
-低=文档/模板类，中=常规源码，高=网关核心/密钥/CI/发布面（规则见 `.agents/workflow.json` corePaths/releasePaths）。
+低=文档/模板类，中=常规源码，高=网关核心/密钥/CI/发布面（规则见 `.dockmaster/workflow.json` corePaths/releasePaths）。
 高风险 PR 的发现逐条都要有把握——漏报一条的代价比多报一条高。

@@ -17,9 +17,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { cardText, eventsOf, mkRepo } from './helpers.js'
-import { ensureQueue, moveCard, queueRoot } from '../../.agents/scripts/orchestrator/queue.mjs'
+import { ensureQueue, moveCard, queueRoot } from '../../.dockmaster/scripts/orchestrator/queue.mjs'
 
-const ORCH = fileURLToPath(new URL('../../.agents/scripts/orchestrator.mjs', import.meta.url))
+const ORCH = fileURLToPath(new URL('../../.dockmaster/scripts/orchestrator.mjs', import.meta.url))
 
 /** 截取 runWatchdogCheck 的 circuit_break 分支（到该函数 catch 之前）。 */
 function circuitBreakBlock(): string {

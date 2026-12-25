@@ -175,7 +175,7 @@ async function scanZcode(out: McpServerEntry[], errors: McpScanError[], keepEnvV
     recordServers(servers, { harness: 'zcode', sourceFile: zcFile, scope: 'user' }, out, errors, keepEnvValues)
     return
   }
-  const fbFile = path.join(homeDir(), '.agents', 'mcp.json')
+  const fbFile = path.join(homeDir(), '.dockmaster', 'mcp.json')
   const fb = await readJson(fbFile, errors)
   if (!fb) return
   recordServers((fb as Record<string, unknown>).mcpServers, { harness: 'zcode', sourceFile: fbFile, scope: 'user' }, out, errors, keepEnvValues)

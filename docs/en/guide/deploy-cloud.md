@@ -1,7 +1,7 @@
 # ModelDock cloud control-plane deployment runbook (M3)
 
 **English** ｜ [简体中文](../../guide/deploy-cloud.md)
-<!-- i18n-slot: append new-language links on the line above; convention: .agents/conventions/docs-writing.md -->
+<!-- i18n-slot: append new-language links on the line above; convention: .dockmaster/conventions/docs-writing.md -->
 
 > Corresponds to the detailed design `docs/design/design-cloud-sync.md` §7.7 (Chinese). The server has zero third-party dependencies (`node:http` + `node:sqlite`, Node ≥22.5; deploy machines standardized on Node 24 LTS) — same stack and tests as the main repository.
 

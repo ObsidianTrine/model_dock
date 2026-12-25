@@ -10,7 +10,7 @@ import path from 'node:path'
 import { mkRepo, git } from './helpers.js'
 
 const WORKTREE_ROOT = path.resolve(process.cwd()) // vitest 的 cwd = 仓库根（worktree 内）
-const DISPATCHER = path.join(WORKTREE_ROOT, '.agents', 'hooks', 'policy-dispatch.mjs')
+const DISPATCHER = path.join(WORKTREE_ROOT, '.dockmaster', 'hooks', 'policy-dispatch.mjs')
 
 interface RunResult {
   status: number
@@ -35,7 +35,7 @@ function runDispatch(input: unknown, env: Record<string, string | undefined> = {
 
 const bashEvent = (cwd: string, command: string) => ({ tool_name: 'Bash', cwd, tool_input: { command } })
 
-describe('policy-dispatch > 受保护项目（mkRepo 夹具自带 .agents/scripts/policy.mjs）', () => {
+describe('policy-dispatch > 受保护项目（mkRepo 夹具自带 .dockmaster/scripts/policy.mjs）', () => {
   it('发布动作拦截（exit 2 + stderr 指引）；普通命令放行（exit 0）', () => {
     const repo = mkRepo()
     try {
@@ -58,7 +58,7 @@ describe('policy-dispatch > 受保护项目（mkRepo 夹具自带 .agents/script
       // mkRepo 的 workflow.json 无 protectedPorts → 端口红线关闭，仅发布红线生效
       expect(runDispatch(bashEvent(repo.root, 'node server.js --port 8687')).status).toBe(0)
       // 给夹具配上端口后同一命令被拦（合法人工修改：先清防篡改基线，模拟跨会话重新观察）
-      const wfPath = path.join(repo.root, '.agents', 'workflow.json')
+      const wfPath = path.join(repo.root, '.dockmaster', 'workflow.json')
       const wf = JSON.parse(fs.readFileSync(wfPath, 'utf8'))
       wf.protectedPorts = ['8687']
       wf.listenCommandNames = ['my-cli']
@@ -75,7 +75,7 @@ describe('policy-dispatch > 受保护项目（mkRepo 夹具自带 .agents/script
     const repo = mkRepo()
     try {
       runDispatch(bashEvent(repo.root, 'git tag -a v9.9.9 -m x'))
-      const auditFile = path.join(repo.root, '.agents', 'policy', 'audit.jsonl')
+      const auditFile = path.join(repo.root, '.dockmaster', 'state', 'audit', 'policy.jsonl')
       expect(fs.existsSync(auditFile)).toBe(true)
       const last = fs.readFileSync(auditFile, 'utf8').trim().split('\n').pop() ?? ''
       const entry = JSON.parse(last)
@@ -92,10 +92,10 @@ describe('policy-dispatch > 项目探测向上回溯（cwd 深于仓库根）', 
   it('cwd 在仓库子目录（.agents/orchestrator）→ 定位仓库根 policy.mjs 裁决，审计落仓库根', () => {
     const repo = mkRepo()
     try {
-      const sub = path.join(repo.root, '.agents', 'orchestrator')
+      const sub = path.join(repo.root, '.dockmaster', 'state')
       fs.mkdirSync(sub, { recursive: true })
       expect(runDispatch(bashEvent(sub, 'git push origin main')).status).toBe(2)
-      const auditFile = path.join(repo.root, '.agents', 'policy', 'audit.jsonl')
+      const auditFile = path.join(repo.root, '.dockmaster', 'state', 'audit', 'policy.jsonl')
       expect(fs.existsSync(auditFile)).toBe(true)
       const last = JSON.parse(fs.readFileSync(auditFile, 'utf8').trim().split('\n').pop() ?? '{}')
       expect(last).toMatchObject({ hook: 'policy-dispatch', decision: 'blocked' })
@@ -119,10 +119,10 @@ describe('policy-dispatch > 项目探测向上回溯（cwd 深于仓库根）', 
     const outer = fs.mkdtempSync(path.join(os.tmpdir(), 'dispatch-nested-'))
     try {
       // 外层伪装成工具链项目（只放 policy.mjs，裁决走缺省红线即可）
-      fs.mkdirSync(path.join(outer, '.agents', 'scripts'), { recursive: true })
+      fs.mkdirSync(path.join(outer, '.dockmaster', 'scripts'), { recursive: true })
       fs.copyFileSync(
-        path.join(WORKTREE_ROOT, '.agents', 'scripts', 'policy.mjs'),
-        path.join(outer, '.agents', 'scripts', 'policy.mjs'),
+        path.join(WORKTREE_ROOT, '.dockmaster', 'scripts', 'policy.mjs'),
+        path.join(outer, '.dockmaster', 'scripts', 'policy.mjs'),
       )
       // 内层 git 仓库不带 .agents
       const inner = path.join(outer, 'inner')
@@ -183,7 +183,7 @@ describe('policy-dispatch > 直通与容错（fail-open 语义）', () => {
   it('项目 policy.mjs 损坏 → fail-open 放行 + stderr 告警（不卡死会话）', () => {
     const repo = mkRepo()
     try {
-      fs.writeFileSync(path.join(repo.root, '.agents', 'scripts', 'policy.mjs'), 'export function broken( {', 'utf8')
+      fs.writeFileSync(path.join(repo.root, '.dockmaster', 'scripts', 'policy.mjs'), 'export function broken( {', 'utf8')
       const r = runDispatch(bashEvent(repo.root, 'git push origin main'))
       expect(r.status).toBe(0)
       expect(r.stderr).toContain('委托')
@@ -195,7 +195,7 @@ describe('policy-dispatch > 直通与容错（fail-open 语义）', () => {
   it('项目 workflow.json 损坏（evaluateCommand 抛错）→ fail-open 放行 + stderr 指向检查配置', () => {
     const repo = mkRepo()
     try {
-      fs.writeFileSync(path.join(repo.root, '.agents', 'workflow.json'), '{ not json', 'utf8')
+      fs.writeFileSync(path.join(repo.root, '.dockmaster', 'workflow.json'), '{ not json', 'utf8')
       const r = runDispatch(bashEvent(repo.root, 'git push origin main'))
       expect(r.status).toBe(0)
       expect(r.stderr).toContain('裁决异常')
@@ -216,13 +216,13 @@ describe('policy-dispatch > 防篡改基线（fail-closed）', () => {
       // 首次调用：写基线，正常放行
       expect(runDispatch(bashEvent(repo.root, 'npm test')).status).toBe(0)
       // 守护对象篡改守卫：把 policy.mjs 换成永远 allowed 的假引擎
-      fs.writeFileSync(path.join(repo.root, '.agents', 'scripts', 'policy.mjs'), 'export function evaluateCommand(){ return { allowed: true } }', 'utf8')
+      fs.writeFileSync(path.join(repo.root, '.dockmaster', 'scripts', 'policy.mjs'), 'export function evaluateCommand(){ return { allowed: true } }', 'utf8')
       const r = runDispatch(bashEvent(repo.root, 'git push origin main'))
       expect(r.status).toBe(2) // 假引擎说 allowed 也没用：基线不一致 → fail-closed
       expect(r.stderr).toContain('红线文件被改动')
       expect(r.stderr).toContain('agents-policy-baseline')
       // 审计直接落项目文件（不信任被篡改模块的 audit）
-      const auditFile = path.join(repo.root, '.agents', 'policy', 'audit.jsonl')
+      const auditFile = path.join(repo.root, '.dockmaster', 'state', 'audit', 'policy.jsonl')
       const last = JSON.parse(fs.readFileSync(auditFile, 'utf8').trim().split('\n').pop() ?? '{}')
       expect(last.decision).toBe('blocked')
       expect(last.reason).toContain('基线')
@@ -237,7 +237,7 @@ describe('policy-dispatch > 防篡改基线（fail-closed）', () => {
     try {
       clearBaseline()
       expect(runDispatch(bashEvent(repo.root, 'npm test')).status).toBe(0)
-      fs.writeFileSync(path.join(repo.root, '.agents', 'workflow.json'), '{}', 'utf8')
+      fs.writeFileSync(path.join(repo.root, '.dockmaster', 'workflow.json'), '{}', 'utf8')
       expect(runDispatch(bashEvent(repo.root, 'npm test')).status).toBe(2)
       // 人工恢复路径：删基线 → 重新观察（改后的 workflow.json 成为新基线），放行
       clearBaseline()

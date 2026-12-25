@@ -3,7 +3,7 @@
 > 参照 Anthropic Claude Code 团队 2026-10-15 工程博客
 > **《How the Claude Code team does code review》**（<https://claude.dev/blog/solving-code-review-at-anthropic/>）搭建。
 > 本文是本仓库的落地说明与运维手册：每一层做什么、在哪配置、怎么用、怎么持续改进。
-> GitHub Actions 三件套配置见 docs/ops/ci-bots.md；合并前的本地独立审查见 .agents/workflows/code-review.md。
+> GitHub Actions 三件套配置见 docs/ops/ci-bots.md；合并前的本地独立审查见 .dockmaster/workflows/code-review.md。
 
 ## 他们的核心思想（三句话）
 
@@ -22,7 +22,7 @@
 | 5 | 风险分级人工批准 | 分类器按「改动本身」定档：低 0 / 中 1 / 高 2 个人工批准；agent 的批准永远不算人 | claude-review.yml `risk-tier`：确定性脚本打 `risk:low/medium/high` label + 评论判定依据；CODEOWNERS 标敏感路径；批准刚性靠分支保护承担（见下） | **新增** |
 | 6 | 合并队列 / flag / 渐进发布 | merge queue 重跑全部检查；flag 内部先用；stable 渠道滞后 | **不建**：单维护者 + 本地应用没有合并竞争；发版已有 stable 滞后 latest 的渠道设计（release.md）。出现多人高频合并再上 merge queue | 取舍 |
 | 7 | 快速发现 + 回滚 | flag 一键关停；事故复盘问「哪层该拦住它」 | incident-response.md（8687 故障排查）+ 安装包回滚 + revert 流程 | 已有 |
-| — | 审查者改进闭环 | 事故→考题全量跑分；按作者反应度量噪声；轮次上限 | `.agents/review-evals/` 考题集 + `scripts/gate/review-eval.mjs` 跑分器；噪声按 PR 上作者的回应分类；收敛规则写进 auto-review prompt | **新增** |
+| — | 审查者改进闭环 | 事故→考题全量跑分；按作者反应度量噪声；轮次上限 | `.dockmaster/project/evals/review/` 考题集 + `scripts/gate/review-eval.mjs` 跑分器；噪声按 PR 上作者的回应分类；收敛规则写进 auto-review prompt | **新增** |
 
 ## 风险分级（第 5 层）
 
@@ -58,7 +58,7 @@
 文章的「低 0 / 中 1 / 高 2 个批准」由 GitHub 批准机制承担；本仓库是单维护者（owner 无法 approve 自己的 PR），刚性改由两处承担：
 
 1. **required checks（2026-10-29 启用，2026-11-15 增至七项，见上节）**：`test`（三 OS）+ `security-review` + `CodeQL (javascript-typescript)` 等七项不绿不能合并——这是机器门禁。
-2. **人工纪律**：中/高风险 PR，owner 合并前实际读过 diff 与全部发现（PR 模板的「风险等级」「如何回滚」「测试方式」三栏是最低自查面）；高风险改动建议再走一遍 .agents/workflows/code-review.md 的 fresh-context 独立审查。
+2. **人工纪律**：中/高风险 PR，owner 合并前实际读过 diff 与全部发现（PR 模板的「风险等级」「如何回滚」「测试方式」三栏是最低自查面）；高风险改动建议再走一遍 .dockmaster/workflows/code-review.md 的 fresh-context 独立审查。
 
 启用「Require review from Code Owners」仅当出现第二位维护者时再做；`.github/CODEOWNERS` 已先行登记敏感路径归属。
 
@@ -68,14 +68,14 @@ test workflow 在 main / develop 上失败（首次尝试）时，ci-autofix.yml
 
 - **触发条件**：仅 main / develop 的 push 型 test run 且 run_attempt == 1。Dependabot PR 的失败由 dependabot-fix 专职处理；PR 分支失败由作者与 AI 审查处理——主干失败才触发，绝不碰他人分支（`event == 'push'` 过滤兼防 fork 分支仿冒 main / develop 名）。
 - **防回环**：每个失败 run 恰好 1 次尝试（run_attempt 过滤 + 既有 PR 检查）；修复分支上的 test 失败不再触发 autofix（分支过滤拦下）；修复提交带 `[ci-autofix]` 前缀，claude-review 的防回环 guard 据此跳过复审；合并永远由人工完成。
-- **PR 去向**：标题带 `[ci-autofix]` 前缀，描述必含失败 run 链接、根因分析、修复说明；若根因属于审查盲区（测试门禁本应拦住却没拦住），描述末尾附考题草稿 JSON（字段对齐 `.agents/review-evals/cases/*.json`），由人工按其 README 流程决定是否回流评测集——bot 不直接改评测集。PR 由 GITHUB_TOKEN 开出，test 检查由 workflow 收尾步骤显式补发（平台不为 GITHUB_TOKEN 开的 PR 自动触发事件）。
+- **PR 去向**：标题带 `[ci-autofix]` 前缀，描述必含失败 run 链接、根因分析、修复说明；若根因属于审查盲区（测试门禁本应拦住却没拦住），描述末尾附考题草稿 JSON（字段对齐 `.dockmaster/project/evals/review/cases/*.json`），由人工按其 README 流程决定是否回流评测集——bot 不直接改评测集。PR 由 GITHUB_TOKEN 开出，test 检查由 workflow 收尾步骤显式补发（平台不为 GITHUB_TOKEN 开的 PR 自动触发事件）。
 - **成本上限**：每次主干失败 run 恰好 1 次会话（50 回合上限、约 30 止损）；确定性前置不占会话回合；重跑 run（run_attempt > 1）不触发。启用开关与 claude-review 相同（共用三件套，未配置时静默跳过零消耗）；生效前提是本文件已合入 main（workflow_run 触发器按默认分支上的 workflow 文件执行）。运维细节见 docs/ops/ci-bots.md「ci-autofix.yml 详解」。
 
 ## 审查者改进闭环
 
 ### 事故 → 考题（评测集）
 
-- 位置：`.agents/review-evals/cases/*.json`，schema 与加题步骤见同目录 README.md。
+- 位置：`.dockmaster/project/evals/review/cases/*.json`，schema 与加题步骤见同目录 README.md。
 - 跑分：`node scripts/gate/review-eval.mjs [--case <id>] [--dry] [--out <md>]`——物化修复前代码 → 按 REVIEW.md 组装审查 prompt → 本地 claude CLI 跑 → expect 关键词打分（启发式）；单文件超 120KB 会拒跑（巨物撑爆 prompt，选题避开）。
 - **基线：20/20 审出**（2026-10-29 claude CLI/deepseek-v4-pro 8 题 + 2026-10-30 夜训 ZCode 会话模型/GLM-5.3-Flash subagent 12 题，两段评分器不同、跨段对比仅供参考；本地 claude CLI 的 DeepSeek key 401 失效期间用 subagent 顶替）。零漏报 → REVIEW.md 未因漏报补强；评测循环同时产出一份「当前版仍存活」的 bug 清单（见 README「评测循环产出」），其中防回环守卫死代码已随夜训修复。此后改审查者全量跑分低于基线即不保留改动。
 - **时机**：每次 revert / 事故修复合并后加题；改 REVIEW.md、workflow prompt、换模型之后全量重跑一次，分数升了才保留改动。

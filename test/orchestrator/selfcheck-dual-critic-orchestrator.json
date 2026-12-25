@@ -1,5 +1,5 @@
 {
-  "file": "../../.agents/scripts/orchestrator.mjs",
+  "file": "../../.dockmaster/scripts/orchestrator.mjs",
   "countAtLeast": [
     { "pattern": "const dualCriticOn = \\(cfg\\.review\\?\\.dualCritic\\?\\.enabled \\?\\? true\\) && hitsCoreOrRelease\\(changed, cfg\\)\\.length > 0", "atLeast": 1 },
     { "pattern": "Promise\\.allSettled\\(", "atLeast": 1 },

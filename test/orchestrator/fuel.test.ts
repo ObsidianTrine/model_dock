@@ -4,7 +4,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
-import { Budget } from '../../.agents/scripts/orchestrator/budget.mjs'
+import { Budget } from '../../.dockmaster/scripts/orchestrator/budget.mjs'
 import { cardText, eventsOf, mkRepo, runOrch } from './helpers.js'
 
 function mkCard(overrides: Record<string, unknown> = {}) {
@@ -75,7 +75,7 @@ describe('orchestrator 燃油软告警 > 集成（mock）', () => {
       expect(low).toHaveLength(1) // 单会话恰好触顶一次；重复触发即标志位失效
       expect(low[0]).toMatchObject({ kind: 'tokens', pct: 80, tokens_in: 6000 })
 
-      const inbox = fs.readFileSync(path.join(repo.root, '.agents', 'orchestrator', 'logs', 'fuel-low', 'inbox.md'), 'utf8')
+      const inbox = fs.readFileSync(path.join(repo.root, '.dockmaster', 'state', 'logs', 'fuel-low', 'inbox.md'), 'utf8')
       expect(inbox).toContain('【船长收尾令】燃油余量不足 20%')
       expect(inbox).toContain('不要再开新战线')
 
@@ -94,7 +94,7 @@ describe('orchestrator 燃油软告警 > 集成（mock）', () => {
       runOrch(repo.root, `submit "${cardFile}"`)
       runOrch(repo.root, 'run fuel-ok --backend mock')
       expect(eventsOf(repo.root, 'fuel-ok').some((e) => e.type === 'budget_low_fuel')).toBe(false)
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'logs', 'fuel-ok', 'inbox.md'))).toBe(false)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'logs', 'fuel-ok', 'inbox.md'))).toBe(false)
     } finally {
       repo.cleanup()
     }

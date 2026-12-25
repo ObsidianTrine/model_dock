@@ -26,7 +26,7 @@
 
 - 本文是 Phase 2 的**实施基准**。任何 AI 接手任一里程碑时：先读本文对应章节 + `AGENTS.md` 全文，再读该章节列出的「必读源码」，然后按任务清单逐项执行。
 - 标注 **【决策】** 的条目是用户已拍板的结论，**不得擅自更改**；实施中发现决策不可行，停下来向用户说明，修订本文并重新确认后再动代码。
-- 所有代码改动一律走 `.agents/workflows/feature-branch.md` 工作流（每个里程碑的任务 id 在各章「开工检查单」给出）。**禁止**在 develop/main 直接改代码。
+- 所有代码改动一律走 `.dockmaster/workflows/feature-branch.md` 工作流（每个里程碑的任务 id 在各章「开工检查单」给出）。**禁止**在 develop/main 直接改代码。
 - 用户可见文案（CLI 输出、报错、两个 Web 控制台）一律走 `src/util/i18n.ts` 的 `t(中文, English)` 双语，规范见 `AGENTS.md`「工程硬性约定」。
 - 本文引用的现有模块路径均已对照 develop 源码核实；**函数名一律以实读源码为准**（本文只锚定到模块级，函数签名动手前自行确认）。
 - 每个里程碑完成 = 该章「验收标准」逐条通过 + `npm test` 全绿 + 临时进程/沙箱清理完毕（`AGENTS.md`「端口与实例约定」硬规则 4）。
@@ -212,7 +212,7 @@ modeldock config export --stdin-pass                  # 供脚本/CI 使用（�
 
 ### 5.3 开工检查单
 
-- [ ] 分支：`node .agents/scripts/feature-branch.mjs start sync-schema-m1`
+- [ ] 分支：`node .dockmaster/scripts/feature-branch.mjs start sync-schema-m1`
 - [ ] 必读：`src/config/store.ts`、`src/config/types.ts`、`src/backup/`（快照触发点）、`src/presets/data.ts`、`AGENTS.md` 全文
 - [ ] 测试先行：`test/syncdoc.test.ts`（schema roundtrip、未知 v 拒绝）、`test/syncexport.test.ts`（fakeHome 下导出→清空→导入→逐字段相等；错口令失败；篡改 ct 失败；机器态导入后不变——断言 gateway.json/harness 接入未被触碰）
 - [ ] 验收：两台 fakeHome 沙箱 + `MODELRDOCK_FAKE_HOME` 成对演示导出导入；`npm test` 全绿；无端口监听类改动

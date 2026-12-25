@@ -18,7 +18,7 @@ import {
 describe('matchRule 归属表规则匹配', () => {
   it('dir/** 目录递归，不吞同级近名目录', () => {
     expect(matchRule('docs/**', 'docs/guide/usage.md')).toBe(true)
-    expect(matchRule('.agents/**', '.agents/scripts/orchestrator/cost.mjs')).toBe(true)
+    expect(matchRule('.agents/**', '.dockmaster/scripts/orchestrator/cost.mjs')).toBe(true)
     expect(matchRule('docs/**', 'docsx/usage.md')).toBe(false)
   })
 
@@ -61,9 +61,9 @@ describe('classifyFiles 域归属', () => {
   })
 
   it('抽验：编排域', () => {
-    expect(classifyFile('.agents/scripts/orchestrator/notify.mjs')).toBe('dockmaster')
-    expect(classifyFile('.agents/workflows/docs-sync.md')).toBe('dockmaster')
-    expect(classifyFile('.agents/workflow.json')).toBe('dockmaster') // 不在双域名单——契约联动依赖此归类
+    expect(classifyFile('.dockmaster/scripts/orchestrator/notify.mjs')).toBe('dockmaster')
+    expect(classifyFile('.dockmaster/workflows/docs-sync.md')).toBe('dockmaster')
+    expect(classifyFile('.dockmaster/workflow.json')).toBe('dockmaster') // 不在双域名单——契约联动依赖此归类
     expect(classifyFile('test/orchestrator/helpers.ts')).toBe('dockmaster')
     expect(classifyFile('test/orchestrator/foo.test.ts')).toBe('dockmaster') // 顶层 test/*.test.ts 不吞嵌套
   })
@@ -92,7 +92,7 @@ describe('isDocsOnlySet 纯文档判定', () => {
   it('全 .md 且不触双域名单 → true（含未匹配 .md 文档桶）', () => {
     expect(isDocsOnlySet(['docs/guide/usage.md'])).toBe(true)
     expect(isDocsOnlySet(['README.md', 'CHANGELOG.md'])).toBe(true)
-    expect(isDocsOnlySet(['.agents/workflows/docs-sync.md'])).toBe(true)
+    expect(isDocsOnlySet(['.dockmaster/workflows/docs-sync.md'])).toBe(true)
     expect(isDocsOnlySet(['TODOLists.md', 'docs/guide/usage.md'])).toBe(true)
   })
 
@@ -134,8 +134,8 @@ describe('contractExtras 跨域契约联动', () => {
       'src/gateway/server.ts',
       'src/gateway/state.ts',
       'src/providers/pricing-core.ts',
-      '.agents/scripts/orchestrator/cost.mjs',
-      '.agents/scripts/orchestrator/budget.mjs'
+      '.dockmaster/scripts/orchestrator/cost.mjs',
+      '.dockmaster/scripts/orchestrator/budget.mjs'
     ]) {
       const ext = contractExtras([trigger])
       expect(ext.orch).toEqual(CONTRACT_ORCH_TESTS)
@@ -144,13 +144,13 @@ describe('contractExtras 跨域契约联动', () => {
   })
 
   it('ui-kit.md → 产品侧追加 ui-lint；workflow.json → 产品侧追加 pr-risk-tier', () => {
-    expect(contractExtras(['.agents/conventions/ui-kit.md']).product).toEqual(['test/ui-lint.test.ts'])
-    expect(contractExtras(['.agents/workflow.json']).product).toEqual(['test/pr-risk-tier.test.ts'])
+    expect(contractExtras(['.dockmaster/conventions/ui-kit.md']).product).toEqual(['test/ui-lint.test.ts'])
+    expect(contractExtras(['.dockmaster/workflow.json']).product).toEqual(['test/pr-risk-tier.test.ts'])
   })
 
   it('无关文件零追加；多触发去重合并', () => {
     expect(contractExtras(['src/cli.ts', 'test/foo.test.ts'])).toMatchObject({ orch: [], product: [] })
-    const both = contractExtras(['.agents/conventions/ui-kit.md', '.agents/workflow.json'])
+    const both = contractExtras(['.dockmaster/conventions/ui-kit.md', '.dockmaster/workflow.json'])
     expect(both.product).toEqual(['test/ui-lint.test.ts', 'test/pr-risk-tier.test.ts'])
   })
 })
@@ -166,7 +166,7 @@ describe('buildPlan 路由', () => {
   })
 
   it('纯 .agents diff → 编排域冒烟单段（子集整装）', () => {
-    const plan = buildPlan(['.agents/scripts/feature-branch.mjs'])
+    const plan = buildPlan(['.dockmaster/scripts/feature-branch.mjs'])
     expect(plan.mode).toBe('orch')
     expect(kindsOf(plan)).toEqual(['orch-smoke'])
     const smoke = plan.actions[0]
@@ -174,7 +174,7 @@ describe('buildPlan 路由', () => {
   })
 
   it('混合 diff → 双段（npm-test + 编排冒烟），标签含「混合域：产品全量 + 编排冒烟」', () => {
-    const plan = buildPlan(['src/cli.ts', '.agents/scripts/orchestrator/scan.mjs'])
+    const plan = buildPlan(['src/cli.ts', '.dockmaster/scripts/orchestrator/scan.mjs'])
     expect(plan.mode).toBe('mixed')
     expect(kindsOf(plan)).toEqual(['npm-test', 'orch-smoke'])
     expect(plan.modeLabel).toBe('混合域：产品全量 + 编排冒烟')
@@ -210,14 +210,14 @@ describe('buildPlan 路由', () => {
   })
 
   it('ui-kit.md 单独变更 → docs-lint + 产品契约定点（ui-lint），不触发编排冒烟', () => {
-    const plan = buildPlan(['.agents/conventions/ui-kit.md'])
+    const plan = buildPlan(['.dockmaster/conventions/ui-kit.md'])
     expect(plan.mode).toBe('docs')
     expect(kindsOf(plan)).toEqual(['docs-lint', 'product-files'])
     expect(plan.actions[1].files).toEqual(['test/ui-lint.test.ts'])
   })
 
   it('workflow.json 单独变更 → 产品契约定点（pr-risk-tier）+ 编排冒烟（产品侧段恒在前）', () => {
-    const plan = buildPlan(['.agents/workflow.json'])
+    const plan = buildPlan(['.dockmaster/workflow.json'])
     expect(plan.mode).toBe('mixed')
     expect(kindsOf(plan)).toEqual(['product-files', 'orch-smoke'])
     expect(plan.actions[0].files).toEqual(['test/pr-risk-tier.test.ts'])
@@ -231,7 +231,7 @@ describe('buildPlan 路由', () => {
   })
 
   it('编排侧计费面触发 → 冒烟子集含契约三支且各仅一份（去重）', () => {
-    const plan = buildPlan(['.agents/scripts/orchestrator/cost.mjs'])
+    const plan = buildPlan(['.dockmaster/scripts/orchestrator/cost.mjs'])
     const smoke = plan.actions.find((a: { kind: string }) => a.kind === 'orch-smoke')
     for (const f of CONTRACT_ORCH_TESTS) {
       expect(smoke.files.filter((x: string) => x === f).length).toBe(1)

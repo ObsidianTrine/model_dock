@@ -21,9 +21,9 @@ import {
   buildTaskRoster,
   humanTokens,
   taskStateTag,
-} from '../../.agents/scripts/orchestrator/notify.mjs'
-import { buildSailSummary } from '../../.agents/scripts/orchestrator/sail.mjs'
-import { cardPath, ensureQueue, queueRoot } from '../../.agents/scripts/orchestrator/queue.mjs'
+} from '../../.dockmaster/scripts/orchestrator/notify.mjs'
+import { buildSailSummary } from '../../.dockmaster/scripts/orchestrator/sail.mjs'
+import { cardPath, ensureQueue, queueRoot } from '../../.dockmaster/scripts/orchestrator/queue.mjs'
 import {
   aggregateDigest,
   buildDigestBody,
@@ -36,8 +36,8 @@ import {
   restorePending,
   quietWindowSecOf,
   queueDigestItem,
-} from '../../.agents/scripts/orchestrator/notify-digest.mjs'
-import { writeSpec } from '../../.agents/scripts/orchestrator/spec.mjs'
+} from '../../.dockmaster/scripts/orchestrator/notify-digest.mjs'
+import { writeSpec } from '../../.dockmaster/scripts/orchestrator/spec.mjs'
 import { cardText, mkRepo, runOrch } from './helpers.js'
 
 /** 首航实卡 docs-nightly-webhook-envs 的事件序列（省略 worker_turn/budget_snapshot 高频流）。 */
@@ -47,7 +47,7 @@ function realVoyageEvents() {
     { seq: 2, ts: 't2', type: 'tier_resolved', tier: null, worker_model: 'glm-5.3-flash', review_model: 'glm-5.3-flash' },
     { seq: 3, ts: 't3', type: 'task_accepted', backend: 'zcode-headless' },
     { seq: 6, ts: 't6', type: 'worker_spawned', backend: 'zcode-headless', attempt: 0 },
-    { seq: 9, ts: 't9', type: 'worker_done', summary: '.agents/docs/ai-pipeline-guide.md 通知段落补齐 AGENTS_NIGHTLY_WEBHOOK / AGENTS_ORCH_WEBHOOK 双变量、旧名兼容说明、飞书自定义关键词提醒与钥匙串防明文命令示例，docs-lint 全绿' },
+    { seq: 9, ts: 't9', type: 'worker_done', summary: '.dockmaster/docs/ai-pipeline-guide.md 通知段落补齐 AGENTS_NIGHTLY_WEBHOOK / AGENTS_ORCH_WEBHOOK 双变量、旧名兼容说明、飞书自定义关键词提醒与钥匙串防明文命令示例，docs-lint 全绿' },
     { seq: 10, ts: 't10', type: 'gate_result', gate: 'npm_test', result: 'pass', scoped: 'l0' },
     { seq: 11, ts: 't11', type: 'gate_result', gate: 'port_scan', result: 'pass' },
     { seq: 12, ts: 't12', type: 'review_verdict', blockers: 0, suggestions: 1, notes: 0 },
@@ -112,13 +112,13 @@ describe('orchestrator notify digest > buildTaskDigest', () => {
       taskId: 'docs-nightly-webhook-envs',
       state: 'merged',
       reason: '审查通过，自动出港',
-      why: '更新 .agents/docs/ai-pipeline-guide.md「通知」段落，补齐双 webhook 变量',
+      why: '更新 .dockmaster/docs/ai-pipeline-guide.md「通知」段落，补齐双 webhook 变量',
       events: realVoyageEvents(),
     })
     const lines = digest.split('\n')
     expect(lines[0]).toBe('【docs-nightly-webhook-envs】✅ 已出港')
-    expect(digest).toContain('为什么：更新 .agents/docs/ai-pipeline-guide.md「通知」段落')
-    expect(digest).toContain('成果：.agents/docs/ai-pipeline-guide.md 通知段落补齐')
+    expect(digest).toContain('为什么：更新 .dockmaster/docs/ai-pipeline-guide.md「通知」段落')
+    expect(digest).toContain('成果：.dockmaster/docs/ai-pipeline-guide.md 通知段落补齐')
     expect(digest).toContain('过程：zcode → 6m/2.1M tok')
     expect(lines[lines.length - 1]).toBe('结果：审查通过，自动出港')
   })
@@ -399,8 +399,8 @@ describe('orchestrator notify digest aggregator > buildDigestBody 扁平事件�
   })
 
   it('详情行：digestDirPath 给出才出，指向 last.txt；空批次正文空串', () => {
-    expect(buildDigestBody({ items: [], digestDirPath: '/r/.agents/orchestrator/notify-digest' })).toBe(
-      '📄 详情：/r/.agents/orchestrator/notify-digest/last.txt',
+    expect(buildDigestBody({ items: [], digestDirPath: '/r/.dockmaster/state/notify-digest' })).toBe(
+      '📄 详情：/r/.dockmaster/state/notify-digest/last.txt',
     )
     expect(buildDigestBody({ items: [] })).toBe('')
   })
@@ -481,7 +481,7 @@ describe('orchestrator notify digest aggregator > queueDigestItem / flushDigest'
       queueDigestItem(d.root, { kind: 'task', taskId: 't1', state: 'pending', title: '卡 t1', lines: ['进入队列'], priority: 'normal' })
       queueDigestItem(d.root, { kind: 'task', taskId: 't1', state: 'merged', title: '卡 t1 ✅ 已出港', lines: ['审查通过，自动出港'], priority: 'normal', specId: 'spec-a' })
       // 规格进度锚（flushDigest 读 specs/<id>/progress.json）
-      const specDir = path.join(d.root, '.agents', 'orchestrator', 'specs', 'spec-a')
+      const specDir = path.join(d.root, '.dockmaster', 'state', 'specs', 'spec-a')
       fs.mkdirSync(specDir, { recursive: true })
       fs.writeFileSync(path.join(specDir, 'meta.json'), '{"id":"spec-a"}')
       fs.writeFileSync(path.join(specDir, 'progress.json'), JSON.stringify({ id: 'spec-a', tasks: [{ n: 1, status: 'merged' }, { n: 2, status: 'awaiting-human' }] }))
@@ -491,7 +491,7 @@ describe('orchestrator notify digest aggregator > queueDigestItem / flushDigest'
       expect(r.body.split('\n')).toEqual([
         '✅ t1 合并', // 卡事件流不存在 → 无 commit 括号
         '📋 规格 spec-a：1/2 ✅',
-        `📄 详情：${path.join(d.root, '.agents', 'orchestrator', 'notify-digest')}/last.txt`,
+        `📄 详情：${path.join(d.root, '.dockmaster', 'state', 'notify-digest')}/last.txt`,
       ])
       expect(r.body).not.toContain('进入队列')
       expect(fs.existsSync(digestPendingPath(d.root))).toBe(true) // dry-run 不消费队列：事件写回 pending（round5 修复）
@@ -556,7 +556,7 @@ describe('orchestrator notify digest aggregator > queueDigestItem / flushDigest'
       expect(hook.posts[0].title).toMatch(/^【.+】✅1$/) // 项目名回落 tmp 目录名派生
       expect(hook.posts[0].body.split('\n')).toEqual([
         '✅ t1 合并',
-        `📄 详情：${path.join(d.root, '.agents', 'orchestrator', 'notify-digest')}/last.txt`,
+        `📄 详情：${path.join(d.root, '.dockmaster', 'state', 'notify-digest')}/last.txt`,
       ])
     } finally {
       if (prev === undefined) delete process.env.AGENTS_ORCH_WEBHOOK
@@ -570,7 +570,7 @@ describe('orchestrator notify digest aggregator > queueDigestItem / flushDigest'
     const d = tmpDir()
     try {
       queueDigestItem(d.root, { kind: 'task', taskId: 't1', state: 'merged', title: '卡 t1', lines: [], priority: 'normal' })
-      const log = path.join(d.root, '.agents', 'orchestrator', 'logs', 't1')
+      const log = path.join(d.root, '.dockmaster', 'state', 'logs', 't1')
       fs.mkdirSync(log, { recursive: true })
       fs.writeFileSync(
         path.join(log, 'events.jsonl'),
@@ -625,7 +625,7 @@ describe('orchestrator notify digest aggregator > e2e（mock 卡全链）', () =
   // 内嵌 webhook 服务器无法应答——子进程的 notify() fetch 挂到 10s abort，POST 被排队
   // 到 execSync 返回后才处理（实测踩中）。spawn+await 让事件循环保活，webhook 即时应答。
   function runOrchAsync(repo: string, args: string[], env: Record<string, string> = {}): Promise<{ status: number | null; stdout: string; stderr: string }> {
-    const orch = path.join(process.cwd(), '.agents', 'scripts', 'orchestrator.mjs')
+    const orch = path.join(process.cwd(), '.dockmaster', 'scripts', 'orchestrator.mjs')
     return new Promise((resolve, reject) => {
       const child = spawnProc(process.execPath, [orch, ...args], { cwd: repo, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] })
       let out = ''
@@ -658,7 +658,7 @@ describe('orchestrator notify digest aggregator > e2e（mock 卡全链）', () =
       expect(digestPosts[0].body).toContain('✅ digest-m 合并')
       expect(digestPosts[0].body).toContain('📄 详情：')
       expect(fs.existsSync(digestPendingPath(repo.root))).toBe(false)
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'notify-digest', 'last.txt'))).toBe(true)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'notify-digest', 'last.txt'))).toBe(true)
     } finally {
       if (prev === undefined) delete process.env.AGENTS_ORCH_WEBHOOK
       else process.env.AGENTS_ORCH_WEBHOOK = prev

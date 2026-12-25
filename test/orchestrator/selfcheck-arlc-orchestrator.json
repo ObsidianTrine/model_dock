@@ -1,5 +1,5 @@
 {
-  "file": "../../.agents/scripts/orchestrator.mjs",
+  "file": "../../.dockmaster/scripts/orchestrator.mjs",
   "countEqual": [
     { "pattern": "maxPerCard: ar\\.maxPerCard", "equal": 4 },
     { "pattern": "function reportLifetimeCapRejections", "equal": 1 },

@@ -38,7 +38,7 @@ describe('orchestrator 集成 > approve 全流程（submit→run→gates→revie
       const log = git(repo.root, 'log --oneline develop -2')
       expect(log).toMatch(/Merge branch 'feature\/happy'/)
       // worktree 与分支已清理
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'worktrees', 'happy'))).toBe(false)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'worktrees', 'happy'))).toBe(false)
       expect(() => git(repo.root, 'rev-parse --verify feature/happy')).toThrow()
 
       const types = eventsOf(repo.root, 'happy').map((e) => e.type)
@@ -62,7 +62,7 @@ describe('orchestrator 集成 > L0/L1 自动合并（Phase 2）', () => {
       const run = runOrch(repo.root, 'run auto0 --backend mock', { ORCH_MOCK_FILE: 'docs/notes.md' })
       expect(run.stdout).toContain('自动合并')
       expect(readCard(repo.root, 'merged', 'auto0')).toBeTruthy()
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'worktrees', 'auto0'))).toBe(false)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'worktrees', 'auto0'))).toBe(false)
       const types = eventsOf(repo.root, 'auto0').map((e) => e.type)
       expect(types).toContain('auto_merge')
       expect(types).toContain('auto_merge_decision')
@@ -177,7 +177,7 @@ describe('orchestrator 集成 > 队列自动调度（run --next 与 drain，Phas
 })
 
 function listCardsOf(repo: string, state: string): string[] {
-  const dir = path.join(repo, '.agents', 'orchestrator', 'queue', state)
+  const dir = path.join(repo, '.dockmaster', 'state', 'queue', state)
   return fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.md')).map((f) => f.slice(0, -3)) : []
 }
 
@@ -190,7 +190,7 @@ describe('orchestrator 集成 > reject 与 retry 分支', () => {
       const r = runOrch(repo.root, 'reject nope --reason "实现方向不对"')
       expect(r.stdout).toContain('failed')
       expect(readCard(repo.root, 'failed', 'nope')).toBeTruthy()
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'worktrees', 'nope'))).toBe(true) // 保留现场
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'worktrees', 'nope'))).toBe(true) // 保留现场
       const types = eventsOf(repo.root, 'nope').map((e) => e.type)
       expect(types).toContain('human_gate')
       expect(types).toContain('failed')

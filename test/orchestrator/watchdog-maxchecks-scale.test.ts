@@ -12,10 +12,10 @@ import {
   WATCHDOG_MAX_CHECKS_MIN,
   createWatchdogState,
   resolveWatchdogMaxChecks,
-} from '../../.agents/scripts/orchestrator/watchdog.mjs'
-import { DEFAULT_BUDGET } from '../../.agents/scripts/orchestrator/queue.mjs'
+} from '../../.dockmaster/scripts/orchestrator/watchdog.mjs'
+import { DEFAULT_BUDGET } from '../../.dockmaster/scripts/orchestrator/queue.mjs'
 
-const ORCH = fileURLToPath(new URL('../../.agents/scripts/orchestrator.mjs', import.meta.url))
+const ORCH = fileURLToPath(new URL('../../.dockmaster/scripts/orchestrator.mjs', import.meta.url))
 
 describe('watchdog maxChecks 缩放 > resolveWatchdogMaxChecks 缩放表（everyTurns=20）', () => {
   it('极小 / 缺省 50 / 中档 / 超大各档按 ceil(maxTurns/everyTurns) 推导', () => {

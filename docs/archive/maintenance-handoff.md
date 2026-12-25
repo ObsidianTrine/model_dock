@@ -2,18 +2,18 @@
 
 > **2026-10-28 完成收口：T01–T12 全部实施并合入 develop，最终全量测试 80 文件 966 例绿（另有 .agents 工作流套件 253 例，Windows 临时目录兼容 bug 已修）。**择机卡 T10 已实施（注册表 Run 键 + 自分离隐藏启动，schtasks 需管理员实测否决）；PERF-25 的 Phase 2（esbuild 最小化）按卡属可选项维持暂缓，另开卡再做。
 > 来源：基于 docs/known-issues.md、docs/backlog.md 与全仓结构盘点（2026-10-27 develop 快照）产出的「**不加新功能**」维护清单，经用户确认拆分为可独立交接的任务卡。
-> 用法：每张卡自包含、按 orchestrator 任务卡 schema 写（frontmatter + 目标/验收标准/红线/背景）。**全部 12 张卡已抽为独立文件 `docs/task-cards/T*.md`（与本页同源生成于 2026-10-27，schema 已过 validateCard 校验）**：orchestrator 派发直接 `node .agents/scripts/orchestrator.mjs submit docs/task-cards/T<NN>-<id>.md`，交互 agent 派发直接把对应卡文件交给它；修改任务内容以卡文件为准并回同步本页总览。本页保留全局纪律、批次建议与「不做清单」。（2026-11-04 清理：已闭环卡 T01–T12 文件已删，git 历史 `git log -- docs/task-cards/` 可查。）
+> 用法：每张卡自包含、按 orchestrator 任务卡 schema 写（frontmatter + 目标/验收标准/红线/背景）。**全部 12 张卡已抽为独立文件 `docs/task-cards/T*.md`（与本页同源生成于 2026-10-27，schema 已过 validateCard 校验）**：orchestrator 派发直接 `node .dockmaster/scripts/orchestrator.mjs submit docs/task-cards/T<NN>-<id>.md`，交互 agent 派发直接把对应卡文件交给它；修改任务内容以卡文件为准并回同步本页总览。本页保留全局纪律、批次建议与「不做清单」。（2026-11-04 清理：已闭环卡 T01–T12 文件已删，git 历史 `git log -- docs/task-cards/` 可查。）
 > 注意：文中行号基于审查当日代码，**动手前先读对应源码确认仍成立**（known-issues.md 同款纪律）。
 
 ## 0. 全局纪律（所有任务通用，执行 agent 必读）
 
-- **工作流**：一律 `node .agents/scripts/feature-branch.mjs start <task-id>`（task-id 即卡上的 id），编辑/提交/测试全在 worktree 内；完成后 `finish`（rebase → 全量测试 → --no-ff 合并）。
+- **工作流**：一律 `node .dockmaster/scripts/feature-branch.mjs start <task-id>`（task-id 即卡上的 id），编辑/提交/测试全在 worktree 内；完成后 `finish`（rebase → 全量测试 → --no-ff 合并）。
 - **测试**：改完 `src/**` 必须 `npm test` 全绿；涉及路径/文件/进程/shell 的改动过一遍 AGENTS.md「工程硬性约定」三平台清单，diff 里显式复查 Windows 分支。
 - **known-issues 勾选纪律**：修复 docs/known-issues.md 收录的条目后，回该条目勾选并标注日期与 commit，不删条目。
 - **端口红线**：8687（生产）任何形式的访问/测试/改动一律禁止；8890（用户 dev 沙箱）不得占用；手测一律 `MODELRDOCK_FAKE_HOME=<独立目录> npx tsx src/cli.ts gateway start --port 189xx` 成对指定；结束清理自拉进程并核实端口释放（AGENTS.md 硬规则 4）。
 - **i18n**：新增任何用户可见文案 zh/en 双语同写（`util/i18n.ts` 的 t()）；Web 端长生命周期组件 label 传惰性函数，传字符串会把语言固化。
 - **vitest 隔离模型**：isolate:false 单 fork，同一模块禁止被两个测试文件 vi.mock，禁用 vi.clearAllMocks 做跨用例清场（AGENTS.md「跨文件 mock 是雷区」节）。
-- **对外文档**：改 README/usage/CHANGELOG 前必读 `.agents/conventions/docs-writing.md`（用户视角、一条一事、不写内部黑话）。
+- **对外文档**：改 README/usage/CHANGELOG 前必读 `.dockmaster/conventions/docs-writing.md`（用户视角、一条一事、不写内部黑话）。
 - **中断交接**：未完成的任务在 worktree 的 `NOTES.md` 留交接（目标/已完成/剩余步骤/如何验证）。
 
 ## 1. 任务总览与建议批次
@@ -318,7 +318,7 @@ gate: L3
 - `npm test` 全绿
 
 # 红线
-- 写前必读 .agents/conventions/docs-writing.md（用户视角、一条一事、粗体点题、不写内部黑话）
+- 写前必读 .dockmaster/conventions/docs-writing.md（用户视角、一条一事、粗体点题、不写内部黑话）
 - 不手写后不管：要么脚本生成，要么 freshness 测试兜底，二选一（推荐生成式——先例 catalog-snapshot.generated.ts 的 gen + 对拍纪律）
 
 # 背景

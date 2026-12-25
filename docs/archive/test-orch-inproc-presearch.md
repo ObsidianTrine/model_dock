@@ -1,6 +1,6 @@
 # runOrch 进程内化预研报告（test-orch-inproc · 测试提速方案 B）
 
-> 任务卡：`.agents/orchestrator/queue/pending/test-orch-inproc.md`（船东 2026-11-03 入队）。
+> 任务卡：`.dockmaster/state/queue/pending/test-orch-inproc.md`（船东 2026-11-03 入队）。
 > 预研范围：test/orchestrator/helpers.ts 的 `runOrch`（每用例 execSync 一个完整 `node orchestrator.mjs` 子进程）改为进程内直调的可行性。**本卡只做预研不实施**。
 > 分析基线：orchestrator.mjs 3659 行 + `orchestrator/` 30 个子模块（46 个 mjs，840KB）；工作流套件 659 用例 / runOrch+tryOrch 共 320 次调用 / mkRepo 332 次。
 > 预研日期：2026-11-04。本报告随预研分支合并，实施时以本文为纲。
@@ -9,7 +9,7 @@
 
 **可行，但单独实施收益有限，达不到卡面 467s → ~100s 目标。**
 
-- 技术面干净：argv 单点、process.exit 单点（`die()`）、无顶层副作用语句、子模块零 argv/env 直读、`isMain` 直跑守卫在 `.agents/scripts` 已有先例（approval-listener.mjs:324）——拆 `main(argv, opts)` 纯入口是低风险小改动。
+- 技术面干净：argv 单点、process.exit 单点（`die()`）、无顶层副作用语句、子模块零 argv/env 直读、`isMain` 直跑守卫在 `.dockmaster/scripts` 已有先例（approval-listener.mjs:324）——拆 `main(argv, opts)` 纯入口是低风险小改动。
 - 收益如实测算：CLI boot 实测 165–198ms/次，320 次全按轻命令算上限 ≈ 64s，打折扣后 **预计节省 40–55s（约 10%）**。缺口的大头不在 CLI boot，而在每条用例的子进程工作量（git worktree 生命周期 / 门禁 / mock worker / git 提交链），进程内化触不到它们。
 - 要逼近 ~100s 必须叠加替代降耗方案（§六）：慢文件用例审计（B2）+ 构建仓库成本削减（B1）+ 用例级并行预研（B3，另立卡）。
 - 建议：阶段 1（纯入口拆分，仅接入轻命令用例）收益风险比最高，可独立交付；阶段 2+ 视阶段 1 实测收益再定投入。
@@ -40,7 +40,7 @@
 
 ### import 面与 SEA 约束
 - orchestrator.mjs 仅 import node: 内建 + 相对路径子模块（queue/events/budget/weather/prompt/gates/backends/…），零第三方依赖——直调 import 无安装成本。
-- `import.meta` 在 `.agents/scripts` 已有 4 处使用（orchestrator.mjs:70、feature-branch.mjs:62、approval-listener.mjs:281/324、workflow-config.mjs:81）。AGENTS.md 的 import.meta 禁令限 `src/**`（SEA CJS 输出下失效）；`.agents/scripts` 不进 SEA bundle，isMain 守卫可用。
+- `import.meta` 在 `.dockmaster/scripts` 已有 4 处使用（orchestrator.mjs:70、feature-branch.mjs:62、approval-listener.mjs:281/324、workflow-config.mjs:81）。AGENTS.md 的 import.meta 禁令限 `src/**`（SEA CJS 输出下失效）；`.dockmaster/scripts` 不进 SEA bundle，isMain 守卫可用。
 
 ## 三、② `main(args, env)` 纯入口拆分改动面评估
 
@@ -90,7 +90,7 @@ export async function runOrchInproc(repo, args, env = {}) {
 
 ## 五、④ 风险清单
 
-1. **[高] cwd 漏参数化 → 写穿主仓库**：findRepoRoot 直调时解析到真实仓库根，run/submit 会动真实 `.agents/orchestrator/queue/`。对齐见 §三/§四；runOrchInproc 内置防御断言。
+1. **[高] cwd 漏参数化 → 写穿主仓库**：findRepoRoot 直调时解析到真实仓库根，run/submit 会动真实 `.dockmaster/state/queue/`。对齐见 §三/§四；runOrchInproc 内置防御断言。
 2. **[高] die 未完全拦截 → 整套件被杀**：已核实唯一 exit 点，但注入必须配 finally 还原；`main().catch` 兜底与门禁内 `die` 同链路覆盖。
 3. **[中] vitest 隔离模型两条硬约束（AGENTS.md「vitest 隔离模型」节）**：
    - 直调 import 后 orchestrator.mjs 及 30 个子模块成为**全进程共享单例**——现有套件仅 hygiene.test.ts 用 vi.mock（不涉 orchestrator.*），无既有冲突；**inproc 化后立规：禁止对 orchestrator.* 做 vi.mock**（谁 mock 谁污染全进程）。

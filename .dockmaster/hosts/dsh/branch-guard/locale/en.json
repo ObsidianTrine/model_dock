@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Branch guard",
+    "description": "Denies write, edit, and apply_patch calls while the repository sits on a protected base branch. The policy, repository forensics, and audit log stay in .dockmaster/hooks/guard-base.mjs, so Claude Code and DSH enforce the same rule.",
+    "detail": "docs/DETAIL.md"
+  }
+}

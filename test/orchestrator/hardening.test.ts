@@ -10,8 +10,8 @@ import {
   releaseSchedulerLock,
   schedulerLockPath,
   SCHED_LOCK_ENV,
-} from '../../.agents/scripts/orchestrator/run-lock.mjs'
-import { notify, buildNightlySummary, webhookPayload, NIGHTLY_WEBHOOK_ENV } from '../../.agents/scripts/orchestrator/notify.mjs'
+} from '../../.dockmaster/scripts/orchestrator/run-lock.mjs'
+import { notify, buildNightlySummary, webhookPayload, NIGHTLY_WEBHOOK_ENV } from '../../.dockmaster/scripts/orchestrator/notify.mjs'
 import { cardText, mkRepo, runOrch, tryOrch } from './helpers.js'
 
 const savedEnv: Record<string, string | undefined> = {}
@@ -96,7 +96,7 @@ describe('hardening > 调度器互斥锁（run-lock）', () => {
     try {
       // 4 个独立子进程同时抢锁：旧实现「先判活再直写」会双写成功；wx 语义下
       // EEXIST 输家重读锁文件见活 pid，必然 held:false 且 owner 一致
-      const runLockJs = path.resolve(import.meta.dirname, '../../.agents/scripts/orchestrator/run-lock.mjs')
+      const runLockJs = path.resolve(import.meta.dirname, '../../.dockmaster/scripts/orchestrator/run-lock.mjs')
       const script = [
         "import { pathToFileURL } from 'node:url'",
         'const { acquireSchedulerLock } = await import(pathToFileURL(process.env.RUN_LOCK_JS).href)',
@@ -156,7 +156,7 @@ describe('hardening > 调度器互斥锁（run-lock）', () => {
         fs.writeFileSync(schedulerLockPath(repo.root), JSON.stringify({ pid: sleeper.pid, cmd: 'nightly', acquired_at: 'x' }))
         const out = runOrch(repo.root, 'drain --backend mock')
         expect(out.stdout).toContain('调度器已在运行')
-        expect(fs.readdirSync(path.join(repo.root, '.agents', 'orchestrator', 'queue', 'pending'))).toContain('locked-task.md') // 没被调度
+        expect(fs.readdirSync(path.join(repo.root, '.dockmaster', 'state', 'queue', 'pending'))).toContain('locked-task.md') // 没被调度
       } finally {
         sleeper.kill()
       }
@@ -177,10 +177,10 @@ describe('hardening > backend 异常不悬 running（落 blocked）', () => {
       expect(r.status).not.toBe(0)
       expect(r.stderr).toContain('异常中断')
       expect(r.stderr).toContain('blocked')
-      const blockedDir = path.join(repo.root, '.agents', 'orchestrator', 'queue', 'blocked')
+      const blockedDir = path.join(repo.root, '.dockmaster', 'state', 'queue', 'blocked')
       expect(fs.readdirSync(blockedDir)).toContain('crash-task.md')
       const events = fs
-        .readFileSync(path.join(repo.root, '.agents', 'orchestrator', 'logs', 'crash-task', 'events.jsonl'), 'utf8')
+        .readFileSync(path.join(repo.root, '.dockmaster', 'state', 'logs', 'crash-task', 'events.jsonl'), 'utf8')
         .split('\n')
         .filter(Boolean)
         .map((l) => JSON.parse(l))
@@ -203,10 +203,10 @@ describe('hardening > backend 异常不悬 running（落 blocked）', () => {
       const out = runOrch(repo.root, 'drain --backend mock')
       expect(out.stdout).toContain('接管陈旧调度器锁')
       // 接管后调度正常：卡离开 pending 进入闭环（L3 卡落 awaiting-human 等人工，不出 pending 才是异常）
-      const pendingDir = path.join(repo.root, '.agents', 'orchestrator', 'queue', 'pending')
+      const pendingDir = path.join(repo.root, '.dockmaster', 'state', 'queue', 'pending')
       expect(fs.readdirSync(pendingDir)).not.toContain('after-crash.md')
-      const awaitingDir = path.join(repo.root, '.agents', 'orchestrator', 'queue', 'awaiting-human')
-      const mergedDir = path.join(repo.root, '.agents', 'orchestrator', 'queue', 'merged')
+      const awaitingDir = path.join(repo.root, '.dockmaster', 'state', 'queue', 'awaiting-human')
+      const mergedDir = path.join(repo.root, '.dockmaster', 'state', 'queue', 'merged')
       const settled = [...fs.readdirSync(awaitingDir), ...fs.readdirSync(mergedDir)]
       expect(settled).toContain('after-crash.md')
     } finally {

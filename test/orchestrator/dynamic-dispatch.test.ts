@@ -16,9 +16,9 @@ import {
   normalizeEnvelope,
   seaWeather,
   shipSeaBad,
-} from '../../.agents/scripts/orchestrator/dispatch.mjs'
-import { toIsoLocal } from '../../.agents/scripts/orchestrator/events.mjs'
-import { loadWorkflowConfig } from '../../.agents/scripts/workflow-config.mjs'
+} from '../../.dockmaster/scripts/orchestrator/dispatch.mjs'
+import { toIsoLocal } from '../../.dockmaster/scripts/orchestrator/events.mjs'
+import { loadWorkflowConfig } from '../../.dockmaster/scripts/workflow-config.mjs'
 import { cardText, eventsOf, mkRepo, readCard, runOrch, tryOrch } from './helpers.js'
 import { OBS_FIXTURE } from './helpers.js'
 
@@ -187,7 +187,7 @@ describe('dynamic dispatch > seaWeather（海况装配）', () => {
   it('窗口内 worker_retry 合计；weatherHold 配置达阈 → held；旧事件滑出窗口不计', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'orch-dispatch-sea-'))
     try {
-      const qdir = path.join(root, '.agents', 'orchestrator', 'logs', 'task-a')
+      const qdir = path.join(root, '.dockmaster', 'state', 'logs', 'task-a')
       fs.mkdirSync(qdir, { recursive: true })
       const evt = (type: string, ts: string) => JSON.stringify({ ts, seq: 1, type }) + '\n'
       fs.writeFileSync(path.join(qdir, 'events.jsonl'), evt('worker_retry', new Date().toISOString()))
@@ -311,8 +311,8 @@ describe('dynamic dispatch > workflow.json 配置解析', () => {
   function tmpCfg(raw: unknown): ReturnType<typeof loadWorkflowConfig> {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orch-dd-cfg-'))
     try {
-      fs.mkdirSync(path.join(dir, '.agents'), { recursive: true })
-      fs.writeFileSync(path.join(dir, '.agents', 'workflow.json'), JSON.stringify(raw))
+      fs.mkdirSync(path.join(dir, '.dockmaster'), { recursive: true })
+      fs.writeFileSync(path.join(dir, '.dockmaster', 'workflow.json'), JSON.stringify(raw))
       return loadWorkflowConfig(dir)
     } finally {
       fs.rmSync(dir, { recursive: true, force: true })

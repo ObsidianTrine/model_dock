@@ -18,16 +18,16 @@ import {
   parseCardAction,
   startApprovalListener,
   verifyToken,
-} from '../../.agents/scripts/approval-listener.mjs'
-import { notifyActionCard, isFeishuWebhook, buildInteractiveCard } from '../../.agents/scripts/orchestrator/notify.mjs'
-import { loadWorkflowConfig } from '../../.agents/scripts/workflow-config.mjs'
+} from '../../.dockmaster/scripts/approval-listener.mjs'
+import { notifyActionCard, isFeishuWebhook, buildInteractiveCard } from '../../.dockmaster/scripts/orchestrator/notify.mjs'
+import { loadWorkflowConfig } from '../../.dockmaster/scripts/workflow-config.mjs'
 
 const TOKEN = 'test-verification-token'
 
 function mkRepo(workflow: Record<string, unknown> = {}): { root: string; cleanup: () => void } {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'approval-lsn-'))
-  fs.mkdirSync(path.join(root, '.agents'), { recursive: true })
-  fs.writeFileSync(path.join(root, '.agents', 'workflow.json'), JSON.stringify(workflow))
+  fs.mkdirSync(path.join(root, '.dockmaster'), { recursive: true })
+  fs.writeFileSync(path.join(root, '.dockmaster', 'workflow.json'), JSON.stringify(workflow))
   return { root, cleanup: () => fs.rmSync(root, { recursive: true, force: true }) }
 }
 
@@ -160,7 +160,7 @@ describe('approval listener > parseCardAction / extractToken / verifyToken', () 
 
 describe('approval listener > safeEqual（常数时间比较，C13）', () => {
   it('等值 true（含空串对空串）；不等值 false；长度不等不短路也不抛错', async () => {
-    const { safeEqual } = await import('../../.agents/scripts/approval-listener.mjs')
+    const { safeEqual } = await import('../../.dockmaster/scripts/approval-listener.mjs')
     expect(safeEqual('abc', 'abc')).toBe(true)
     expect(safeEqual('', '')).toBe(true)
     expect(safeEqual('abc', 'abd')).toBe(false)
@@ -262,7 +262,7 @@ describe('approval listener > makeHandler（回调处理）', () => {
       expect(r.status).toBe(200)
       expect((r.body as any).toast.content).toBe('✅ 已批准合并 fix-gate')
       expect(calls).toHaveLength(1)
-      expect(calls[0].script).toBe(path.join(repo.root, '.agents', 'scripts', 'orchestrator.mjs'))
+      expect(calls[0].script).toBe(path.join(repo.root, '.dockmaster', 'scripts', 'orchestrator.mjs'))
       expect(calls[0].args).toEqual(['approve', 'fix-gate'])
       expect(calls[0].cwd).toBe(repo.root)
       const audit = readAudit(h.auditPath)
@@ -529,10 +529,10 @@ describe('approval listener > resolveNotify 扩展', () => {
     }
   })
 
-  it('审计路径锚定仓库根的 .agents/orchestrator/logs/approvals.jsonl', () => {
+  it('审计路径锚定仓库根的 .dockmaster/state/logs/approvals.jsonl', () => {
     const repo = mkRepo()
     try {
-      expect(approvalsAuditPath(repo.root)).toBe(path.join(repo.root, '.agents', 'orchestrator', 'logs', 'approvals.jsonl'))
+      expect(approvalsAuditPath(repo.root)).toBe(path.join(repo.root, '.dockmaster', 'state', 'logs', 'approvals.jsonl'))
     } finally {
       repo.cleanup()
     }

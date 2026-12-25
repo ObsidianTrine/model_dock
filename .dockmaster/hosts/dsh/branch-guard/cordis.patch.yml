@@ -1,0 +1,9 @@
+# DSH 侧的 Hook 注册：插入 agents-branch-guard 一行。
+# 与 .claude/settings.json 的 PreToolUse(Edit|Write|MultiEdit|NotebookEdit) 一一对应，
+# 只是把「hook 脚本协议」换成 DSH 的 ctx.tools.guard()（见 index.js 顶部说明）。
+# 下面 config 与 index.js 的 DEFAULT_* 合并；改红线（换脚本、加工具、调超时）不必改代码。
+- insert:
+    - id: agents-branch-guard
+      name: agents-branch-guard
+      config:
+        hookScript: .dockmaster/hooks/guard-base.mjs

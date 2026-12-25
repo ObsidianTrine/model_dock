@@ -10,7 +10,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { execSync } from 'node:child_process'
 
-const HOOK = path.resolve(process.cwd(), '.agents', 'hooks', 'guard-develop.mjs')
+const HOOK = path.resolve(process.cwd(), '.dockmaster', 'hooks', 'guard-develop.mjs')
 
 function mkRepo(): string {
   const raw = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-dev-'))
@@ -125,8 +125,8 @@ describe('guard-develop hook > 行为锁定（重构前后逐字一致）', () =
   it('linked worktree 内的文件 → 放行（worktree 编辑正是工作流 prescribed）', () => {
     const repo = mkRepo()
     try {
-      execSync('git worktree add .agents/worktrees/t1 -b feature/t1', { cwd: repo, stdio: 'ignore' })
-      expect(hookVerdict(repo, edit(path.join(repo, '.agents/worktrees/t1/a.ts')))).toBe(0)
+      execSync('git worktree add .dockmaster/worktrees/t1 -b feature/t1', { cwd: repo, stdio: 'ignore' })
+      expect(hookVerdict(repo, edit(path.join(repo, '.dockmaster/worktrees/t1/a.ts')))).toBe(0)
     } finally {
       fs.rmSync(repo, { recursive: true, force: true })
     }

@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { lintEngine, checkAgainstBaseline, loadManifest } from '../../.agents/scripts/portability-lint.mjs'
+import { lintEngine, checkAgainstBaseline, loadManifest } from '../../.dockmaster/scripts/portability-lint.mjs'
 
 const REPO_ROOT = path.resolve(process.cwd())
 
@@ -29,7 +29,7 @@ describe('portability-lint > 引擎代码项目字面量棘轮', () => {
             `[${v.pattern}] ${v.count} > 基线 ${v.allowed}：\n${v.detail.join('\n')}`,
         )
         .join('\n')
-      throw new Error(`引擎代码新增项目字面量（项目数据只许住 workflow.json，见 .agents/engine-manifest.json）：\n${detail}`)
+      throw new Error(`引擎代码新增项目字面量（项目数据只许住 workflow.json，见 .dockmaster/engine-manifest.json）：\n${detail}`)
     }
     expect(violations).toEqual([])
   })
@@ -37,7 +37,7 @@ describe('portability-lint > 引擎代码项目字面量棘轮', () => {
   it('永久兼容承诺豁免生效：schedule.mjs 旧任务名在引擎源码里但零计数（allowlist 登记）', () => {
     const m = loadManifest(REPO_ROOT)
     expect((m.portabilityLint.allowlist ?? []).length).toBeGreaterThan(0)
-    const legacy = path.join(REPO_ROOT, '.agents', 'scripts', 'orchestrator', 'schedule.mjs')
+    const legacy = path.join(REPO_ROOT, '.dockmaster', 'scripts', 'orchestrator', 'schedule.mjs')
     expect(fs.readFileSync(legacy, 'utf8')).toContain('ModelDock Orchestrator Nightly') // 源码确实含承诺串
     const { totals, hits } = lintEngine(REPO_ROOT)
     expect(totals.modeldock).toBe(0) // allowlist 抹除后零计数
@@ -46,7 +46,7 @@ describe('portability-lint > 引擎代码项目字面量棘轮', () => {
 
   it('计数与基线文件对得上（基线陈旧须 --update-baseline 下调，防棘轮倒退失明）', () => {
     const { totals } = lintEngine(REPO_ROOT)
-    const baseline = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, '.agents', 'portability-baseline.json'), 'utf8')).totals as Record<string, number>
+    const baseline = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, '.dockmaster', 'portability-baseline.json'), 'utf8')).totals as Record<string, number>
     for (const [id, count] of Object.entries(totals as Record<string, number>)) {
       expect([id, count, baseline[id] ?? 0]).toEqual([id, count, baseline[id] ?? 0])
       if (count < (baseline[id] ?? 0)) {
@@ -59,11 +59,11 @@ describe('portability-lint > 引擎代码项目字面量棘轮', () => {
   it('lintEngine 能识别新增违规（自证门禁有效：临时目录塞夹具再扫描）', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'port-lint-'))
     try {
-      fs.mkdirSync(path.join(dir, '.agents', 'scripts'), { recursive: true })
-      fs.writeFileSync(path.join(dir, '.agents', 'scripts', 'fake.mjs'), '// x\nconst s = "8687 is modeldock port";\n')
+      fs.mkdirSync(path.join(dir, '.dockmaster', 'scripts'), { recursive: true })
+      fs.writeFileSync(path.join(dir, '.dockmaster', 'scripts', 'fake.mjs'), '// x\nconst s = "8687 is modeldock port";\n')
       const { totals } = lintEngine(dir, {
         portabilityLint: {
-          scope: ['.agents/scripts/'],
+          scope: ['.dockmaster/scripts/'],
           bannedPatterns: [
             { id: 'modeldock', pattern: 'modeldock', flags: 'i' },
             { id: 'port-8687', pattern: '8687' },
@@ -75,7 +75,7 @@ describe('portability-lint > 引擎代码项目字面量棘轮', () => {
       // allowlist 豁免：登记串先行抹除，禁入模式不再计数（等长占位防跨词拼新命中）
       const { totals: allowTotals } = lintEngine(dir, {
         portabilityLint: {
-          scope: ['.agents/scripts/'],
+          scope: ['.dockmaster/scripts/'],
           bannedPatterns: [{ id: 'modeldock', pattern: 'modeldock', flags: 'i' }],
           allowlist: [{ id: 'compat', pattern: 'modeldock port' }],
         },

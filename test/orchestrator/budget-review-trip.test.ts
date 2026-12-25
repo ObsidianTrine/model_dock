@@ -11,7 +11,7 @@ import { cardText, mkRepo, runOrch, tryOrch } from './helpers.js'
 
 function readEvents(repoRoot: string, taskId: string): Array<Record<string, any>> {
   return fs
-    .readFileSync(path.join(repoRoot, '.agents', 'orchestrator', 'logs', taskId, 'events.jsonl'), 'utf8')
+    .readFileSync(path.join(repoRoot, '.dockmaster', 'state', 'logs', taskId, 'events.jsonl'), 'utf8')
     .split('\n')
     .filter(Boolean)
     .map((l) => JSON.parse(l))
@@ -33,7 +33,7 @@ describe('budget：审查段熔断收敛 + reviewer 记账', () => {
       expect(r.status).not.toBe(0)
       expect(r.stderr).toContain('预算熔断')
 
-      expect(fs.readdirSync(path.join(repo.root, '.agents', 'orchestrator', 'queue', 'blocked'))).toContain('rev-trip.md')
+      expect(fs.readdirSync(path.join(repo.root, '.dockmaster', 'state', 'queue', 'blocked'))).toContain('rev-trip.md')
       const events = readEvents(repo.root, 'rev-trip')
       // 每个会话落两条 worker_spawned（orchestrator 一条带 attempt + mock 后端一条带 pid）：
       // 1 个会话 = 2 条；旧实现审查返工逃逸会再 spawn 一个会话 = 4 条
@@ -58,8 +58,8 @@ describe('budget：审查段熔断收敛 + reviewer 记账', () => {
       runOrch(repo.root, `submit "${cardFile}"`)
       runOrch(repo.root, 'run rev-ok --backend mock')
       const settled = [
-        ...fs.readdirSync(path.join(repo.root, '.agents', 'orchestrator', 'queue', 'awaiting-human')),
-        ...fs.readdirSync(path.join(repo.root, '.agents', 'orchestrator', 'queue', 'merged')),
+        ...fs.readdirSync(path.join(repo.root, '.dockmaster', 'state', 'queue', 'awaiting-human')),
+        ...fs.readdirSync(path.join(repo.root, '.dockmaster', 'state', 'queue', 'merged')),
       ]
       expect(settled).toContain('rev-ok.md')
     } finally {

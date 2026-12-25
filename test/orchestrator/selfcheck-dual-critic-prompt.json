@@ -1,5 +1,5 @@
 {
-  "file": "../../.agents/scripts/orchestrator/prompt.mjs",
+  "file": "../../.dockmaster/scripts/orchestrator/prompt.mjs",
   "countAtLeast": [
     { "pattern": "export function extractBlockerItems\\(text\\)", "atLeast": 1 },
     { "pattern": "export function blockerKey\\(item\\)", "atLeast": 1 },

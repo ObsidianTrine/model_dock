@@ -1,7 +1,7 @@
 # Changelog
 
 **简体中文** ｜ [English](docs/en/CHANGELOG.md)
-<!-- i18n-slot：新增语言时在上一行末尾追加链接（如 ｜ [日本語](docs/ja/CHANGELOG.md)），约定见 .agents/conventions/docs-writing.md -->
+<!-- i18n-slot：新增语言时在上一行末尾追加链接（如 ｜ [日本語](docs/ja/CHANGELOG.md)），约定见 .dockmaster/conventions/docs-writing.md -->
 
 本文件记录 ModelDock 的版本变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
@@ -340,7 +340,7 @@
 
 - **网关按模型折算成本**：转发日志里的 token 用量按模型单价折算成美元——控制台状态行新增今日用量徽标（请求数 / tokens / 估算成本，悬停看明细）；`GET /_modeldock/usage` 聚合结果新增 `cost` 与 `unpriced_models` 字段；`POST /_modeldock/pricing-lookup` 供编排侧批量查价（管理面鉴权）。
 - **模型单价两级来源**：内置 models.dev 官方牌价（八千余模型，随目录刷新）；实际折扣 / 套餐价不符时在 `~/.modeldock/pricing.json` 覆盖（键 = 模型名或 `服务商/模型`，单位美元每百万 token）。查不到单价的模型按 $0 计并列名提醒，绝不猜价。
-- **编排航行燃油账**：`reconcile` 对账与 `stats --cost` 在 token 账之外给出每任务实测成本；自由航行（sail）报告新增「燃油账」段（总账 + 逐卡拆账），`sail --max-cost-usd N` 燃油上限——网关实测价达到上限即收帆（只停不换引擎）。成本核算需 `.agents/workflow.json` 配 `gatewayAdmin: true`（价目走网关管理面，本仓库已开启）。
+- **编排航行燃油账**：`reconcile` 对账与 `stats --cost` 在 token 账之外给出每任务实测成本；自由航行（sail）报告新增「燃油账」段（总账 + 逐卡拆账），`sail --max-cost-usd N` 燃油上限——网关实测价达到上限即收帆（只停不换引擎）。成本核算需 `.dockmaster/workflow.json` 配 `gatewayAdmin: true`（价目走网关管理面，本仓库已开启）。
 - **任务等级（tier）与数据面限额**：profile 可打任务等级标签，故障切换只在同等级之间切换（高优先级服务的流量不会被切到低等级上游）；按客户端限速——每分钟请求数上限与每日 token 花费上限，超限即拒绝并明说。
 - **doctor 新一轮检查项**：日志体积与磁盘余量、config.toml 解析错误带文件路径、FAKE_HOME 测试环境误配检测。
 - **claude-code 接入打磨**：网关模式默认关闭遥测与非必要旁路请求；旧版客户端回退时服务目录按档位铺四层槽位（按名字选用，不用数序号）；modelPicker 按版本门控（低于 2.1.243 自动回退 `ANTHROPIC_MODEL` 环境变量钉定）。

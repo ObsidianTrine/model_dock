@@ -1063,7 +1063,7 @@ export const UI_JS_EDIT = `  var editing = null
     })
     // 安全模型：服务端不再回传 Key 明文；留空 = 不修改（空输入时 efSave 不会带 key 字段）
     $('#efKey').value = ''
-    // 提示文案不画眼睛字形（控件图标一律走右侧 SVG 按钮，见 .agents/conventions/ui-kit.md）
+    // 提示文案不画眼睛字形（控件图标一律走右侧 SVG 按钮，见 .dockmaster/conventions/ui-kit.md）
     $('#efKey').placeholder = s.hasKey ? t('已保存（留空不修改；点右侧按钮查看并拷贝）', 'Saved (kept unless changed; use the button on the right to view & copy)') : t('尚未设置 Key，可在此填入', 'No key yet; type one here')
     $('#efKey').type = 'password'
     var kt = document.getElementById('efKeyToggle')

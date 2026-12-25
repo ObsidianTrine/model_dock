@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { parseArbitrationBlock, arbitrateClaims, writeBrief } from '../../.agents/scripts/orchestrator/research.mjs'
+import { parseArbitrationBlock, arbitrateClaims, writeBrief } from '../../.dockmaster/scripts/orchestrator/research.mjs'
 import { mkRepo, runOrch } from './helpers.js'
 
 function tmpRoot(): string {
@@ -88,13 +88,13 @@ describe('orchestrator research-arbitration > verify 仲裁 e2e（mock）', () =
     const repo = mkRepo()
     const root = repo.root
     writeBrief(root, { id: 'arb-me', title: 't', question: 'q', backend: 'mock', body: BRIEF_BODY })
-    const srcDir = path.join(root, '.agents', 'orchestrator', 'research', 'arb-me', 'sources')
+    const srcDir = path.join(root, '.dockmaster', 'state', 'research', 'arb-me', 'sources')
     fs.mkdirSync(srcDir, { recursive: true })
     fs.writeFileSync(path.join(srcDir, '1.txt'), SNAPSHOT)
     return { repo, root }
   }
   const readVerdict = (root: string) =>
-    JSON.parse(fs.readFileSync(path.join(root, '.agents', 'orchestrator', 'research', 'arb-me', 'verdict.json'), 'utf8'))
+    JSON.parse(fs.readFileSync(path.join(root, '.dockmaster', 'state', 'research', 'arb-me', 'verdict.json'), 'utf8'))
 
   it('upheld：contradicted → 翻案 partial，一票否决解除（unsafe → needs_review），verdict.arbitration 留痕 + 台账 l2-arbitration', () => {
     const { repo, root } = mkArbRepo()
@@ -106,7 +106,7 @@ describe('orchestrator research-arbitration > verify 仲裁 e2e（mock）', () =
       expect(verdict.arbitration).toMatchObject({ ran: true, upheld: 1, overturned: 0, undetermined: 0, veto_cleared: true, backend: 'mock' })
       expect(verdict.usage.internal_decision).toBe('needs_review')
       expect(verdict.reasons.join('\n')).toContain('一票否决解除')
-      const ledger = fs.readFileSync(path.join(root, '.agents', 'orchestrator', 'research', 'ledger.jsonl'), 'utf8')
+      const ledger = fs.readFileSync(path.join(root, '.dockmaster', 'state', 'research', 'ledger.jsonl'), 'utf8')
       expect(ledger).toContain('"kind":"l2-arbitration"')
       expect(ledger).toContain('"veto_cleared":true')
     } finally {
@@ -146,11 +146,11 @@ describe('orchestrator research-arbitration > verify 仲裁 e2e（mock）', () =
     const root = repo.root
     try {
       writeBrief(root, { id: 'arb-off', title: 't', question: 'q', backend: 'mock', body: BRIEF_BODY })
-      const srcDir = path.join(root, '.agents', 'orchestrator', 'research', 'arb-off', 'sources')
+      const srcDir = path.join(root, '.dockmaster', 'state', 'research', 'arb-off', 'sources')
       fs.mkdirSync(srcDir, { recursive: true })
       fs.writeFileSync(path.join(srcDir, '1.txt'), SNAPSHOT)
       runOrch(root, 'research verify arb-off --backend mock', { ORCH_MOCK_REVIEW_BLOCKERS: '1' })
-      const verdict = JSON.parse(fs.readFileSync(path.join(root, '.agents', 'orchestrator', 'research', 'arb-off', 'verdict.json'), 'utf8'))
+      const verdict = JSON.parse(fs.readFileSync(path.join(root, '.dockmaster', 'state', 'research', 'arb-off', 'verdict.json'), 'utf8'))
       expect(verdict.arbitration).toBeNull()
       expect(verdict.usage.internal_decision).toBe('unsafe')
       expect(verdict.claims[0].status).toBe('contradicted')

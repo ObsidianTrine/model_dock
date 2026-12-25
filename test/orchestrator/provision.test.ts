@@ -16,16 +16,16 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { afterAll, describe, expect, it } from 'vitest'
-import { Budget } from '../../.agents/scripts/orchestrator/budget.mjs'
-import { startMeasuredFuelPoller } from '../../.agents/scripts/orchestrator/supply.mjs'
+import { Budget } from '../../.dockmaster/scripts/orchestrator/budget.mjs'
+import { startMeasuredFuelPoller } from '../../.dockmaster/scripts/orchestrator/supply.mjs'
 import {
   PROVISION_TIMEOUT_MS,
   applyEphemeralToken,
   findUnrevokedHarnessId,
   provisionTaskHarness,
   revokeTaskHarness,
-} from '../../.agents/scripts/orchestrator/provision.mjs'
-import { claudeSpawnInvocation, newWorkerSettingsPath, writeWorkerSettings } from '../../.agents/scripts/orchestrator/backends/claude-headless.mjs'
+} from '../../.dockmaster/scripts/orchestrator/provision.mjs'
+import { claudeSpawnInvocation, newWorkerSettingsPath, writeWorkerSettings } from '../../.dockmaster/scripts/orchestrator/backends/claude-headless.mjs'
 import { cardText, eventsOf, mkRepo, readCard, runOrch } from './helpers.js'
 import { OBS_FIXTURE } from './helpers.js'
 

@@ -16,7 +16,7 @@ const WORKTREE_ROOT = path.resolve(process.cwd()) // vitest 的 cwd = 仓库根�
 
 /** 在沙箱 repo 手写一个 brief 目录（meta.json + brief.md，与 writeBrief 落盘契约同形）。 */
 function writeBriefFixture(repo: string, id: string, body: string): void {
-  const dir = path.join(repo, '.agents', 'orchestrator', 'research', id)
+  const dir = path.join(repo, '.dockmaster', 'state', 'research', id)
   fs.mkdirSync(dir, { recursive: true })
   fs.writeFileSync(
     path.join(dir, 'meta.json'),
@@ -54,7 +54,7 @@ function makePromptCapture() {
   fs.writeFileSync(path.join(dir, 'hook.mjs'), CAPTURE_HOOK)
   return {
     run(repo: string, args: string[]): { status: number; stdout: string; stderr: string; prompt: string | null } {
-      const orch = path.join(WORKTREE_ROOT, '.agents', 'scripts', 'orchestrator.mjs')
+      const orch = path.join(WORKTREE_ROOT, '.dockmaster', 'scripts', 'orchestrator.mjs')
       const capture = path.join(dir, 'prompt-capture.md')
       const r = spawnSync(process.execPath, ['--import', pathToFileURL(registerFile).href, orch, ...args], {
         cwd: repo,
@@ -75,7 +75,7 @@ function makePromptCapture() {
 
 /** specs/ 目录存在且非空 = 有残留。 */
 function specResidue(repo: string): boolean {
-  const dir = path.join(repo, '.agents', 'orchestrator', 'specs')
+  const dir = path.join(repo, '.dockmaster', 'state', 'specs')
   return fs.existsSync(dir) && fs.readdirSync(dir).length > 0
 }
 
@@ -106,7 +106,7 @@ describe('orchestrator spec --from-brief 多 brief 注入', () => {
       expect(iAlpha).toBeLessThan(iBeta)
       expect(iBeta).toBeLessThan(iContract)
       // 端到端不破：三件套照常落盘（mock 固定文案，brief 内容只进 prompt 不进 design.md）
-      const specDir = path.join(repo.root, '.agents', 'orchestrator', 'specs', 'multi-brief-spec')
+      const specDir = path.join(repo.root, '.dockmaster', 'state', 'specs', 'multi-brief-spec')
       expect(fs.existsSync(path.join(specDir, 'design.md'))).toBe(true)
     } finally {
       repo.cleanup()

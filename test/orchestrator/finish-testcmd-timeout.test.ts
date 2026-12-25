@@ -13,7 +13,7 @@ import path from 'node:path'
 import { mkRepo, git } from './helpers.js'
 
 function runScript(repo: string, args: string[], env: Record<string, string> = {}, timeout = 120_000) {
-  const script = path.join(repo, '.agents', 'scripts', 'feature-branch.mjs')
+  const script = path.join(repo, '.dockmaster', 'scripts', 'feature-branch.mjs')
   const r = spawnSync(process.execPath, [script, ...args], {
     cwd: repo,
     encoding: 'utf8',
@@ -36,7 +36,7 @@ function alive(pid: number): boolean {
 function startAndCommit(repo: string, id: string) {
   const s = runScript(repo, ['start', id])
   expect(s.status).toBe(0)
-  const wt = path.join(repo, '.agents', 'worktrees', id)
+  const wt = path.join(repo, '.dockmaster', 'worktrees', id)
   fs.appendFileSync(path.join(wt, 'README.md'), '\nchange\n')
   git(wt, 'add -A')
   git(wt, 'commit -m work')

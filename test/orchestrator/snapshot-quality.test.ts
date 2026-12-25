@@ -18,8 +18,8 @@ import {
   loadSnapshots,
   snapshotCitations,
   writeBrief,
-} from '../../.agents/scripts/orchestrator/research.mjs'
-import { loadWorkflowConfig } from '../../.agents/scripts/workflow-config.mjs'
+} from '../../.dockmaster/scripts/orchestrator/research.mjs'
+import { loadWorkflowConfig } from '../../.dockmaster/scripts/workflow-config.mjs'
 import { mkRepo, tryOrch } from './helpers.js'
 
 const WORKTREE_ROOT = path.resolve(process.cwd()) // vitest 的 cwd = 仓库根（worktree 内），同 helpers.ts
@@ -94,7 +94,7 @@ function makeFetch(routes: Record<string, Route>, calls: string[]): typeof fetch
 }
 
 function readSnapshotFile(root: string, id: string, n: number): string {
-  return fs.readFileSync(path.join(root, '.agents', 'orchestrator', 'research', id, 'sources', `${n}.txt`), 'utf8')
+  return fs.readFileSync(path.join(root, '.dockmaster', 'state', 'research', id, 'sources', `${n}.txt`), 'utf8')
 }
 
 describe('orchestrator snapshot-quality > 覆盖与并发（快照质量包 ①）', () => {
@@ -120,9 +120,9 @@ describe('orchestrator snapshot-quality > 覆盖与并发（快照质量包 ①�
 
   it('cfg snapshotMax=5：resolveResearch 校验通过并生效——只试 5 条（12 条引用的 brief）', async () => {
     const root = tmpRoot()
-    fs.mkdirSync(path.join(root, '.agents'), { recursive: true })
+    fs.mkdirSync(path.join(root, '.dockmaster'), { recursive: true })
     fs.writeFileSync(
-      path.join(root, '.agents', 'workflow.json'),
+      path.join(root, '.dockmaster', 'workflow.json'),
       JSON.stringify({ baseBranch: 'develop', research: { snapshotMax: 5 } }),
     )
     try {
@@ -449,7 +449,7 @@ describe('orchestrator snapshot-quality > loadSnapshots 兼容（新文件头解
     const root = tmpRoot()
     try {
       writeBrief(root, { id: 'legacy', title: 't', body: fiveSectionBody(['https://a.example.com/old']) })
-      const srcDir = path.join(root, '.agents', 'orchestrator', 'research', 'legacy', 'sources')
+      const srcDir = path.join(root, '.dockmaster', 'state', 'research', 'legacy', 'sources')
       fs.mkdirSync(srcDir, { recursive: true })
       fs.writeFileSync(path.join(srcDir, '1.txt'), `url: https://a.example.com/old\nfetched_at: t\n\n${SKELETON_BODY}`)
       const snaps = loadSnapshots(root, 'legacy')
@@ -515,7 +515,7 @@ function makeFetchHookRunner(tmpPrefix: string) {
     run(repo: string, args: string[], spec: Record<string, unknown>): { status: number; stdout: string; stderr: string } {
       fs.writeFileSync(specFile, JSON.stringify(spec))
       fs.rmSync(logFile, { force: true })
-      const orch = path.join(WORKTREE_ROOT, '.agents', 'scripts', 'orchestrator.mjs')
+      const orch = path.join(WORKTREE_ROOT, '.dockmaster', 'scripts', 'orchestrator.mjs')
       const r = spawnSync(process.execPath, ['--import', pathToFileURL(registerFile).href, orch, ...args], {
         cwd: repo,
         encoding: 'utf8',
@@ -533,7 +533,7 @@ function makeFetchHookRunner(tmpPrefix: string) {
 
 /** 在沙箱 repo 手写一个 brief 目录（meta.json + brief.md，与 writeBrief 落盘契约同形）。 */
 function writeBriefFixture(repo: string, id: string, body: string): void {
-  const dir = path.join(repo, '.agents', 'orchestrator', 'research', id)
+  const dir = path.join(repo, '.dockmaster', 'state', 'research', id)
   fs.mkdirSync(dir, { recursive: true })
   fs.writeFileSync(
     path.join(dir, 'meta.json'),
@@ -568,7 +568,7 @@ describe('orchestrator snapshot-quality > CLI research snapshot（快照质量�
       expect(calls.filter((u) => !u.includes('r.jina.ai'))).toHaveLength(2)
       expect(calls.some((u) => u.includes('extra'))).toBe(false)
       // --mirror 临时覆盖配置（workflow.json 未开镜像）：区域封锁经镜像覆盖 via: mirror
-      const raw = fs.readFileSync(path.join(repo.root, '.agents', 'orchestrator', 'research', 'cli-snap', 'sources', '1.txt'), 'utf8')
+      const raw = fs.readFileSync(path.join(repo.root, '.dockmaster', 'state', 'research', 'cli-snap', 'sources', '1.txt'), 'utf8')
       expect(raw).toContain('via: mirror')
       expect(raw).toContain('usable: ok')
     } finally {
@@ -588,7 +588,7 @@ describe('orchestrator snapshot-quality > CLI research snapshot（快照质量�
       expect(r.status).toBe(0)
       expect(hook.calls().some((u) => u.includes('r.jina.ai'))).toBe(false)
       expect(r.stdout).toContain('快照（1 区域封锁）')
-      const raw = fs.readFileSync(path.join(repo.root, '.agents', 'orchestrator', 'research', 'cli-off', 'sources', '1.txt'), 'utf8')
+      const raw = fs.readFileSync(path.join(repo.root, '.dockmaster', 'state', 'research', 'cli-off', 'sources', '1.txt'), 'utf8')
       expect(raw).toContain('usable: region_blocked')
       // brief 不存在 → die（exit 1 + 可操作报错指路 research list）
       const missing = tryOrch(repo.root, 'research snapshot no-such-brief')
@@ -605,8 +605,8 @@ describe('orchestrator snapshot-quality > CLI research snapshot（快照质量�
 describe('orchestrator snapshot-quality > resolveResearch 校验（snapshotMax/snapshotMirror）', () => {
   function cfgWith(research: unknown): { root: string; cleanup: () => void } {
     const root = tmpRoot()
-    fs.mkdirSync(path.join(root, '.agents'), { recursive: true })
-    fs.writeFileSync(path.join(root, '.agents', 'workflow.json'), JSON.stringify({ baseBranch: 'develop', testCmd: 'node -e "process.exit(0)"', research }))
+    fs.mkdirSync(path.join(root, '.dockmaster'), { recursive: true })
+    fs.writeFileSync(path.join(root, '.dockmaster', 'workflow.json'), JSON.stringify({ baseBranch: 'develop', testCmd: 'node -e "process.exit(0)"', research }))
     return { root, cleanup: () => fs.rmSync(root, { recursive: true, force: true }) }
   }
 

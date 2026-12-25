@@ -1,5 +1,5 @@
 {
-  "file": "../../.agents/scripts/orchestrator/watchdog.mjs",
+  "file": "../../.dockmaster/scripts/orchestrator/watchdog.mjs",
   "countAtLeast": [
     { "pattern": "export function resolveWatchdogMaxChecks", "atLeast": 1 },
     { "pattern": "export const WATCHDOG_MAX_CHECKS_MIN = 3", "atLeast": 1 },

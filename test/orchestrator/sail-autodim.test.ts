@@ -14,9 +14,9 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { parseDimsPlan } from '../../.agents/scripts/orchestrator/research.mjs'
-import { DIMS_SPLIT_MARKER, buildResearchDimsPrompt } from '../../.agents/scripts/orchestrator/prompt.mjs'
-import { loadWorkflowConfig } from '../../.agents/scripts/workflow-config.mjs'
+import { parseDimsPlan } from '../../.dockmaster/scripts/orchestrator/research.mjs'
+import { DIMS_SPLIT_MARKER, buildResearchDimsPrompt } from '../../.dockmaster/scripts/orchestrator/prompt.mjs'
+import { loadWorkflowConfig } from '../../.dockmaster/scripts/workflow-config.mjs'
 import { mkRepo, runOrch, tryOrch } from './helpers.js'
 
 const WORKTREE_ROOT = path.resolve(process.cwd()) // vitest 的 cwd = 仓库根（worktree 内），同 helpers.ts
@@ -29,7 +29,7 @@ type RepoLike = string | { root: string }
 const rootOf = (r: RepoLike): string => (typeof r === 'string' ? r : r.root)
 
 function orchBase(repo: RepoLike): string {
-  return path.join(rootOf(repo), '.agents', 'orchestrator')
+  return path.join(rootOf(repo), '.dockmaster', 'state')
 }
 
 function readDraft(repo: RepoLike, id = 'planner-mock-task'): string {
@@ -75,7 +75,7 @@ function makeCaptureRunner() {
   const captureFile = path.join(dir, 'captured.jsonl')
   return {
     run(repo: string, args: string, env: Record<string, string> = {}): { status: number; stdout: string; stderr: string } {
-      const orch = path.join(WORKTREE_ROOT, '.agents', 'scripts', 'orchestrator.mjs')
+      const orch = path.join(WORKTREE_ROOT, '.dockmaster', 'scripts', 'orchestrator.mjs')
       const r = spawnSync(process.execPath, ['--import', pathToFileURL(registerFile).href, orch, ...args.split(' ')], {
         cwd: repo,
         encoding: 'utf8',
@@ -149,8 +149,8 @@ describe('orchestrator sail-autodim > resolveFreeSail researchAutoDim 校验', (
   function cfgOf(freeSail: unknown) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wfcfg-autodim-'))
     try {
-      fs.mkdirSync(path.join(dir, '.agents'))
-      fs.writeFileSync(path.join(dir, '.agents', 'workflow.json'), JSON.stringify({ baseBranch: 'develop', freeSail }))
+      fs.mkdirSync(path.join(dir, '.dockmaster'))
+      fs.writeFileSync(path.join(dir, '.dockmaster', 'workflow.json'), JSON.stringify({ baseBranch: 'develop', freeSail }))
       return loadWorkflowConfig(dir)
     } finally {
       fs.rmSync(dir, { recursive: true, force: true })

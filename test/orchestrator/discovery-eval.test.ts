@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { execSync } from 'node:child_process'
 import path from 'node:path'
-import { loadCases, gradeCase } from '../../.agents/scripts/discovery-eval.mjs'
+import { loadCases, gradeCase } from '../../.dockmaster/scripts/discovery-eval.mjs'
 
 // 评测案例 schema（discovery-eval.mjs 产出）：只声明测试断言用到的字段，边界即契约
 interface DiscoveryCase {
@@ -90,7 +90,7 @@ describe('discovery-eval > 案例与评分', () => {
   })
 
   it('dry-run CLI：真实评测集零消耗列出案例（退出码 0）', () => {
-    const out = execSync(`node "${path.join(REPO, '.agents', 'scripts', 'discovery-eval.mjs')}" --list`, {
+    const out = execSync(`node "${path.join(REPO, '.dockmaster', 'scripts', 'discovery-eval.mjs')}" --list`, {
       cwd: REPO,
       encoding: 'utf8',
     })

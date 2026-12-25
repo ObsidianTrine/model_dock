@@ -1,5 +1,5 @@
 // 海图改正测试（借鉴清单 B4，Notices to Mariners 的 Dockmaster 版）：
-// usage() 的顶层子命令清单必须与 .agents/workflows/orchestrator.md 手册保持一致——
+// usage() 的顶层子命令清单必须与 .dockmaster/workflows/orchestrator.md 手册保持一致——
 // 新增子命令而手册没跟时在此红灯，防「文档说 A、代码跑 B」的海图漂移。
 
 import { describe, expect, it } from 'vitest'
@@ -8,8 +8,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 const ROOT = process.cwd()
-const ORCH = path.join(ROOT, '.agents', 'scripts', 'orchestrator.mjs')
-const MANUAL = path.join(ROOT, '.agents', 'workflows', 'orchestrator.md')
+const ORCH = path.join(ROOT, '.dockmaster', 'scripts', 'orchestrator.mjs')
+const MANUAL = path.join(ROOT, '.dockmaster', 'workflows', 'orchestrator.md')
 
 function usageCommands(): string[] {
   const help = execSync(`node "${ORCH}" help`, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })

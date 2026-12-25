@@ -1,7 +1,7 @@
 # config.toml Configuration Reference
 
 **English** ｜ [简体中文](../../reference/config-reference.md)
-<!-- i18n-slot: append new-language links on the line above; convention: .agents/conventions/docs-writing.md -->
+<!-- i18n-slot: append new-language links on the line above; convention: .dockmaster/conventions/docs-writing.md -->
 
 > `~/.modeldock/config.toml` is the main ModelDock config: model providers, routing profiles, client attachments and gateway behavior all live here, and it is safe to hand-edit. This page lists every config key with its **type, default and meaning**, plus paste-ready examples; for daily usage and commands see the [usage guide](../guide/usage.md).
 

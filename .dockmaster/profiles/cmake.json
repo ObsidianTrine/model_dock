@@ -1,0 +1,26 @@
+{
+  "id": "cmake",
+  "title": "CMake / C++",
+  "detect": { "any": ["CMakeLists.txt"] },
+  "layout": {
+    "codeRoots": ["src/", "include/"],
+    "testRoots": ["test/", "tests/"],
+    "docRoots": ["docs/", "doc/"],
+    "codeExts": [".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx"],
+    "commentSyntax": ["//"]
+  },
+  "commands": {
+    "testCmd": ["cmake --build build", "ctest --test-dir build --output-on-failure"],
+    "testCmdL0": null,
+    "setupCmd": "cmake -S . -B build",
+    "buildCmd": "cmake --build build",
+    "lintCmd": null,
+    "typecheckCmd": null
+  },
+  "format": [{ "template": "clang-format/clang-format", "to": ".clang-format" }],
+  "securityScan": null,
+  "corePaths": ["CMakeLists.txt"],
+  "releasePaths": [".github/workflows/", "scripts/release/"],
+  "productPaths": ["src/", "include/"],
+  "notes": ["ctest 只跑 build/ 里已有产物：testCmd 必须 build-then-test，跳过 build 会拿陈旧产物误报。"]
+}

@@ -17,11 +17,11 @@
 import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
-import { hasCodeExt, pathUnderRoots } from '../../.agents/scripts/orchestrator/layout.mjs'
-import { loadWorkflowConfig } from '../../.agents/scripts/workflow-config.mjs'
-import { checkAcceptanceQuality } from '../../.agents/scripts/orchestrator/queue.mjs'
-import { installWorkspaceDeps } from '../../.agents/scripts/orchestrator/deps.mjs'
-import { scanKnownIssues, scanTodo } from '../../.agents/scripts/orchestrator/scan.mjs'
+import { hasCodeExt, pathUnderRoots } from '../../.dockmaster/scripts/orchestrator/layout.mjs'
+import { loadWorkflowConfig } from '../../.dockmaster/scripts/workflow-config.mjs'
+import { checkAcceptanceQuality } from '../../.dockmaster/scripts/orchestrator/queue.mjs'
+import { installWorkspaceDeps } from '../../.dockmaster/scripts/orchestrator/deps.mjs'
+import { scanKnownIssues, scanTodo } from '../../.dockmaster/scripts/orchestrator/scan.mjs'
 import { cardText, eventsOf, mkRepo, readCard, runOrch } from './helpers.js'
 
 /** Python 形态 layout（任务卡口径三键；codeRoots 走缺省 ['src/']，配 src-layout 项目） */

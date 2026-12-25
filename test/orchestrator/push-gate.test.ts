@@ -10,11 +10,11 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { mkRepo, git, runOrch, tryOrch } from './helpers.js'
-import * as gate from '../../.agents/hooks/push-gate.mjs'
-import * as policy from '../../.agents/scripts/policy.mjs'
+import * as gate from '../../.dockmaster/hooks/push-gate.mjs'
+import * as policy from '../../.dockmaster/scripts/policy.mjs'
 
 const WORKTREE_ROOT = path.resolve(process.cwd()) // vitest 的 cwd = 仓库根（worktree 内）
-const DISPATCHER = path.join(WORKTREE_ROOT, '.agents', 'hooks', 'policy-dispatch.mjs')
+const DISPATCHER = path.join(WORKTREE_ROOT, '.dockmaster', 'hooks', 'policy-dispatch.mjs')
 
 interface RunResult {
   status: number
@@ -42,7 +42,7 @@ const bashEvent = (cwd: string, command: string) => ({ tool_name: 'Bash', cwd, t
 /** 在夹具仓里写一份 push-review 结论（缺省指向当前 HEAD、刚刚审查、verdict=pass）。
  *  防伪造三件套（head_sha/head_sha_full/generation）与真跑 push-review 的写入侧同口径。 */
 function writeArtifact(repo: string, patch: Record<string, unknown> = {}): Record<string, unknown> {
-  const dir = path.join(repo, '.agents', 'orchestrator', 'push-review')
+  const dir = path.join(repo, '.dockmaster', 'state', 'push-review')
   fs.mkdirSync(dir, { recursive: true })
   const headFull = git(repo, 'rev-parse HEAD')
   const art = {
@@ -66,7 +66,7 @@ function writeArtifact(repo: string, patch: Record<string, unknown> = {}): Recor
   return art
 }
 
-const artifactPath = (repo: string) => path.join(repo, '.agents', 'orchestrator', 'push-review', 'latest.json')
+const artifactPath = (repo: string) => path.join(repo, '.dockmaster', 'state', 'push-review', 'latest.json')
 
 /** 夹具仓追加一个提交（改动 README，保证 range 里有 diff）。 */
 function commitChange(repo: string, file = 'README.md', body = 'change\n'): void {
@@ -100,7 +100,7 @@ describe('orch push-review > mock 船 e2e', () => {
       expect(typeof art.reviewed_at).toBe('string')
       expect(Array.isArray(art.findings)).toBe(true)
       const fleet = fs
-        .readFileSync(path.join(repo.root, '.agents', 'orchestrator', 'logs', 'fleet.jsonl'), 'utf8')
+        .readFileSync(path.join(repo.root, '.dockmaster', 'state', 'logs', 'fleet.jsonl'), 'utf8')
         .trim()
         .split('\n')
       const ev = JSON.parse(fleet[fleet.length - 1])
@@ -267,7 +267,7 @@ describe('policy-dispatch push 闸 > 判定矩阵（子进程实测）', () => {
       expect(runDispatch(bashEvent(repoA.root, `git -C ${repoB.root} push origin develop`)).status).toBe(0)
       // 反向：结论在事件 cwd、-C 仓无结论 → 拦（结论不跨仓借道）
       writeArtifact(repoA.root)
-      fs.rmSync(path.join(repoB.root, '.agents', 'orchestrator', 'push-review'), { recursive: true, force: true })
+      fs.rmSync(path.join(repoB.root, '.dockmaster', 'state', 'push-review'), { recursive: true, force: true })
       const r = runDispatch(bashEvent(repoA.root, `git -C ${repoB.root} push origin develop`))
       expect(r.status).toBe(2)
       expect(r.stderr).toContain('三选一')
@@ -698,9 +698,9 @@ describe('push-gate 纯函数矩阵', () => {
     // 有效结论（真实 tmp 仓落盘，三件套与 HEAD 一致）→ allow-review
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pushgate-eval-'))
     try {
-      fs.mkdirSync(path.join(dir, '.agents', 'orchestrator', 'push-review'), { recursive: true })
+      fs.mkdirSync(path.join(dir, '.dockmaster', 'state', 'push-review'), { recursive: true })
       fs.writeFileSync(
-        path.join(dir, '.agents', 'orchestrator', 'push-review', 'latest.json'),
+        path.join(dir, '.dockmaster', 'state', 'push-review', 'latest.json'),
         JSON.stringify({
           schema: 'push-verdict/1',
           verdict: 'pass',
@@ -763,7 +763,7 @@ describe('push-gate 纯函数矩阵', () => {
     const mk = (patch: Record<string, unknown>) => {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pushgate-art-'))
       dirs.push(dir)
-      fs.mkdirSync(path.join(dir, '.agents', 'orchestrator', 'push-review'), { recursive: true })
+      fs.mkdirSync(path.join(dir, '.dockmaster', 'state', 'push-review'), { recursive: true })
       const art = {
         schema: 'push-verdict/1',
         verdict: 'pass',
@@ -774,7 +774,7 @@ describe('push-gate 纯函数矩阵', () => {
         reviewed_at: new Date(now).toISOString(),
         ...patch,
       }
-      fs.writeFileSync(path.join(dir, '.agents', 'orchestrator', 'push-review', 'latest.json'), JSON.stringify(art))
+      fs.writeFileSync(path.join(dir, '.dockmaster', 'state', 'push-review', 'latest.json'), JSON.stringify(art))
       return dir
     }
     try {

@@ -94,7 +94,7 @@ gh variable list && gh secret list                    # 三件套存在性与最
 
 - PR 上**不会出现失败的 AI 检查**：缺 key 的 AI job 静默跳过，Actions 日志留 `::warning::` 指向本文档。
 - `risk-tier` 照常运行（纯脚本 + GH_TOKEN，不依赖三件套），PR 照常打 risk:* label。
-- Dependabot PR（若已在 main 生效）照常开出，只是没人验证——按 `.agents/workflows/dependency-upgrade.md` 人工处理。
+- Dependabot PR（若已在 main 生效）照常开出，只是没人验证——按 `.dockmaster/workflows/dependency-upgrade.md` 人工处理。
 - test.yml / release.yml 与 API key 无关，永远正常跑。
 
 ## claude-review.yml 详解

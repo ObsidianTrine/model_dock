@@ -97,12 +97,12 @@
 - **预设扩展**：运行时预设 = 内置库 `src/presets/data.ts` 的 `BUILTIN_PRESETS` + 用户覆盖文件 **`~/.modeldock/presets.json`**（同名 `id` 覆盖、新 `id` 追加；缺失视为无自定义、格式错误阻断启动）。**新增 provider 不要只写内嵌，可复用的先落到 presets.json 机制。**
 - **错误信息**：必须可操作，附修复建议。
 - **双语文案**：用户可见文案一律经 `src/util/i18n.ts` 的 `t(中文, English, params?)`（中文原文即 key），**两个语言参数必须同写**；语言解析链 `--lang > MODELRDOCK_LANG > config.toml language > zh`，commander 分支须在 `buildProgram()` 前 `initLang()`。中文段输出须与既有文案逐字节一致（测试有中文断言）；注释、枚举值、程序比较用的字符串不走 t()；模块顶层常量禁直接求值 t()（用 getter/懒函数）。Web 控制台 `data-i18n="中文||English"` 机制独立存在，勿混用。长生命周期 Web 组件的 label/title **必须传惰性函数**且在 `applyLang()` 末尾补 `render()`（传字符串会把语言固化在加载时刻，2026-10 状态行 5 颗 pill 曾踩）。
-- **Web UI 组件与令牌**：一律用 `.agents/conventions/ui-kit.md` 的令牌与组件，禁止写死样式值、禁止 pill 文字当开关；**组件库缺组件先提原型经用户审核，禁止绕过组件库写一次性样式**；机器门禁 `test/ui-lint.test.ts` 随 `npm test` 强制——改 UI 前读规范、改完门禁必须绿；特例走白名单登记。
+- **Web UI 组件与令牌**：一律用 `.dockmaster/conventions/ui-kit.md` 的令牌与组件，禁止写死样式值、禁止 pill 文字当开关；**组件库缺组件先提原型经用户审核，禁止绕过组件库写一次性样式**；机器门禁 `test/ui-lint.test.ts` 随 `npm test` 强制——改 UI 前读规范、改完门禁必须绿；特例走白名单登记。
 - **弹层提示归宿（强制）**：Modal 开着时，其按钮触发的错误与提示一律写弹层底栏 msg 槽位（`.mferr` / `.testline`+语义色），**禁止走全局 toast**（磨砂遮罩 z-modal 100 会盖住 z-toast 50）；只有动作会关闭弹层/页面时反馈才写主页面左下角 toast；新弹层 foot 必须配 `{slot:'msg'}`；分流参考 `createOffer`（shareM）与 `updFail`（updM）；弹层内复制成功反馈 = 按钮图标/文案翻转。
-- **对外文档与用户文案**（CHANGELOG / README / 报错与界面文案）：用户视角、一条一事、粗体点题、不写内部黑话。改前必读 `.agents/conventions/docs-writing.md`（README 遵循「README 结构蓝图」，新增内容按「文档体系」表先归位），收尾过 `.agents/workflows/docs-sync.md` checklist（含链接与截图可达性），英文镜像同一交付同步。
+- **对外文档与用户文案**（CHANGELOG / README / 报错与界面文案）：用户视角、一条一事、粗体点题、不写内部黑话。改前必读 `.dockmaster/conventions/docs-writing.md`（README 遵循「README 结构蓝图」，新增内容按「文档体系」表先归位），收尾过 `.dockmaster/workflows/docs-sync.md` checklist（含链接与截图可达性），英文镜像同一交付同步。
 - **ESLint 棘轮基线门禁**：lint 作用域 `src/**`（不含 test/）；`eslint-baseline.json` 登记各规则存量 warn 计数，**只降不升**——新增违规 = test/eslint-baseline.test.ts 红（错误级违规不经基线直接红），修复后顺手下调对应数字。规则全 warn 级保证 `npm run lint` 退出码恒 0，硬门禁只在棘轮测试。type-aware lint 走 `typescript` 模块（TS 6 JS API），`tsc` 二进制仍是 native TS 7（官方 side-by-side 别名布局，见 package.json devDeps）。
 - **Dockmaster 遗留工具链门禁（不参与产品 CI）**：`tsconfig.agents.json` / `scripts/gate/typecheck-agents.mjs` / `typecheck-agents-baseline.json` 及 `.agents/**` 相关文件暂时保留，但其 npm script 已移除，不再进入 `npm test` 或 GitHub Actions；对应回放测试位于 `test/orchestrator/`（不随产品套件运行）。
-- **引擎可移植性棘轮门禁**：扫描面 = `.agents/engine-manifest.json` 的 `portabilityLint.scope`（`.agents/scripts/**` + `.agents/hooks/**`），禁入模式 = 项目专属字面量（宿主项目名/受保护端口/项目路径等——引擎代码里出现 = 新项目静默带入别人的红线）；`portability-baseline.json` 登记存量计数，**只降不升**（`node .agents/scripts/portability-lint.mjs --update-baseline` 重生成，修复后顺手下调）；永久兼容承诺串（旧项目名 env hatch 等）登记在 manifest 的 `portabilityLint.allowlist` 豁免。本地回放见 test/orchestrator/portability-lint.test.ts（随编排套件跑）。
+- **引擎可移植性棘轮门禁**：扫描面 = `.dockmaster/engine-manifest.json` 的 `portabilityLint.scope`（`.dockmaster/scripts/**` + `.dockmaster/hooks/**`），禁入模式 = 项目专属字面量（宿主项目名/受保护端口/项目路径等——引擎代码里出现 = 新项目静默带入别人的红线）；`portability-baseline.json` 登记存量计数，**只降不升**（`node .dockmaster/scripts/portability-lint.mjs --update-baseline` 重生成，修复后顺手下调）；永久兼容承诺串（旧项目名 env hatch 等）登记在 manifest 的 `portabilityLint.allowlist` 豁免。本地回放见 test/orchestrator/portability-lint.test.ts（随编排套件跑）。
 - **端口使用**：遵循上方「端口与实例约定」——**8687 任何形式的测试/访问/改动一律禁止**，**8890 一律不得占用**；测试统一 `MODELRDOCK_FAKE_HOME=<独立目录>` + `--port 189xx`。
 
 ## 回复风格约定
@@ -171,11 +171,11 @@ spawnSync(process.execPath, ['--import', loader, path.join(ROOT, 'src', 'cli.ts'
 
 ## 多 Agent 并行开发约定（feature-branch 工作流）
 
-本仓库的自治编排体系定名 **Dockmaster（坞长）**——任务卡进、合并出；agent 入口为 `/dockmaster` 技能（原 `/orchestrate`），操作手册见 `.agents/workflows/orchestrator.md`（入口+速查，详解按场景拆分在 orch-*.md）。
+本仓库的自治编排体系定名 **Dockmaster（坞长）**——任务卡进、合并出；agent 入口为 `/dockmaster` 技能（原 `/orchestrate`），操作手册见 `.dockmaster/workflows/orchestrator.md`（入口+速查，详解按场景拆分在 orch-*.md）。
 
-多个 agent 并行开发时，**禁止直接在 develop/main 上修改代码文件**（PreToolUse hook 拦截 Edit/Write）；**main 上连文档也禁止直改**——对外文档一律在 develop 上改（develop 非源代码类文档直改放行），main 只接受 develop / hotfix 合入。多机同步用 `git pull --rebase`。所有代码改动走 worktree 分支流程，完整规程见 **`.agents/workflows/feature-branch.md`**（动手前必读），由 `.agents/scripts/feature-branch.mjs` 支撑：
+多个 agent 并行开发时，**禁止直接在 develop/main 上修改代码文件**（PreToolUse hook 拦截 Edit/Write）；**main 上连文档也禁止直改**——对外文档一律在 develop 上改（develop 非源代码类文档直改放行），main 只接受 develop / hotfix 合入。多机同步用 `git pull --rebase`。所有代码改动走 worktree 分支流程，完整规程见 **`.dockmaster/workflows/feature-branch.md`**（动手前必读），由 `.dockmaster/scripts/feature-branch.mjs` 支撑：
 
-### 工作流索引（.agents/workflows/）
+### 工作流索引（.dockmaster/workflows/）
 
 | 文件 | 场景 | 何时必读 |
 |------|------|---------|
@@ -200,13 +200,13 @@ spawnSync(process.execPath, ['--import', loader, path.join(ROOT, 'src', 'cli.ts'
 ### feature-branch 核心命令
 
 ```bash
-node .agents/scripts/feature-branch.mjs start <task-id>   # 开分支+worktree（基于 develop）→ .agents/worktrees/<task-id>
-node .agents/scripts/feature-branch.mjs finish <task-id>  # rebase 最新 develop → 测试 → --no-ff 合并 → 清理（冲突按提示在 worktree 内解决后重跑）
-node .agents/scripts/feature-branch.mjs list              # 查看在跑任务
+node .dockmaster/scripts/feature-branch.mjs start <task-id>   # 开分支+worktree（基于 develop）→ .dockmaster/worktrees/<task-id>
+node .dockmaster/scripts/feature-branch.mjs finish <task-id>  # rebase 最新 develop → 测试 → --no-ff 合并 → 清理（冲突按提示在 worktree 内解决后重跑）
+node .dockmaster/scripts/feature-branch.mjs list              # 查看在跑任务
 ```
 
 - `task-id` 用小写短横线短词（如 `fix-presets-merge`）。
-- **finish 有编排器撞窗预检**：门禁开跑前扫活跃任务锁，编排器在跑即秒级拒绝（等静默重跑 / 纯文档 `--skip-test` / `AGENTS_ALLOW_COLLISION_WINDOW=1` 强行）；门禁红若 host-guard 落了撞窗 marker 会自动等静默重跑一次（详见 `.agents/workflows/feature-branch.md`「编排器撞窗防护」）。
+- **finish 有编排器撞窗预检**：门禁开跑前扫活跃任务锁，编排器在跑即秒级拒绝（等静默重跑 / 纯文档 `--skip-test` / `AGENTS_ALLOW_COLLISION_WINDOW=1` 强行）；门禁红若 host-guard 落了撞窗 marker 会自动等静默重跑一次（详见 `.dockmaster/workflows/feature-branch.md`「编排器撞窗防护」）。
 - **start 即认领（claim-before-execute）**：队列里有同 id 任务卡时 start 自动把卡从 `pending/` 迁 `running/`（抢任务锁+留痕），finish 成功落 `merged/`——人工 agent 与闭环共享卡状态，同一张卡不会被重复执行；`list` 显示 `[claimed]` = 有 agent 在岗勿接手。
 - **未完成任务必须在 worktree 的 `NOTES.md` 留交接**（start 自动生成模板），接手 agent 从 `list` 与 NOTES.md 续起。
 - start 自动跑 `setupCmd`（本仓库 `npm ci --prefer-offline`，失败仅告警可手动重跑）；finish 自动跑 `testCmd`（本仓库 `npm test`，纯文档改动可 `--skip-test`），全程持锁串行（陈锁自动接管）。
@@ -219,11 +219,11 @@ node .agents/scripts/feature-branch.mjs list              # 查看在跑任务
 
 ```bash
 cp -r <本项目>/.agents <目标项目>/
-cd <目标项目> && node .agents/scripts/agent-init.mjs   # 交互生成 workflow.json + 注册双客户端 hook + AGENTS.md 骨架（--defaults 非交互）
-cp <目标项目>/.agents/hooks/policy-dispatch.mjs ~/.agents/hooks/   # 机器级 Bash 红线 dispatcher：注册一次、全项目生效
+cd <目标项目> && node .dockmaster/scripts/agent-init.mjs   # 交互生成 workflow.json + 注册双客户端 hook + AGENTS.md 骨架（--defaults 非交互）
+cp <目标项目>/.dockmaster/hooks/policy-dispatch.mjs ~/.dockmaster/hooks/   # 机器级 Bash 红线 dispatcher：注册一次、全项目生效
 ```
 
-移植要点见 `.agents/workflows/orch-ecosystem.md`「移植到其他项目」节与 `.agents/workflows/feature-branch.md`「移植到其他项目」节。
+移植要点见 `.dockmaster/workflows/orch-ecosystem.md`「移植到其他项目」节与 `.dockmaster/workflows/feature-branch.md`「移植到其他项目」节。
 
 ### GitHub 侧自动化（分层 PR 审查 + Dependabot）
 
@@ -236,7 +236,7 @@ agent 在 GitHub Actions 上做分层 PR 审查与依赖升级验证（配置在
 | `workflows/codeql.yml` | 确定性静态安全扫描（JS/TS；push/PR 仅 main+develop + 每周 cron）：与 security-review 的 LLM 审查互补，补「缺密钥时 skip 视为通过」的确定性缺口；零 secrets；required check 已登记 main/develop（2026-11-15，check 名 `CodeQL (javascript-typescript)`） | 无 |
 | `REVIEW.md` + `.github/CODEOWNERS` | 审查纪律 + 敏感路径归属；审查者动手前必读 | 无 |
 | `scripts/gate/pr-risk-tier.mjs` | PR 风险分级脚本（产品侧内嵌 corePaths/releasePaths；测试 `test/pr-risk-tier.test.ts`） | 无 |
-| `.agents/review-evals/` | 审查评测集：事故/revert 变考题（`scripts/gate/review-eval.mjs` 跑分）——**出事故后必读加题**，改 REVIEW.md/prompt/模型后全量重跑 | 无 |
+| `.dockmaster/project/evals/review/` | 审查评测集：事故/revert 变考题（`scripts/gate/review-eval.mjs` 跑分）——**出事故后必读加题**，改 REVIEW.md/prompt/模型后全量重跑 | 无 |
 | `dependabot.yml` | npm + GitHub Actions 依赖周更；minor/patch 成组降噪，major 单独出 | 无 |
 | `workflows/dependabot-fix.yml` | Claude 验证 Dependabot PR（build+test 全绿评论可合并；失败做最小修复推回；大破坏不硬修） | `CLAUDE_AUTH_TOKEN` + `DEPENDABOT_GH_TOKEN`（PAT） |
 | `workflows/ci-autofix.yml` | 主干 test 失败的投机自动修复（main/develop、首次失败才触发；可 `workflow_dispatch` 手动点火）：最小修复+补测试 → 开 `[ci-autofix]` PR 待审；每 run 仅 1 次；收尾兜底代开 PR + 会话日志 artifact | `CLAUDE_AUTH_TOKEN`（key），无需 PAT |
@@ -280,4 +280,4 @@ git tag -a v<ver> -m "v<ver>" && git push origin v<ver>    # 2. 测试绿后只�
 
 tag 推送后由 GitHub Actions（`.github/workflows/release.yml`）自动为 5 平台构建并发布到 Releases。
 
-**agent 代理发布**：用户明确说「发布 vX.Y.Z」即授权 agent 代执行完整发布流程。push/tag 红线为**人工授权制**：按 `.agents/workflows/release.md`「代理发布」节，以 `AGENTS_ALLOW_RELEASE=1` 命令前缀（旧名兼容）仅执行白名单形态（push origin main / develop（发布收尾对齐）、push/删 v<semver> tag、annotated tag）；`--tags`、force push、多 ref、其他分支与 `npm publish` 永不放行。agent 不得自行决定版本号。
+**agent 代理发布**：用户明确说「发布 vX.Y.Z」即授权 agent 代执行完整发布流程。push/tag 红线为**人工授权制**：按 `.dockmaster/workflows/release.md`「代理发布」节，以 `AGENTS_ALLOW_RELEASE=1` 命令前缀（旧名兼容）仅执行白名单形态（push origin main / develop（发布收尾对齐）、push/删 v<semver> tag、annotated tag）；`--tags`、force push、多 ref、其他分支与 `npm publish` 永不放行。agent 不得自行决定版本号。

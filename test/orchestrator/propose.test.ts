@@ -6,10 +6,10 @@ import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { buildProposePrompt, parseCardBlocks } from '../../.agents/scripts/orchestrator/prompt.mjs'
-import { buildFleetFeedback, collectStatsSummary, extractGoalsThemes } from '../../.agents/scripts/orchestrator/stats.mjs'
-import { readGoals } from '../../.agents/scripts/orchestrator/goals.mjs'
-import { listCards, queueRoot } from '../../.agents/scripts/orchestrator/queue.mjs'
+import { buildProposePrompt, parseCardBlocks } from '../../.dockmaster/scripts/orchestrator/prompt.mjs'
+import { buildFleetFeedback, collectStatsSummary, extractGoalsThemes } from '../../.dockmaster/scripts/orchestrator/stats.mjs'
+import { readGoals } from '../../.dockmaster/scripts/orchestrator/goals.mjs'
+import { listCards, queueRoot } from '../../.dockmaster/scripts/orchestrator/queue.mjs'
 import { cardText, mkRepo, runOrch, runOrchInproc } from './helpers.js'
 
 describe('orchestrator propose > prompt 构建与解析', () => {
@@ -38,7 +38,7 @@ describe('orchestrator propose > prompt 构建与解析', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orch-goals-'))
     try {
       expect(readGoals(dir)).toBeNull()
-      const ap = path.join(dir, '.agents', 'orchestrator')
+      const ap = path.join(dir, '.dockmaster', 'state')
       fs.mkdirSync(ap, { recursive: true })
       fs.writeFileSync(path.join(ap, 'goals.md'), '\n')
       expect(readGoals(dir)).toBeNull()
@@ -123,7 +123,7 @@ describe('orchestrator propose > 端到端（mock planner）', () => {
     try {
       const out = await runOrchInproc(repo.root, 'propose --backend mock')
       expect(out.stdout).toContain('落提案 1 张')
-      const draftsDir = path.join(repo.root, '.agents', 'orchestrator', 'drafts')
+      const draftsDir = path.join(repo.root, '.dockmaster', 'state', 'drafts')
       const drafts = fs.readdirSync(draftsDir).filter((f) => f.endsWith('.md'))
       expect(drafts).toEqual(['planner-mock-task.md'])
       const text = fs.readFileSync(path.join(draftsDir, 'planner-mock-task.md'), 'utf8')
@@ -143,8 +143,8 @@ describe('orchestrator propose > 端到端（mock planner）', () => {
       expect(out.stdout).toContain('autopilot 已提交提案')
       expect(out.stdout).toContain('gate=L1')
       expect(listCards(queueRoot(repo.root), 'pending')).toEqual(['planner-mock-task'])
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'drafts', 'planner-mock-task.md'))).toBe(false)
-      const pending = fs.readFileSync(path.join(repo.root, '.agents', 'orchestrator', 'queue', 'pending', 'planner-mock-task.md'), 'utf8')
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'drafts', 'planner-mock-task.md'))).toBe(false)
+      const pending = fs.readFileSync(path.join(repo.root, '.dockmaster', 'state', 'queue', 'pending', 'planner-mock-task.md'), 'utf8')
       expect(pending).toContain('gate: L1')
       expect(pending).not.toContain('proposal:')
       // 提交后可被常规闭环消费：mock worker 写 docs 文件 → 实际分级 L0 → gate L1 自动合并
@@ -175,7 +175,7 @@ describe('orchestrator propose > 端到端（mock planner）', () => {
   it('goals.md 目标面存在时进 planner prompt（mock 会话照常产出）', async () => {
     const repo = mkRepo()
     try {
-      const ap = path.join(repo.root, '.agents', 'orchestrator')
+      const ap = path.join(repo.root, '.dockmaster', 'state')
       fs.mkdirSync(ap, { recursive: true })
       fs.writeFileSync(path.join(ap, 'goals.md'), '# 项目目标面\n\n## 核心目标\n1. 文档自动化提案链路稳定\n')
       const out = await runOrchInproc(repo.root, 'propose --backend mock')
@@ -193,7 +193,7 @@ describe('orchestrator propose > 端到端（mock planner）', () => {
       expect(r.status).not.toBe(0)
       expect(r.stderr).toContain('均未产出提案契约块')
       expect(r.stderr).toContain('exitCode=0') // 失败日志不再只有「N 次均未产出契约块」
-      const logsDir = path.join(repo.root, '.agents', 'orchestrator', 'logs')
+      const logsDir = path.join(repo.root, '.dockmaster', 'state', 'logs')
       const sessions = fs.readdirSync(logsDir).filter((d) => d.startsWith('planner-')).sort()
       expect(sessions).toHaveLength(1)
       const decDir = path.join(logsDir, sessions[0], 'decisions')
@@ -222,7 +222,7 @@ describe('orchestrator propose > 端到端（mock planner）', () => {
 describe('orchestrator propose > 舰队反馈（propose.feedback，缺省关）', () => {
   /** propose planner 会话 trace 里的 prompt 全文（decisions/planner-*.json 的 input）。 */
   function plannerInputs(repo: string): string[] {
-    const logsDir = path.join(repo, '.agents', 'orchestrator', 'logs')
+    const logsDir = path.join(repo, '.dockmaster', 'state', 'logs')
     if (!fs.existsSync(logsDir)) return []
     const out: string[] = []
     for (const s of fs.readdirSync(logsDir).filter((d) => d.startsWith('planner-'))) {
@@ -277,7 +277,7 @@ describe('orchestrator propose > 舰队反馈（propose.feedback，缺省关）'
 describe('orchestrator propose > planner 模型键（propose.model，缺省跟随引擎默认）', () => {
   /** 全部 planner 会话 trace 文档（decisions/planner-*.json）。 */
   function plannerTraces(repo: string): Array<Record<string, unknown>> {
-    const logsDir = path.join(repo, '.agents', 'orchestrator', 'logs')
+    const logsDir = path.join(repo, '.dockmaster', 'state', 'logs')
     const out: Array<Record<string, unknown>> = []
     for (const s of fs.readdirSync(logsDir).filter((d) => d.startsWith('planner-'))) {
       const decDir = path.join(logsDir, s, 'decisions')
@@ -297,7 +297,7 @@ describe('orchestrator propose > planner 模型键（propose.model，缺省跟�
       const docs = plannerTraces(repo.root)
       expect(docs.length).toBeGreaterThan(0)
       for (const d of docs) expect((d.meta as Record<string, unknown>).model).toBe('glm-5.3-flash')
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'drafts', 'planner-mock-task.md'))).toBe(true)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'drafts', 'planner-mock-task.md'))).toBe(true)
     } finally {
       repo.cleanup()
     }

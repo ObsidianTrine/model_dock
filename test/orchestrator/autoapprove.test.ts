@@ -26,10 +26,10 @@ import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { AddressInfo } from 'node:net'
-import { loadWorkflowConfig } from '../../.agents/scripts/workflow-config.mjs'
-import { writeSpec } from '../../.agents/scripts/orchestrator/spec.mjs'
-import { appendEvent } from '../../.agents/scripts/orchestrator/events.mjs'
-import { acquireSchedulerLockRetry, releaseSchedulerLock, schedulerLockPath } from '../../.agents/scripts/orchestrator/run-lock.mjs'
+import { loadWorkflowConfig } from '../../.dockmaster/scripts/workflow-config.mjs'
+import { writeSpec } from '../../.dockmaster/scripts/orchestrator/spec.mjs'
+import { appendEvent } from '../../.dockmaster/scripts/orchestrator/events.mjs'
+import { acquireSchedulerLockRetry, releaseSchedulerLock, schedulerLockPath } from '../../.dockmaster/scripts/orchestrator/run-lock.mjs'
 import { cardText, eventsOf, git, mkRepo, runOrch, tryOrch } from './helpers.js'
 
 // timeoutMinutes=1：回拨 10 分钟的结论远超窗口；detached sweep（run 落位自动拉起）的
@@ -37,7 +37,7 @@ import { cardText, eventsOf, git, mkRepo, runOrch, tryOrch } from './helpers.js'
 const AA_CFG = { enabled: true, timeoutMinutes: 1, maxAutoRetry: 1 }
 
 function queueDir(repo: string, state: string): string {
-  return path.join(repo, '.agents', 'orchestrator', 'queue', state)
+  return path.join(repo, '.dockmaster', 'state', 'queue', state)
 }
 
 function cardIn(repo: string, state: string, id: string): boolean {
@@ -52,7 +52,7 @@ function submitCard(repo: string, id: string, overrides: Record<string, unknown>
 
 /** 把该卡最后一条 review_verdict 事件的时间戳回拨 N 分钟（模拟拍板窗口已过）。 */
 function rewindLastVerdict(repo: string, id: string, minutes = 10): void {
-  const f = path.join(repo, '.agents', 'orchestrator', 'logs', id, 'events.jsonl')
+  const f = path.join(repo, '.dockmaster', 'state', 'logs', id, 'events.jsonl')
   const lines = fs.readFileSync(f, 'utf8').split('\n').filter(Boolean)
   for (let i = lines.length - 1; i >= 0; i--) {
     const e = JSON.parse(lines[i]) as { type?: string; ts?: string }
@@ -67,7 +67,7 @@ function rewindLastVerdict(repo: string, id: string, minutes = 10): void {
 
 /** 追加一条时间戳回拨的事件（模拟 blockers 审查结论 / 引擎故障收尾等现场）。 */
 function appendRewoundEvent(repo: string, id: string, fields: Record<string, unknown>, minutesAgo = 10): void {
-  const f = path.join(repo, '.agents', 'orchestrator', 'logs', id, 'events.jsonl')
+  const f = path.join(repo, '.dockmaster', 'state', 'logs', id, 'events.jsonl')
   const lines = fs.readFileSync(f, 'utf8').split('\n').filter(Boolean)
   const last = JSON.parse(lines[lines.length - 1]) as { seq?: number }
   const ev = { ts: new Date(Date.now() - minutesAgo * 60_000).toISOString(), seq: (last.seq ?? 0) + 1, ...fields }
@@ -109,8 +109,8 @@ function startWebhook(): Promise<{ url: string; posts: Array<{ title: string; bo
 describe('workflow-config > resolveAutoApprove（D6.5）', () => {
   function cfgOf(extra: Record<string, unknown>) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aa-cfg-'))
-    fs.mkdirSync(path.join(dir, '.agents'), { recursive: true })
-    fs.writeFileSync(path.join(dir, '.agents', 'workflow.json'), JSON.stringify({ baseBranch: 'main', ...extra }))
+    fs.mkdirSync(path.join(dir, '.dockmaster'), { recursive: true })
+    fs.writeFileSync(path.join(dir, '.dockmaster', 'workflow.json'), JSON.stringify({ baseBranch: 'main', ...extra }))
     try {
       return loadWorkflowConfig(dir)
     } finally {
@@ -230,7 +230,7 @@ describe('orchestrator autoapprove > e2e（mock 闭环）', () => {
       expect('merge_commit' in (merged ?? {})).toBe(false) // 不合并：不记 merge_commit
       expect(git(repo.root, 'rev-parse develop')).toBe(developBefore) // develop 不动
       // worktree 保留（cleanup 延后）：答卷在 worktree 非跟踪区，归档由调度台收尾做
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'worktrees', 'aa-scratch'))).toBe(true)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'worktrees', 'aa-scratch'))).toBe(true)
     } finally {
       repo.cleanup()
     }
@@ -251,7 +251,7 @@ describe('orchestrator autoapprove > e2e（mock 闭环）', () => {
       expect(merged?.scratch_only_settle).toBe(true)
       expect(merged?.auto).toBeUndefined() // 人工路径不带 auto 标记
       expect(git(repo.root, 'rev-parse develop')).toBe(developBefore)
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'worktrees', 'aa-scratch-h'))).toBe(true)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'worktrees', 'aa-scratch-h'))).toBe(true)
     } finally {
       repo.cleanup()
     }
@@ -376,8 +376,8 @@ describe('orchestrator autoapprove > e2e（mock 闭环）', () => {
       runOrch(repo.root, 'run aa-degraded --backend mock')
       expect(cardIn(repo.root, 'awaiting-human', 'aa-degraded')).toBe(true)
       rewindLastVerdict(repo.root, 'aa-degraded')
-      fs.mkdirSync(path.join(repo.root, '.agents', 'orchestrator'), { recursive: true })
-      fs.writeFileSync(path.join(repo.root, '.agents', 'orchestrator', 'degraded.json'), JSON.stringify({ degraded_at: new Date().toISOString(), reason: '手工降级（测试）' }))
+      fs.mkdirSync(path.join(repo.root, '.dockmaster', 'state'), { recursive: true })
+      fs.writeFileSync(path.join(repo.root, '.dockmaster', 'state', 'degraded.json'), JSON.stringify({ degraded_at: new Date().toISOString(), reason: '手工降级（测试）' }))
       runOrch(repo.root, 'autoapprove')
       expect(cardIn(repo.root, 'awaiting-human', 'aa-degraded')).toBe(true)
       expect(cardIn(repo.root, 'merged', 'aa-degraded')).toBe(false)
@@ -398,7 +398,7 @@ describe('orchestrator autoapprove > e2e（mock 闭环）', () => {
       submitCard(repo.root, 'aa-scope')
       fs.renameSync(path.join(queueDir(repo.root, 'pending'), 'aa-scope.md'), path.join(queueDir(repo.root, 'awaiting-human'), 'aa-scope.md'))
       // 手造闸门现场：审查结论 blockers=0（推荐合并）+ 落位原因 scope_outside，均超拍板窗口
-      const logsDir = path.join(repo.root, '.agents', 'orchestrator', 'logs', 'aa-scope')
+      const logsDir = path.join(repo.root, '.dockmaster', 'state', 'logs', 'aa-scope')
       fs.mkdirSync(logsDir, { recursive: true })
       appendEvent(logsDir, 'task_accepted', {})
       appendRewoundEvent(repo.root, 'aa-scope', { type: 'review_verdict', blockers: 0, suggestions: 0, notes: 0 })
@@ -425,7 +425,7 @@ describe('orchestrator autoapprove > e2e（mock 闭环）', () => {
       submitCard(repo.root, 'aa-lockwait', { gate: 'L3' })
       fs.renameSync(path.join(queueDir(repo.root, 'pending'), 'aa-lockwait.md'), path.join(queueDir(repo.root, 'awaiting-human'), 'aa-lockwait.md'))
       // 锁文件指向还活着的测试进程——sweep 子进程判「他人持有且存活」，有界重试后放弃
-      fs.mkdirSync(path.join(repo.root, '.agents', 'orchestrator'), { recursive: true })
+      fs.mkdirSync(path.join(repo.root, '.dockmaster', 'state'), { recursive: true })
       fs.writeFileSync(
         schedulerLockPath(repo.root),
         JSON.stringify({ pid: process.pid, cmd: 'drain', acquired_at: new Date().toISOString() }),
@@ -470,7 +470,7 @@ describe('orchestrator autoapprove > e2e（mock 闭环）', () => {
         middle.on('error', reject)
       })
       expect(sleeperPid).toBeGreaterThan(0)
-      fs.mkdirSync(path.join(repo.root, '.agents', 'orchestrator'), { recursive: true })
+      fs.mkdirSync(path.join(repo.root, '.dockmaster', 'state'), { recursive: true })
       fs.writeFileSync(
         schedulerLockPath(repo.root),
         JSON.stringify({ pid: sleeperPid, cmd: 'drain', acquired_at: new Date().toISOString() }),
@@ -499,7 +499,7 @@ describe('orchestrator autoapprove > spec 分层超时（opt-in：autoApprove.sp
       tasks: ['## 任务 1:写文档', '- 目标: 新增 docs/aa-spec.md', '- 文件: docs/**', '- 完成条件: docs/aa-spec.md 存在', '- 依赖: 无'].join('\n'),
     })
     fs.writeFileSync(
-      path.join(repo, '.agents', 'orchestrator', 'specs', id, 'review-verdict.json'),
+      path.join(repo, '.dockmaster', 'state', 'specs', id, 'review-verdict.json'),
       JSON.stringify({ schema: 'spec-verdict/1', spec: id, created_at: new Date(Date.now() - minutesAgo * 60_000).toISOString(), usage: { build_ready: buildReady } }),
     )
   }
@@ -510,7 +510,7 @@ describe('orchestrator autoapprove > spec 分层超时（opt-in：autoApprove.sp
       fixtureSpecVerdict(repo.root, 'aa-spec-default-off', 'approve_to_build')
       const r = runOrch(repo.root, 'autoapprove')
       expect(fs.existsSync(path.join(queueDir(repo.root, 'pending'), 'aa-spec-default-off-t1.md'))).toBe(false)
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'specs', 'aa-spec-default-off', 'progress.json'))).toBe(false)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'specs', 'aa-spec-default-off', 'progress.json'))).toBe(false)
       expect(r.stdout).not.toContain('spec 自动拆卡')
       expect(r.stdout).not.toContain('spec 拍板窗口未过')
     } finally {
@@ -524,7 +524,7 @@ describe('orchestrator autoapprove > spec 分层超时（opt-in：autoApprove.sp
       fixtureSpecVerdict(repo.root, 'aa-spec', 'approve_to_build')
       const r = runOrch(repo.root, 'autoapprove')
       expect(fs.existsSync(path.join(queueDir(repo.root, 'pending'), 'aa-spec-t1.md'))).toBe(true)
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'specs', 'aa-spec', 'progress.json'))).toBe(true)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'specs', 'aa-spec', 'progress.json'))).toBe(true)
       expect(r.stdout).toContain('spec 自动拆卡')
       // 已 build 过（progress.json 在）→ 二次 sweep 不重复拆卡
       fs.rmSync(path.join(queueDir(repo.root, 'pending'), 'aa-spec-t1.md'))
@@ -587,7 +587,7 @@ describe('orchestrator autoapprove > acquireSchedulerLockRetry（run-lock 有界
     const repo = tmpRepo()
     const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
     try {
-      fs.mkdirSync(path.join(repo.root, '.agents', 'orchestrator'), { recursive: true })
+      fs.mkdirSync(path.join(repo.root, '.dockmaster', 'state'), { recursive: true })
       // 本测试进程就是「活的持有者」——isAlive 为真，重试永不成功
       fs.writeFileSync(schedulerLockPath(repo.root), JSON.stringify({ pid: process.pid, cmd: 'drain', acquired_at: new Date().toISOString() }))
       const lock = await acquireSchedulerLockRetry(repo.root, 'autoapprove', { intervalMs: 10, maxAttempts: 3 })
@@ -615,7 +615,7 @@ describe('orchestrator autoapprove > acquireSchedulerLockRetry（run-lock 有界
       releaseSchedulerLock(repo.root)
       // 陈锁：属主用已退出的 pid（取一条已结束进程的 pid 现场造）——自动接管
       const dead = spawnSync(process.execPath, ['-e', 'process.exit(0)']).pid
-      fs.mkdirSync(path.join(repo.root, '.agents', 'orchestrator'), { recursive: true })
+      fs.mkdirSync(path.join(repo.root, '.dockmaster', 'state'), { recursive: true })
       fs.writeFileSync(schedulerLockPath(repo.root), JSON.stringify({ pid: dead, cmd: 'nightly', acquired_at: new Date().toISOString() }))
       lock = await acquireSchedulerLockRetry(repo.root, 'autoapprove', { intervalMs: 10, maxAttempts: 3 })
       expect(lock.held).toBe(true)

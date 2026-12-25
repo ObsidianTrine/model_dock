@@ -12,8 +12,8 @@ import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { downgradeNonVerbatimClaims, verifyClaimVerbatim, scoreVerdict, writeBrief } from '../../.agents/scripts/orchestrator/research.mjs'
-import { buildVerbatimRetryPrompt } from '../../.agents/scripts/orchestrator/prompt.mjs'
+import { downgradeNonVerbatimClaims, verifyClaimVerbatim, scoreVerdict, writeBrief } from '../../.dockmaster/scripts/orchestrator/research.mjs'
+import { buildVerbatimRetryPrompt } from '../../.dockmaster/scripts/orchestrator/prompt.mjs'
 import { mkRepo, runOrch } from './helpers.js'
 
 const TODAY = new Date().toISOString().slice(0, 10)
@@ -99,13 +99,13 @@ describe('orchestrator research-verbatim > verify 重试与降级 e2e（mock）'
     const repo = mkRepo()
     const root = repo.root
     writeBrief(root, { id, title: 't', question: 'q', backend: 'mock', body: BRIEF_BODY })
-    const srcDir = path.join(root, '.agents', 'orchestrator', 'research', id, 'sources')
+    const srcDir = path.join(root, '.dockmaster', 'state', 'research', id, 'sources')
     fs.mkdirSync(srcDir, { recursive: true })
     fs.writeFileSync(path.join(srcDir, '1.txt'), SNAPSHOT)
     return { repo, root }
   }
   const readVerdict = (root: string, id: string) =>
-    JSON.parse(fs.readFileSync(path.join(root, '.agents', 'orchestrator', 'research', id, 'verdict.json'), 'utf8'))
+    JSON.parse(fs.readFileSync(path.join(root, '.dockmaster', 'state', 'research', id, 'verdict.json'), 'utf8'))
 
   it('重试后逐字恢复：PARAPHRASE_ONCE 第一次改写、重试逐字 → fabricated_claims=0、decision ok', () => {
     const { repo, root } = mkVerbatimRepo('vb-recover')

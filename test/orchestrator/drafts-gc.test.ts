@@ -21,12 +21,12 @@ import {
   pathsOverlap,
   planGc,
   supersedeForMerged,
-} from '../../.agents/scripts/orchestrator/drafts-gc.mjs'
-import { loadCard, queueRoot } from '../../.agents/scripts/orchestrator/queue.mjs'
+} from '../../.dockmaster/scripts/orchestrator/drafts-gc.mjs'
+import { loadCard, queueRoot } from '../../.dockmaster/scripts/orchestrator/queue.mjs'
 
 function mkDrafts(): { root: string; dir: string; cleanup: () => void } {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'drafts-gc-'))
-  const dir = path.join(root, '.agents', 'orchestrator', 'drafts')
+  const dir = path.join(root, '.dockmaster', 'state', 'drafts')
   fs.mkdirSync(dir, { recursive: true })
   return { root, dir, cleanup: () => fs.rmSync(root, { recursive: true, force: true }) }
 }
@@ -175,7 +175,7 @@ describe('orchestrator drafts-gc > planGc 老化自动档（超龄未提交）',
   it('collectTracedIds 补 specs/<id>/ 目录痕迹：spec 已拆卡的草稿不进 agedUnsubmitted', () => {
     const d = mkDrafts()
     try {
-      fs.mkdirSync(path.join(d.root, '.agents', 'orchestrator', 'specs', 'spec-live'), { recursive: true })
+      fs.mkdirSync(path.join(d.root, '.dockmaster', 'state', 'specs', 'spec-live'), { recursive: true })
       const traced = collectTracedIds(d.root)
       expect(traced.has('spec-live')).toBe(true) // specs 目录 = 拆卡痕迹
       // 端到端：同龄两提案，有 specs 痕迹的活 spec 不清退、无痕迹的照常进清单
@@ -392,12 +392,12 @@ describe('orchestrator drafts-gc > autoCleanDrafts（nightly 自动清退）', (
   it('draftsGc.autoSupersede=false 总闸关闭（与合并时自动 supersede 同闸）；maxAgeDays 自定义生效', () => {
     const d = mkDrafts()
     try {
-      fs.writeFileSync(path.join(d.root, '.agents', 'workflow.json'), JSON.stringify({ draftsGc: { autoSupersede: false } }))
+      fs.writeFileSync(path.join(d.root, '.dockmaster', 'workflow.json'), JSON.stringify({ draftsGc: { autoSupersede: false } }))
       fs.writeFileSync(path.join(d.dir, 'stale.md'), draft('stale.md', 'stale', ['src/cli/**'], { created: new Date(NOW - 20 * 86_400_000).toISOString() }))
       expect(autoCleanDrafts(d.root, { now: NOW })).toEqual({ superseded: [], agedUnsubmitted: [], failed: [] })
       expect(fs.existsSync(path.join(d.dir, 'stale.md'))).toBe(true)
       // 放开总闸但 maxAgeDays=60：20 天龄不超龄，仍不动
-      fs.writeFileSync(path.join(d.root, '.agents', 'workflow.json'), JSON.stringify({ draftsGc: { maxAgeDays: 60 } }))
+      fs.writeFileSync(path.join(d.root, '.dockmaster', 'workflow.json'), JSON.stringify({ draftsGc: { maxAgeDays: 60 } }))
       expect(autoCleanDrafts(d.root, { now: NOW })).toEqual({ superseded: [], agedUnsubmitted: [], failed: [] })
       expect(fs.existsSync(path.join(d.dir, 'stale.md'))).toBe(true)
     } finally {
@@ -422,8 +422,8 @@ describe('orchestrator drafts-gc > autoCleanDrafts（nightly 自动清退）', (
 describe('orchestrator drafts-gc > CLI drafts gc', () => {
   it('dry-run 只列清单不动文件；--apply 迁移（superseded 带标注）', async () => {
     const repo = mkRepo() // git 仓库：orchestrator main() 先 findRepoRoot
-    const dir = path.join(repo.root, '.agents', 'orchestrator', 'drafts')
-    const mergedDir = path.join(repo.root, '.agents', 'orchestrator', 'queue', 'merged')
+    const dir = path.join(repo.root, '.dockmaster', 'state', 'drafts')
+    const mergedDir = path.join(repo.root, '.dockmaster', 'state', 'queue', 'merged')
     fs.mkdirSync(dir, { recursive: true })
     fs.mkdirSync(mergedDir, { recursive: true })
     try {
@@ -445,7 +445,7 @@ describe('orchestrator drafts-gc > CLI drafts gc', () => {
 
   it('老化自动档：超龄未提交机器提案 dry-run 列候选、--apply 迁 superseded/（aged-out 标注）；未超龄/人工草稿不动', async () => {
     const repo = mkRepo()
-    const dir = path.join(repo.root, '.agents', 'orchestrator', 'drafts')
+    const dir = path.join(repo.root, '.dockmaster', 'state', 'drafts')
     fs.mkdirSync(dir, { recursive: true })
     // 相对真实 now 取龄（CLI 子进程内 Date.now() 与测试进程有毫秒级偏移，14 天档位下无影响）；
     // 全部用相对日期，写死日历日会随仓库时间漂移变成时间炸弹
@@ -475,8 +475,8 @@ describe('orchestrator drafts-gc > CLI drafts gc', () => {
 
   it('老化自动档保护：超龄但队列有同名卡（pending 痕迹）不迁移，队列卡本身零改动', async () => {
     const repo = mkRepo()
-    const dir = path.join(repo.root, '.agents', 'orchestrator', 'drafts')
-    const pendingDir = path.join(repo.root, '.agents', 'orchestrator', 'queue', 'pending')
+    const dir = path.join(repo.root, '.dockmaster', 'state', 'drafts')
+    const pendingDir = path.join(repo.root, '.dockmaster', 'state', 'queue', 'pending')
     fs.mkdirSync(dir, { recursive: true })
     fs.mkdirSync(pendingDir, { recursive: true })
     const stale = new Date(Date.now() - 20 * 86_400_000).toISOString()

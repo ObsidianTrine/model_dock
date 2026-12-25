@@ -10,7 +10,7 @@ import path from 'node:path'
 import { mkRepo, git } from './helpers.js'
 
 function runScript(repo: string, args: string[]) {
-  const script = path.join(repo, '.agents', 'scripts', 'feature-branch.mjs')
+  const script = path.join(repo, '.dockmaster', 'scripts', 'feature-branch.mjs')
   const r = spawnSync(process.execPath, [script, ...args], {
     cwd: repo,
     encoding: 'utf8',
@@ -50,7 +50,7 @@ describe('start/finish 主检出 mid-merge 守卫', () => {
       expect(r.status).toBe(1)
       expect(r.out).toContain('git commit')
       expect(r.out).toContain('--abort')
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'worktrees', 'mid-merge-probe'))).toBe(false)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'worktrees', 'mid-merge-probe'))).toBe(false)
     } finally {
       repo.cleanup()
     }

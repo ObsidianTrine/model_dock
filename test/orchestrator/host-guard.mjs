@@ -21,8 +21,8 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { isAlive } from '../../.agents/scripts/orchestrator/kill-tree.mjs';
-import { readLockJson } from '../../.agents/scripts/orchestrator/lockio.mjs';
+import { isAlive } from '../../.dockmaster/scripts/orchestrator/kill-tree.mjs';
+import { readLockJson } from '../../.dockmaster/scripts/orchestrator/lockio.mjs';
 
 function isWin() {
   return process.platform === 'win32';
@@ -92,7 +92,7 @@ function listFilesRelative(dir) {
  * 对锚定仓取三类快照（全部归一化 + 排序）：
  *   branches  —— refs/heads 全量（名字 + tip；被 -d/-D 或被并发 merge 推进 tip 即红）
  *   worktrees —— git worktree list --porcelain 的 worktree/branch 行（注册/改挂即红）
- *   queue     —— .agents/orchestrator/queue/ 下全部卡文件相对路径（提交/迁移/清卡即红）
+ *   queue     —— .dockmaster/state/queue/ 下全部卡文件相对路径（提交/迁移/清卡即红）
  */
 export function snapshotRepo(repoRoot) {
   const branches = gitOut(repoRoot, ['for-each-ref', '--format=%(refname:short) %(objectname)', 'refs/heads'])
@@ -104,7 +104,7 @@ export function snapshotRepo(repoRoot) {
     .filter((l) => /^(worktree|branch) /.test(l))
     .map(normLine)
     .sort();
-  const queue = listFilesRelative(path.join(repoRoot, '.agents', 'orchestrator', 'queue')).map(normLine);
+  const queue = listFilesRelative(path.join(repoRoot, '.dockmaster', 'state', 'queue')).map(normLine);
   return { branches, worktrees, queue };
 }
 
@@ -123,7 +123,7 @@ export function diffSnapshots(before, after) {
   return diffs;
 }
 
-// 任务锁判活阈值：与 .agents/scripts/orchestrator/task-lock.mjs 的 TASK_LOCK_STALE_MS /
+// 任务锁判活阈值：与 .dockmaster/scripts/orchestrator/task-lock.mjs 的 TASK_LOCK_STALE_MS /
 // 旧版 LEGACY_STALE_MS 同数值。本地复刻而非 import 整链——task-lock 传递引 events.mjs /
 // queue.mjs，host-guard 被产品+编排双套件的 vitest globalSetup 加载，那两个模块的顶层
 // 副作用（建目录/写盘）会污染宿主仓或产品套件。锁结构 { pid, task, cmd, acquired_at, beat }。
@@ -131,7 +131,7 @@ const LOCK_STALE_MS = 60_000;
 const LOCK_LEGACY_STALE_MS = 30 * 60_000;
 
 /**
- * 探测宿主仓的活跃编排器任务锁（撞窗归因用）：扫 .agents/orchestrator/.run-<id>.lock，
+ * 探测宿主仓的活跃编排器任务锁（撞窗归因用）：扫 .dockmaster/state/.run-<id>.lock，
  * 心跳 beat 距今 <60s = 活（持有进程每 15s 续写一拍）；无 beat 的旧版锁兜底
  * isAlive + acquired_at 30min。调度器级 .run.lock 无 -<id> 段不匹配正则、天然排除。
  * 读取走 lockio.mjs 的 readLockJson（import 链仅 node 内建、无顶层副作用）；readdir
@@ -142,7 +142,7 @@ export function scanLiveTaskLocks(repoRoot) {
   const live = [];
   let names;
   try {
-    names = fs.readdirSync(path.join(repoRoot, '.agents', 'orchestrator'));
+    names = fs.readdirSync(path.join(repoRoot, '.dockmaster', 'state'));
   } catch {
     return live; // 编排目录不存在（从未建队）——无锁
   }
@@ -150,7 +150,7 @@ export function scanLiveTaskLocks(repoRoot) {
     const m = /^\.run-(.+)\.lock$/.exec(name);
     if (!m) continue;
     try {
-      const info = readLockJson(path.join(repoRoot, '.agents', 'orchestrator', name));
+      const info = readLockJson(path.join(repoRoot, '.dockmaster', 'state', name));
       if (!info || !Number.isInteger(info.pid)) continue;
       const beatAgeMs = Number.isFinite(info.beat) ? Date.now() - info.beat : null;
       const at = Date.parse(info.acquired_at ?? '');
@@ -165,15 +165,15 @@ export function scanLiveTaskLocks(repoRoot) {
 }
 
 /** 撞窗 marker（机器契约）：feature-branch finish 门禁失败后读它决定「等待重试」。
- *  落 process.cwd() 的编排器运行态目录 .agents/orchestrator/（描述符派生路径，与 finish
- *  读侧 <worktree>/.agents/orchestrator/.orch-collision.flag 对接；queue/logs 等簿记面
+ *  落 process.cwd() 的编排器运行态目录 .dockmaster/state/（描述符派生路径，与 finish
+ *  读侧 <worktree>/.dockmaster/state/.orch-collision.flag 对接；queue/logs 等簿记面
  *  不进提交，不弄脏 worktree 状态）。写入失败静默：归因消息已足够人读诊断，marker 丢
  *  不得影响 fail-closed 本体。 */
 function writeCollisionMarker(liveLocks) {
   try {
-    fs.mkdirSync(path.join(process.cwd(), '.agents', 'orchestrator'), { recursive: true });
+    fs.mkdirSync(path.join(process.cwd(), '.dockmaster', 'state'), { recursive: true });
     fs.writeFileSync(
-      path.join(process.cwd(), '.agents', 'orchestrator', '.orch-collision.flag'),
+      path.join(process.cwd(), '.dockmaster', 'state', '.orch-collision.flag'),
       JSON.stringify({
         at: Date.now(),
         summary: `宿主仓在套件窗口内被改动，且探测到 ${liveLocks.length} 个活跃编排器任务锁：疑似编排器撞窗（非套件越界），等其静默后重跑 finish。`,

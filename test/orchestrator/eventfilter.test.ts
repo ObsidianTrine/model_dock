@@ -21,9 +21,9 @@ import {
   semanticFilter,
   signalHash,
   signalSource,
-} from '../../.agents/scripts/orchestrator/eventfilter.mjs'
-import { issuesToCards, runScan, scanTodo, sha8 } from '../../.agents/scripts/orchestrator/scan.mjs'
-import { ensureQueue, listCards, loadCard, parseCard, queueRoot } from '../../.agents/scripts/orchestrator/queue.mjs'
+} from '../../.dockmaster/scripts/orchestrator/eventfilter.mjs'
+import { issuesToCards, runScan, scanTodo, sha8 } from '../../.dockmaster/scripts/orchestrator/scan.mjs'
+import { ensureQueue, listCards, loadCard, parseCard, queueRoot } from '../../.dockmaster/scripts/orchestrator/queue.mjs'
 import { cardText, eventsOf, git, mkRepo } from './helpers.js'
 
 const DAY = 86_400_000
@@ -270,8 +270,8 @@ describe('orchestrator eventfilter > 配置与引擎解析', () => {
   it('readScanConfig：缺省 false；scan.smartFilter/smartModel 与 review 回落链', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orch-ef-cfg-'))
     try {
-      fs.mkdirSync(path.join(dir, '.agents'))
-      const write = (json: unknown) => fs.writeFileSync(path.join(dir, '.agents', 'workflow.json'), JSON.stringify(json))
+      fs.mkdirSync(path.join(dir, '.dockmaster'))
+      const write = (json: unknown) => fs.writeFileSync(path.join(dir, '.dockmaster', 'workflow.json'), JSON.stringify(json))
       // trace 键随决策留底功能加入（2026-11）：缺省开启，上界/滚动走 workflow.json trace 键
       const traceDefaults = { enabled: true, maxPerTask: 20, maxInputKB: 64 }
       expect(readScanConfig(dir)).toEqual({ smartFilter: false, smartModel: null, reviewBackend: null, reviewModel: null, trace: traceDefaults })
@@ -303,7 +303,7 @@ describe('orchestrator scan > 两级过滤集成（临时仓库 + 假 gh/spawnFn
       expect(first.created).toHaveLength(1)
       expect(first.relayed).toHaveLength(0)
       const cardId = first.created[0]
-      const draftsDir = path.join(repo.root, '.agents', 'orchestrator', 'drafts')
+      const draftsDir = path.join(repo.root, '.dockmaster', 'state', 'drafts')
       // frontmatter signal_hashes 写入（程序过滤的数据基础）——提案落 drafts/（巡检只出提案，submit/autopilot 后进队列）
       const { meta } = loadCard(fs.readFileSync(path.join(draftsDir, `${cardId}.md`), 'utf8'), 'x.md')
       expect(meta.signal_hashes).toEqual([sha8('issue:7')])
@@ -345,7 +345,7 @@ describe('orchestrator scan > 两级过滤集成（临时仓库 + 假 gh/spawnFn
       const root = queueRoot(repo.root)
       const first = await runScan(repo.root, { issues: true, ghRun: () => ({ status: 0, stdout: GH(7, '原始标题'), stderr: '' }) })
       const cardId = first.created[0]
-      const draftsDir = path.join(repo.root, '.agents', 'orchestrator', 'drafts')
+      const draftsDir = path.join(repo.root, '.dockmaster', 'state', 'drafts')
       ensureQueue(root) // merged/ 目录
       fs.renameSync(path.join(draftsDir, `${cardId}.md`), path.join(root, 'merged', `${cardId}.md`)) // 提案提交合并后落 merged/
       // 标题变更 → 新 id；issue 号哈希与 merged 卡 signal_hashes 碰撞 → drop
@@ -412,7 +412,7 @@ describe('orchestrator scan > 两级过滤集成（临时仓库 + 假 gh/spawnFn
       expect(r.dropped.map((d: { signal: { id: string } }) => d.signal.id)).toEqual([noiseId])
       expect(r.filter).toMatchObject({ raw: 3, keep: 1, relayed: 0, dropped: 1, merged_away: 1 })
       // merge：被合并信号以「补充信号」追加进保留卡（不真删信号）
-      const cardText3 = fs.readFileSync(path.join(repo.root, '.agents', 'orchestrator', 'drafts', `${mainId}.md`), 'utf8')
+      const cardText3 = fs.readFileSync(path.join(repo.root, '.dockmaster', 'state', 'drafts', `${mainId}.md`), 'utf8')
       expect(cardText3).toContain('## 补充信号（todo ')
       expect(cardText3).toContain(mergeId)
       const ev = eventsOf(repo.root, 'scan')

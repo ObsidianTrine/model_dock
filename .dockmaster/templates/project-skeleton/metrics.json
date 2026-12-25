@@ -1,0 +1,21 @@
+{
+  "schema": "dockmaster.metrics.project/v1",
+  "project": "PROJECT_NAME",
+  "dimensions": [
+    "type",
+    "backend",
+    "model",
+    "prompt_profile",
+    "tier",
+    "created_by"
+  ],
+  "sources": {
+    "git": true,
+    "gateway": false
+  },
+  "privacy": {
+    "store_prompts": false,
+    "store_code": false,
+    "hash_paths": true
+  }
+}

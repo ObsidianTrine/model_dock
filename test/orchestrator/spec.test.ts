@@ -10,10 +10,10 @@ import {
   REQUIREMENTS_MARKER,
   DESIGN_MARKER,
   TASKS_MARKER,
-} from '../../.agents/scripts/orchestrator/prompt.mjs'
-import { parseTasksDoc, renderTaskCard, buildSpecCards, writeSpec } from '../../.agents/scripts/orchestrator/spec.mjs'
-import { SPEC_DIM_WEIGHTS, runSpecL0Checks, computeSpecVerdict } from '../../.agents/scripts/orchestrator/spec-review.mjs'
-import { loadCard, queueRoot, ensureQueue } from '../../.agents/scripts/orchestrator/queue.mjs'
+} from '../../.dockmaster/scripts/orchestrator/prompt.mjs'
+import { parseTasksDoc, renderTaskCard, buildSpecCards, writeSpec } from '../../.dockmaster/scripts/orchestrator/spec.mjs'
+import { SPEC_DIM_WEIGHTS, runSpecL0Checks, computeSpecVerdict } from '../../.dockmaster/scripts/orchestrator/spec-review.mjs'
+import { loadCard, queueRoot, ensureQueue } from '../../.dockmaster/scripts/orchestrator/queue.mjs'
 import { mkRepo, runOrch, tryOrch } from './helpers.js'
 
 const FENCE = '```'
@@ -85,7 +85,7 @@ describe('orchestrator spec > prompt 构建与解析', () => {
   })
 
   it('本仓库 workflow.json 实际开启 spec.industrialDesign（船东 2026-11-22 授权）', () => {
-    const wf = JSON.parse(fs.readFileSync(path.join(process.cwd(), '.agents', 'workflow.json'), 'utf8'))
+    const wf = JSON.parse(fs.readFileSync(path.join(process.cwd(), '.dockmaster', 'workflow.json'), 'utf8'))
     expect(wf.spec?.industrialDesign).toBe(true)
   })
 
@@ -199,7 +199,7 @@ describe('orchestrator spec > tasks 文档解析与拆卡渲染', () => {
     const repo = mkRepo()
     try {
       const specId = 'gatespec'
-      const dir = path.join(repo.root, '.agents', 'orchestrator', 'specs', specId)
+      const dir = path.join(repo.root, '.dockmaster', 'state', 'specs', specId)
       fs.mkdirSync(dir, { recursive: true })
       fs.writeFileSync(path.join(dir, 'meta.json'), JSON.stringify({ id: specId, title: 'gate 参数', created_at: '2026-10-01T10:00:00+08:00' }))
       fs.writeFileSync(path.join(dir, 'requirements.md'), 'r')
@@ -222,7 +222,7 @@ describe('orchestrator spec > CLI 端到端（mock 后端）', () => {
   const SPEC_ID = 'add-export-command'
 
   function listPending(repo: string): string[] {
-    const dir = path.join(repo, '.agents', 'orchestrator', 'queue', 'pending')
+    const dir = path.join(repo, '.dockmaster', 'state', 'queue', 'pending')
     return fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.md')).map((f) => f.slice(0, -3)) : []
   }
 
@@ -231,7 +231,7 @@ describe('orchestrator spec > CLI 端到端（mock 后端）', () => {
     try {
       const out = runOrch(repo.root, `spec "add export command" --backend mock`)
       expect(out.stdout).toContain('规格三件套已生成')
-      const dir = path.join(repo.root, '.agents', 'orchestrator', 'specs', SPEC_ID)
+      const dir = path.join(repo.root, '.dockmaster', 'state', 'specs', SPEC_ID)
       for (const f of ['meta.json', 'requirements.md', 'design.md', 'tasks.md']) {
         expect(fs.existsSync(path.join(dir, f))).toBe(true)
       }
@@ -242,13 +242,13 @@ describe('orchestrator spec > CLI 端到端（mock 后端）', () => {
       expect(build.stdout).toContain(`已生成任务卡：pending/${SPEC_ID}-t1.md`)
       const pending = listPending(repo.root)
       expect(pending).toEqual([`${SPEC_ID}-t1`, `${SPEC_ID}-t2`])
-      const card1 = fs.readFileSync(path.join(repo.root, '.agents', 'orchestrator', 'queue', 'pending', `${SPEC_ID}-t1.md`), 'utf8')
+      const card1 = fs.readFileSync(path.join(repo.root, '.dockmaster', 'state', 'queue', 'pending', `${SPEC_ID}-t1.md`), 'utf8')
       expect(() => loadCard(card1, 't.md')).not.toThrow()
       expect(card1).toContain(`specs/${SPEC_ID}/design.md`) // design 文件引用（全文随 worktree 拷贝，不随卡）
       expect(card1).not.toContain('mock 设计方案')
-      expect(JSON.parse(fs.readFileSync(path.join(repo.root, '.agents', 'orchestrator', 'specs', SPEC_ID, 'progress.json'), 'utf8')).tasks).toHaveLength(2) // 全局进度锚落盘
+      expect(JSON.parse(fs.readFileSync(path.join(repo.root, '.dockmaster', 'state', 'specs', SPEC_ID, 'progress.json'), 'utf8')).tasks).toHaveLength(2) // 全局进度锚落盘
       expect(card1).toContain('依赖：无')
-      const card2 = fs.readFileSync(path.join(repo.root, '.agents', 'orchestrator', 'queue', 'pending', `${SPEC_ID}-t2.md`), 'utf8')
+      const card2 = fs.readFileSync(path.join(repo.root, '.dockmaster', 'state', 'queue', 'pending', `${SPEC_ID}-t2.md`), 'utf8')
       expect(card2).toContain('依赖：任务 1')
 
       const again = runOrch(repo.root, `spec build ${SPEC_ID}`)

@@ -7,10 +7,10 @@ import { describe, expect, it, vi } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { readDecisionTraces, writeDecisionTrace } from '../../.agents/scripts/orchestrator/trace.mjs'
-import { watchdogCheck } from '../../.agents/scripts/orchestrator/watchdog.mjs'
-import { semanticFilter } from '../../.agents/scripts/orchestrator/eventfilter.mjs'
-import { loadWorkflowConfig } from '../../.agents/scripts/workflow-config.mjs'
+import { readDecisionTraces, writeDecisionTrace } from '../../.dockmaster/scripts/orchestrator/trace.mjs'
+import { watchdogCheck } from '../../.dockmaster/scripts/orchestrator/watchdog.mjs'
+import { semanticFilter } from '../../.dockmaster/scripts/orchestrator/eventfilter.mjs'
+import { loadWorkflowConfig } from '../../.dockmaster/scripts/workflow-config.mjs'
 import { cardText, eventsOf, mkRepo, readCard, runOrch, runOrchInproc } from './helpers.js'
 
 function tmpDir(prefix: string): string {
@@ -162,7 +162,7 @@ describe('orchestrator trace > readDecisionTraces 只读列出', () => {
   it('repoRoot 口径定位 logs/<id>/decisions，同 kind 新→旧；kind 过滤与 limit 生效；空返回 []', () => {
     const repo = tmpDir('trace-read-')
     try {
-      const logRoot = path.join(repo, '.agents', 'orchestrator', 'logs', 't1')
+      const logRoot = path.join(repo, '.dockmaster', 'state', 'logs', 't1')
       for (const n of ['n1', 'n2', 'n3']) writeDecisionTrace({ root: logRoot, taskId: 't1', kind: 'watchdog', input: n })
       writeDecisionTrace({ root: logRoot, taskId: 't1', kind: 'review', input: 'n4' })
       expect(readDecisionTraces(repo, 't1', { kind: 'watchdog' }).map((t: { doc: { input: string } }) => t.doc.input)).toEqual(['n3', 'n2', 'n1'])
@@ -336,7 +336,7 @@ describe('orchestrator trace > planner 会话留底（propose/intent，kind=plan
       expect(r.status).not.toBe(0)
       expect(r.stderr).toContain('均未产出任务卡契约块')
       expect(r.stderr).toContain('exitCode=0') // 失败日志不再只有「N 次均未产出契约块」
-      const logsDir = path.join(repo.root, '.agents', 'orchestrator', 'logs')
+      const logsDir = path.join(repo.root, '.dockmaster', 'state', 'logs')
       const session = fs.readdirSync(logsDir).find((d) => d.startsWith('planner-'))
       expect(session).toBeTruthy()
       const traces = readDecisionTraces(repo.root, session!, { kind: 'planner' })
@@ -361,7 +361,7 @@ describe('orchestrator trace > planner 会话留底（propose/intent，kind=plan
     const repo = mkRepo()
     try {
       await runOrchInproc(repo.root, 'intent "write the docs" --backend mock')
-      const logsDir = path.join(repo.root, '.agents', 'orchestrator', 'logs')
+      const logsDir = path.join(repo.root, '.dockmaster', 'state', 'logs')
       const session = fs.readdirSync(logsDir).find((d) => d.startsWith('planner-'))
       expect(session).toBeTruthy()
       const traces = readDecisionTraces(repo.root, session!, { kind: 'planner' })
@@ -381,8 +381,8 @@ describe('orchestrator trace > planner 会话留底（propose/intent，kind=plan
 describe('orchestrator trace > workflow.json trace 配置解析（resolveTrace）', () => {
   function fixture(workflow: Record<string, unknown>): string {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wfcfg-trace-'))
-    fs.mkdirSync(path.join(dir, '.agents'), { recursive: true })
-    fs.writeFileSync(path.join(dir, '.agents', 'workflow.json'), JSON.stringify(workflow))
+    fs.mkdirSync(path.join(dir, '.dockmaster'), { recursive: true })
+    fs.writeFileSync(path.join(dir, '.dockmaster', 'workflow.json'), JSON.stringify(workflow))
     return dir
   }
 
@@ -407,7 +407,7 @@ describe('orchestrator trace > workflow.json trace 配置解析（resolveTrace�
   it('非法值回落缺省并 console.warn（键缺失沿用缺省不告警）', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const dir = fixture({ trace: 'banana' })
-    const wfPath = path.join(dir, '.agents', 'workflow.json')
+    const wfPath = path.join(dir, '.dockmaster', 'workflow.json')
     try {
       expect(loadWorkflowConfig(dir).trace).toEqual({ enabled: true, maxPerTask: 20, maxInputKB: 64 })
       expect(String(warn.mock.calls[0]?.[0])).toContain('trace')

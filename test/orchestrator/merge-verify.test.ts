@@ -31,7 +31,7 @@ function mkCounter(): { file: string; count: () => number; cleanup: () => void }
 
 /** 在临时仓库里直接跑 feature-branch.mjs（允许失败版，stderr/stdout 分开拿）。 */
 function fb(repo: string, args: string, env: Record<string, string> = {}): { status: number; out: string; err: string } {
-  const script = path.join(WORKTREE_ROOT, '.agents', 'scripts', 'feature-branch.mjs')
+  const script = path.join(WORKTREE_ROOT, '.dockmaster', 'scripts', 'feature-branch.mjs')
   try {
     const out = execSync(`node "${script}" ${args}`, {
       cwd: repo,
@@ -54,7 +54,7 @@ function wtGit(wt: string, args: string): string {
 
 /** 在任务 worktree 里提交一个文件，返回该 worktree 的 HEAD（finish 需分支有提交才走合并路径）。 */
 function commitInWorktree(repo: string, id: string, name: string): string {
-  const wt = path.join(repo, '.agents', 'worktrees', id)
+  const wt = path.join(repo, '.dockmaster', 'worktrees', id)
   fs.writeFileSync(path.join(wt, `${name}.md`), `${name} @ ${Date.now()}\n`)
   wtGit(wt, 'add -A')
   wtGit(wt, '-c user.name=test -c user.email=test@local commit -m "chore: task change"')
@@ -62,7 +62,7 @@ function commitInWorktree(repo: string, id: string, name: string): string {
 }
 
 function lockPath(repo: string): string {
-  return path.join(repo, '.agents', 'worktrees', '.finish.lock')
+  return path.join(repo, '.dockmaster', 'worktrees', '.finish.lock')
 }
 
 /** 起一个存活 30s 的占位进程，把它的 pid 写进 .finish.lock（模拟并发 finish 持锁者）。 */
@@ -90,7 +90,7 @@ describe('feature-branch finish 门禁快捷路径（T13）', () => {
       expect(r.out).toContain('skipping the duplicate full test run')
       expect(c.count()).toBe(0)
       expect(git(repo.root, 'log --oneline -1')).toContain("Merge branch 'feature/gs-ok'")
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'worktrees', 'gs-ok'))).toBe(false)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'worktrees', 'gs-ok'))).toBe(false)
     } finally {
       repo.cleanup()
       c.cleanup()
@@ -168,7 +168,7 @@ describe('feature-branch finish 锁行为（T13）', () => {
       expect(r.status).toBe(1)
       expect(r.err).toContain('still running after waiting')
       // 超时失败发生在动任何 git 状态之前：worktree 与分支原样保留
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'worktrees', 'lk-wait'))).toBe(true)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'worktrees', 'lk-wait'))).toBe(true)
     } finally {
       holder?.stop()
       repo.cleanup()

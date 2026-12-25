@@ -10,7 +10,7 @@ import {
   nightlyStatePath,
   readNightlyState,
   writeNightlyState,
-} from '../../.agents/scripts/orchestrator/nightly-state.mjs'
+} from '../../.dockmaster/scripts/orchestrator/nightly-state.mjs'
 
 const NOW = Date.parse('2026-11-01T03:00:00Z')
 const H = 3_600_000

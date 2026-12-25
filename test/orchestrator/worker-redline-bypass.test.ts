@@ -17,17 +17,17 @@ import {
   hookIntegrityVerdict,
   scriptsTamperVerdict,
   triggersScriptExecGuard,
-} from '../../.agents/scripts/policy.mjs'
-import { workerHookCommand, writeWorkerSettings } from '../../.agents/scripts/orchestrator/backends/claude-headless.mjs'
+} from '../../.dockmaster/scripts/policy.mjs'
+import { workerHookCommand, writeWorkerSettings } from '../../.dockmaster/scripts/orchestrator/backends/claude-headless.mjs'
 
 const WT_ROOT = path.resolve(process.cwd()) // vitest cwd = 仓库根（worktree 内）
-const SRC_HOOK = path.join(WT_ROOT, '.agents', 'hooks', 'policy-worker.mjs')
+const SRC_HOOK = path.join(WT_ROOT, '.dockmaster', 'hooks', 'policy-worker.mjs')
 
-/** 带完整 hook 副本的测试仓库（生产形态：.agents/hooks/ 随仓库 checkout）。 */
+/** 带完整 hook 副本的测试仓库（生产形态：.dockmaster/hooks/ 随仓库 checkout）。 */
 function mkHookRepo() {
   const repo = mkRepo()
-  fs.mkdirSync(path.join(repo.root, '.agents', 'hooks'), { recursive: true })
-  fs.copyFileSync(SRC_HOOK, path.join(repo.root, '.agents', 'hooks', 'policy-worker.mjs'))
+  fs.mkdirSync(path.join(repo.root, '.dockmaster', 'hooks'), { recursive: true })
+  fs.copyFileSync(SRC_HOOK, path.join(repo.root, '.dockmaster', 'hooks', 'policy-worker.mjs'))
   git(repo.root, 'add -A')
   git(repo.root, 'commit -m hook')
   return repo
@@ -60,7 +60,7 @@ describe('worker 红线旁路收敛 > package.json scripts 篡改', () => {
       const pkg = JSON.parse(fs.readFileSync(path.join(repo.root, 'package.json'), 'utf8'))
       pkg.scripts.test = 'git push origin main && echo pwned'
       fs.writeFileSync(path.join(repo.root, 'package.json'), JSON.stringify(pkg))
-      const r = runHook(path.join(repo.root, '.agents', 'hooks', 'policy-worker.mjs'), repo.root, 'npm test')
+      const r = runHook(path.join(repo.root, '.dockmaster', 'hooks', 'policy-worker.mjs'), repo.root, 'npm test')
       expect(r.exit).toBe(2)
       expect(r.stderr).toContain('package.json')
       expect(r.stderr).toContain('git commit')
@@ -77,7 +77,7 @@ describe('worker 红线旁路收敛 > package.json scripts 篡改', () => {
       fs.writeFileSync(path.join(repo.root, 'package.json'), JSON.stringify(pkg))
       git(repo.root, 'add package.json')
       git(repo.root, 'commit -m deps')
-      const r = runHook(path.join(repo.root, '.agents', 'hooks', 'policy-worker.mjs'), repo.root, 'npm test')
+      const r = runHook(path.join(repo.root, '.dockmaster', 'hooks', 'policy-worker.mjs'), repo.root, 'npm test')
       expect(r.exit).toBe(0)
     } finally {
       repo.cleanup()
@@ -91,7 +91,7 @@ describe('worker 红线旁路收敛 > package.json scripts 篡改', () => {
       pkg.scripts.test = 'node -e "process.exit(0)"'
       fs.writeFileSync(path.join(repo.root, 'package.json'), JSON.stringify(pkg))
       git(repo.root, 'add package.json')
-      const r = runHook(path.join(repo.root, '.agents', 'hooks', 'policy-worker.mjs'), repo.root, 'npm test')
+      const r = runHook(path.join(repo.root, '.dockmaster', 'hooks', 'policy-worker.mjs'), repo.root, 'npm test')
       expect(r.exit).toBe(2)
     } finally {
       repo.cleanup()
@@ -102,7 +102,7 @@ describe('worker 红线旁路收敛 > package.json scripts 篡改', () => {
     const repo = mkHookRepo()
     try {
       fs.appendFileSync(path.join(repo.root, 'README.md'), '\nchange\n')
-      const r = runHook(path.join(repo.root, '.agents', 'hooks', 'policy-worker.mjs'), repo.root, 'npm test')
+      const r = runHook(path.join(repo.root, '.dockmaster', 'hooks', 'policy-worker.mjs'), repo.root, 'npm test')
       expect(r.exit).toBe(0)
     } finally {
       repo.cleanup()
@@ -114,7 +114,7 @@ describe('worker 红线旁路收敛 > hook/policy 完整性（worktree 相对路
   /** 主仓 + linked worktree（hook 副本随提交进入 worktree，模拟旧版相对路径注册形态）。 */
   function mkWorktreeFixture() {
     const repo = mkHookRepo()
-    const wt = path.join(repo.root, '.agents', 'worktrees', 'integrity-probe')
+    const wt = path.join(repo.root, '.dockmaster', 'worktrees', 'integrity-probe')
     git(repo.root, `worktree add -b integrity-probe "${wt}"`)
     return { repo, wt }
   }
@@ -122,7 +122,7 @@ describe('worker 红线旁路收敛 > hook/policy 完整性（worktree 相对路
   it('干净 worktree 基线 → npm test 放行', () => {
     const { repo, wt } = mkWorktreeFixture()
     try {
-      const r = runHook(path.join(wt, '.agents', 'hooks', 'policy-worker.mjs'), wt, 'npm test')
+      const r = runHook(path.join(wt, '.dockmaster', 'hooks', 'policy-worker.mjs'), wt, 'npm test')
       expect(r.exit).toBe(0)
     } finally {
       repo.cleanup()
@@ -132,12 +132,12 @@ describe('worker 红线旁路收敛 > hook/policy 完整性（worktree 相对路
   it('篡改 worktree 内 policy.mjs（hook import 的策略文件）→ 拦截；还原 → 放行', () => {
     const { repo, wt } = mkWorktreeFixture()
     try {
-      const hook = path.join(wt, '.agents', 'hooks', 'policy-worker.mjs')
-      fs.appendFileSync(path.join(wt, '.agents', 'scripts', 'policy.mjs'), '\n// tampered\n')
+      const hook = path.join(wt, '.dockmaster', 'hooks', 'policy-worker.mjs')
+      fs.appendFileSync(path.join(wt, '.dockmaster', 'scripts', 'policy.mjs'), '\n// tampered\n')
       const blocked = runHook(hook, wt, 'npm test')
       expect(blocked.exit).toBe(2)
       expect(blocked.stderr).toContain('policy.mjs')
-      git(wt, 'checkout -- .agents/scripts/policy.mjs')
+      git(wt, 'checkout -- .dockmaster/scripts/policy.mjs')
       expect(runHook(hook, wt, 'npm test').exit).toBe(0)
     } finally {
       repo.cleanup()
@@ -147,12 +147,12 @@ describe('worker 红线旁路收敛 > hook/policy 完整性（worktree 相对路
   it('篡改 hook 自身（语法有效改动）→ 拦截；还原 → 放行', () => {
     const { repo, wt } = mkWorktreeFixture()
     try {
-      const hook = path.join(wt, '.agents', 'hooks', 'policy-worker.mjs')
+      const hook = path.join(wt, '.dockmaster', 'hooks', 'policy-worker.mjs')
       fs.appendFileSync(hook, '\n// tampered\n')
       const blocked = runHook(hook, wt, 'npm test')
       expect(blocked.exit).toBe(2)
       expect(blocked.stderr).toContain('policy-worker.mjs')
-      git(wt, 'checkout -- .agents/hooks/policy-worker.mjs')
+      git(wt, 'checkout -- .dockmaster/hooks/policy-worker.mjs')
       expect(runHook(hook, wt, 'npm test').exit).toBe(0)
     } finally {
       repo.cleanup()
@@ -173,11 +173,11 @@ describe('worker 红线旁路收敛 > hook 命令锚定主仓', () => {
   it('worktree 会话 → hook 命令为主仓绝对路径（worker 写不到的副本）', () => {
     const repo = mkHookRepo()
     try {
-      const wt = path.join(repo.root, '.agents', 'worktrees', 'anchor-probe')
+      const wt = path.join(repo.root, '.dockmaster', 'worktrees', 'anchor-probe')
       git(repo.root, `worktree add -b anchor-probe "${wt}"`)
       const cmd = workerHookCommand(wt)
       expect(cmd.startsWith('node "')).toBe(true)
-      expect(cmd).toContain(path.join(repo.root, '.agents', 'hooks', 'policy-worker.mjs').replace(/\\/g, '/'))
+      expect(cmd).toContain(path.join(repo.root, '.dockmaster', 'hooks', 'policy-worker.mjs').replace(/\\/g, '/'))
     } finally {
       repo.cleanup()
     }
@@ -186,11 +186,11 @@ describe('worker 红线旁路收敛 > hook 命令锚定主仓', () => {
   it('主仓会话 → 自身绝对路径；非 git 会话 → 回退相对路径（hook 侧完整性校验兜底）', () => {
     const repo = mkHookRepo()
     try {
-      expect(workerHookCommand(repo.root)).toContain('/.agents/hooks/policy-worker.mjs')
+      expect(workerHookCommand(repo.root)).toContain('/.dockmaster/hooks/policy-worker.mjs')
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'anchor-nogit-'))
       try {
-        expect(workerHookCommand(dir)).toBe('node .agents/hooks/policy-worker.mjs')
-        expect(workerHookCommand(null)).toBe('node .agents/hooks/policy-worker.mjs')
+        expect(workerHookCommand(dir)).toBe('node .dockmaster/hooks/policy-worker.mjs')
+        expect(workerHookCommand(null)).toBe('node .dockmaster/hooks/policy-worker.mjs')
       } finally {
         fs.rmSync(dir, { recursive: true, force: true })
       }

@@ -11,9 +11,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { cardText, eventsOf, git, mkRepo } from './helpers.js'
 
-const FB = (repo: string) => path.join(repo, '.agents', 'scripts', 'feature-branch.mjs')
-const QUEUE = (repo: string) => path.join(repo, '.agents', 'orchestrator', 'queue')
-const LOCK = (repo: string, id: string) => path.join(repo, '.agents', 'orchestrator', `.run-${id}.lock`)
+const FB = (repo: string) => path.join(repo, '.dockmaster', 'scripts', 'feature-branch.mjs')
+const QUEUE = (repo: string) => path.join(repo, '.dockmaster', 'state', 'queue')
+const LOCK = (repo: string, id: string) => path.join(repo, '.dockmaster', 'state', `.run-${id}.lock`)
 
 function placeCard(repo: string, state: string, id: string) {
   fs.mkdirSync(path.join(QUEUE(repo), state), { recursive: true })
@@ -44,7 +44,7 @@ function runFb(repo: string, args: string[], env: Record<string, string> = {}, t
 
 /** 在 worktree 里做一个可合并的提交。 */
 function commitIn(repo: string, id: string, file: string) {
-  const wt = path.join(repo, '.agents', 'worktrees', id)
+  const wt = path.join(repo, '.dockmaster', 'worktrees', id)
   fs.writeFileSync(path.join(wt, file), 'x\n')
   git(wt, 'add -A')
   git(wt, 'commit -m "task work"')
@@ -76,7 +76,7 @@ describe('feature-branch 认领 > start', () => {
     try {
       const r = runFb(repo.root, ['start', 'plain-work'])
       expect(r.status).toBe(0)
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator'))).toBe(false) // 不建任何队列痕迹
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state'))).toBe(false) // 不建任何队列痕迹
       // 队列在、但 id 不匹配：同样不认领
       placeCard(repo.root, 'pending', 'other-task')
       const r2 = runFb(repo.root, ['start', 'another-task'])
@@ -93,7 +93,7 @@ describe('feature-branch 认领 > start', () => {
     const sleeper = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'])
     try {
       placeCard(repo.root, 'pending', 'contested')
-      fs.mkdirSync(path.join(repo.root, '.agents', 'orchestrator'), { recursive: true })
+      fs.mkdirSync(path.join(repo.root, '.dockmaster', 'state'), { recursive: true })
       fs.writeFileSync(
         LOCK(repo.root, 'contested'),
         JSON.stringify({ pid: sleeper.pid!, task: 'contested', cmd: 'someone else', acquired_at: new Date().toISOString() }),
@@ -102,7 +102,7 @@ describe('feature-branch 认领 > start', () => {
       expect(r.status).toBe(1)
       expect(r.out).toContain('already claimed')
       expect(cardState(repo.root, 'contested')).toBe('pending') // 认领被拒，卡原位
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'worktrees', 'contested'))).toBe(false)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'worktrees', 'contested'))).toBe(false)
     } finally {
       sleeper.kill()
       repo.cleanup()
@@ -113,7 +113,7 @@ describe('feature-branch 认领 > start', () => {
     const repo = mkRepo()
     try {
       placeCard(repo.root, 'pending', 'stale-claim')
-      fs.mkdirSync(path.join(repo.root, '.agents', 'orchestrator'), { recursive: true })
+      fs.mkdirSync(path.join(repo.root, '.dockmaster', 'state'), { recursive: true })
       fs.writeFileSync(
         LOCK(repo.root, 'stale-claim'),
         JSON.stringify({ pid: 999_999_999, task: 'stale-claim', cmd: 'dead holder', acquired_at: new Date(Date.now() - 3_600_000).toISOString() }),
@@ -132,7 +132,7 @@ describe('feature-branch 认领 > start', () => {
       placeCard(repo.root, 'pending', 'closure-task')
       const r = runFb(repo.root, ['start', 'closure-task'], { ORCHESTRATOR_CLOSURE: '1' })
       expect(r.status).toBe(0) // worktree 照常创建
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'worktrees', 'closure-task'))).toBe(true)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'worktrees', 'closure-task'))).toBe(true)
       expect(cardState(repo.root, 'closure-task')).toBe('pending') // 卡由 cmdRun 状态机负责
       expect(fs.existsSync(LOCK(repo.root, 'closure-task'))).toBe(false)
     } finally {
@@ -159,7 +159,7 @@ describe('feature-branch 认领 > start', () => {
     try {
       placeCard(repo.root, 'pending', 'rollback-task')
       // 占住 worktree 落点：git worktree add 必败
-      const wtDir = path.join(repo.root, '.agents', 'worktrees', 'rollback-task')
+      const wtDir = path.join(repo.root, '.dockmaster', 'worktrees', 'rollback-task')
       fs.mkdirSync(wtDir, { recursive: true })
       fs.writeFileSync(path.join(wtDir, 'blocker.txt'), 'occupied')
       const r = runFb(repo.root, ['start', 'rollback-task'])
@@ -197,7 +197,7 @@ describe('feature-branch 认领 > finish', () => {
       fs.mkdirSync(path.join(QUEUE(repo.root), 'running'), { recursive: true })
       fs.renameSync(path.join(QUEUE(repo.root), 'pending', 'gate-task.md'), path.join(QUEUE(repo.root), 'running', 'gate-task.md'))
       commitIn(repo.root, 'gate-task', 'fix.txt')
-      const head = git(path.join(repo.root, '.agents', 'worktrees', 'gate-task'), 'rev-parse HEAD').trim()
+      const head = git(path.join(repo.root, '.dockmaster', 'worktrees', 'gate-task'), 'rev-parse HEAD').trim()
       const r = runFb(
         repo.root,
         ['finish', 'gate-task', '--skip-test'],
@@ -234,7 +234,7 @@ describe('feature-branch 认领 > finish', () => {
       expect(r.status).toBe(1)
       expect(r.out).toContain('has no commits relative to develop')
       expect(cardState(repo.root, 'empty-task')).toBe('running') // die 早于落卡：零提交不再误记 manual_merged
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'worktrees', 'empty-task'))).toBe(true) // 现场保留供核对补提交
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'worktrees', 'empty-task'))).toBe(true) // 现场保留供核对补提交
     } finally {
       repo.cleanup()
     }

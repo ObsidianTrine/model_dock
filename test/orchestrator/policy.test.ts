@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { audit, corePaths, classifyChange, evaluateBranchEdit, evaluateCommand, gitSubcommand, readAudit, setAuditFile } from '../../.agents/scripts/policy.mjs'
+import { audit, corePaths, classifyChange, evaluateBranchEdit, evaluateCommand, gitSubcommand, readAudit, setAuditFile } from '../../.dockmaster/scripts/policy.mjs'
 import { mkRepo } from './helpers.js'
 
 describe('policy.mjs > Bash 命令红线（evaluateCommand）', () => {
@@ -242,7 +242,7 @@ describe('policy.mjs > 基准分支直改（evaluateBranchEdit）', () => {
   it('非基准分支 / 文件不在 git 仓库 / 独立 worktree → 放行', () => {
     expect(evaluateBranchEdit({ ...base, branch: 'feature/x' }).allowed).toBe(true)
     expect(evaluateBranchEdit({ ...base, fileRoot: '' }).allowed).toBe(true)
-    expect(evaluateBranchEdit({ ...base, fileRoot: '/repo/.agents/worktrees/t1' }).allowed).toBe(true)
+    expect(evaluateBranchEdit({ ...base, fileRoot: '/repo/.dockmaster/worktrees/t1' }).allowed).toBe(true)
   })
 
   it('只比 git 产出的 repoRoot/fileRoot：8.3 短名形式的 filePath 不参与比对（Windows CI 回归）', () => {
@@ -332,18 +332,18 @@ describe('policy.mjs > 改动分级（classifyChange，Phase 2 自动合并裁�
 
   it('卡27-7：守护器自身/评测题库不再 L0 自动合并（守卫自持性）', () => {
     for (const f of [
-      '.agents/scripts/policy.mjs',
-      '.agents/hooks/policy-zcode.mjs',
+      '.dockmaster/scripts/policy.mjs',
+      '.dockmaster/hooks/policy-zcode.mjs',
       '.agents/skills/dockmaster/SKILL.md',
-      '.agents/workflow.json',
-      '.agents/review-evals/cases/x.md',
+      '.dockmaster/workflow.json',
+      '.dockmaster/project/evals/review/cases/x.md',
     ]) {
       expect(classifyChange([f]).level).toBe('L2')
     }
     // 评测生成物与工作流/规范文档保持 L0
-    expect(classifyChange(['.agents/review-evals/runs/r1.md']).level).toBe('L0')
-    expect(classifyChange(['.agents/workflows/feature-branch.md']).level).toBe('L0')
-    expect(classifyChange(['.agents/conventions/ui-kit.md']).level).toBe('L0')
+    expect(classifyChange(['.dockmaster/project/evals/review/runs/r1.md']).level).toBe('L0')
+    expect(classifyChange(['.dockmaster/workflows/feature-branch.md']).level).toBe('L0')
+    expect(classifyChange(['.dockmaster/conventions/ui-kit.md']).level).toBe('L0')
   })
 })
 
@@ -371,20 +371,20 @@ describe('policy.mjs > 拦截审计（append-only，尽力而为）', () => {
     // 用 mkRepo 夹具避免把审计写进真实仓库）
     const repo = mkRepo()
     try {
-      const sub = path.join(repo.root, '.agents', 'orchestrator')
+      const sub = path.join(repo.root, '.dockmaster', 'state')
       fs.mkdirSync(sub, { recursive: true })
-      const scriptUrl = pathToFileURL(path.join(repo.root, '.agents', 'scripts', 'policy.mjs')).href
+      const scriptUrl = pathToFileURL(path.join(repo.root, '.dockmaster', 'scripts', 'policy.mjs')).href
       const r = spawnSync(
         'node',
         ['--input-type=module', '-e', `import { audit } from ${JSON.stringify(scriptUrl)};\naudit({ hook: 'policy-worker', tool: 'Bash', decision: 'blocked', reason: 'cwd 锚定', target: 'x' })`],
         { cwd: sub, encoding: 'utf8', timeout: 30_000 },
       )
       expect(r.status).toBe(0)
-      const rootAudit = path.join(repo.root, '.agents', 'policy', 'audit.jsonl')
+      const rootAudit = path.join(repo.root, '.dockmaster', 'state', 'audit', 'policy.jsonl')
       expect(fs.existsSync(rootAudit)).toBe(true)
       const last = JSON.parse(fs.readFileSync(rootAudit, 'utf8').trim().split('\n').pop() ?? '{}')
       expect(last).toMatchObject({ hook: 'policy-worker', decision: 'blocked', reason: 'cwd 锚定' })
-      expect(fs.existsSync(path.join(sub, '.agents', 'policy'))).toBe(false)
+      expect(fs.existsSync(path.join(sub, '.dockmaster', 'state', 'audit'))).toBe(false)
     } finally {
       repo.cleanup()
     }

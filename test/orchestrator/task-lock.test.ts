@@ -11,16 +11,16 @@ import path from 'node:path'
 import { Worker } from 'node:worker_threads'
 import { pathToFileURL } from 'node:url'
 import { cardText, mkRepo, runOrch, runOrchInproc, tryOrch } from './helpers.js'
-import { readLockJson, sleepSyncMs } from '../../.agents/scripts/orchestrator/lockio.mjs'
+import { readLockJson, sleepSyncMs } from '../../.dockmaster/scripts/orchestrator/lockio.mjs'
 import {
   acquireTaskLock,
   readTaskLock,
   releaseTaskLock,
   taskLockBeatOnce,
   taskLockPath,
-} from '../../.agents/scripts/orchestrator/task-lock.mjs'
+} from '../../.dockmaster/scripts/orchestrator/task-lock.mjs'
 
-const LOCKIO_URL = pathToFileURL(path.resolve(import.meta.dirname, '../../.agents/scripts/orchestrator/lockio.mjs')).href
+const LOCKIO_URL = pathToFileURL(path.resolve(import.meta.dirname, '../../.dockmaster/scripts/orchestrator/lockio.mjs')).href
 
 /** 拿一个确定已退出的 pid（spawn 即退的子进程）：陈锁构造用。 */
 function deadPid(): number {
@@ -96,13 +96,13 @@ describe('task-lock > 锁语义（库级）', () => {
         "import { pathToFileURL } from 'node:url'",
         'const { acquireTaskLock } = await import(pathToFileURL(process.env.TL_MJS).href)',
         "acquireTaskLock(process.env.TL_DIR, 't-exit')",
-        "fs.writeFileSync(path.join(process.env.TL_DIR, '.agents', 'orchestrator', '.run-t-exit.lock'), process.env.TL_LOCK)",
+        "fs.writeFileSync(path.join(process.env.TL_DIR, '.dockmaster', 'state', '.run-t-exit.lock'), process.env.TL_LOCK)",
       ].join('\n')
       const r = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
         env: {
           ...process.env,
           TL_DIR: dir,
-          TL_MJS: path.resolve(import.meta.dirname, '../../.agents/scripts/orchestrator/task-lock.mjs'),
+          TL_MJS: path.resolve(import.meta.dirname, '../../.dockmaster/scripts/orchestrator/task-lock.mjs'),
           TL_LOCK: JSON.stringify({ pid: sleeper, task: 't-exit', cmd: 'other' }),
         },
         encoding: 'utf8',
@@ -293,9 +293,9 @@ describe('task-lock > run 端到端（CLI + mock 后端）', () => {
       expect(r.status).not.toBe(0)
       expect(r.stderr).toContain('已有进行中的闭环')
       expect(r.stderr).toContain(String(process.pid))
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'queue', 'pending', 'locked.md'))).toBe(true)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'queue', 'pending', 'locked.md'))).toBe(true)
       // 没有留下 worktree / 分支半成品
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'worktrees', 'locked'))).toBe(false)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'worktrees', 'locked'))).toBe(false)
     } finally {
       repo.cleanup()
     }
@@ -309,7 +309,7 @@ describe('task-lock > run 端到端（CLI + mock 后端）', () => {
       const r = runOrch(repo.root, 'run crashy --backend mock')
       expect(r.stdout).toContain('接管陈旧任务锁')
       expect(fs.existsSync(taskLockPath(repo.root, 'crashy'))).toBe(false)
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'queue', 'awaiting-human', 'crashy.md'))).toBe(true)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'queue', 'awaiting-human', 'crashy.md'))).toBe(true)
     } finally {
       repo.cleanup()
     }
@@ -334,11 +334,11 @@ describe('task-lock > run 端到端（CLI + mock 后端）', () => {
       const refused = await runOrchInproc(repo.root, 'abandon doomed')
       expect(refused.status).not.toBe(0)
       expect(refused.stderr).toContain('闭环仍在运行')
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'queue', 'pending', 'doomed.md'))).toBe(true)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'queue', 'pending', 'doomed.md'))).toBe(true)
 
       fs.writeFileSync(taskLockPath(repo.root, 'doomed'), JSON.stringify({ pid: deadPid(), task: 'doomed', cmd: 'run' }))
       await runOrchInproc(repo.root, 'abandon doomed')
-      expect(fs.existsSync(path.join(repo.root, '.agents', 'orchestrator', 'queue', 'failed', 'doomed.md'))).toBe(true)
+      expect(fs.existsSync(path.join(repo.root, '.dockmaster', 'state', 'queue', 'failed', 'doomed.md'))).toBe(true)
     } finally {
       repo.cleanup()
     }
