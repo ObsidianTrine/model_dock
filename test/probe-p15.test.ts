@@ -92,6 +92,59 @@ describe('probe-p15 · 聚合分布（注入条目数一致）', () => {
   })
 })
 
+describe('probe-p15 · 上游点名拒模型豁免（fix-misroute-chain ①）', () => {
+  it('400「Unsupported model」（路由送错模型、服务正确拒绝）→ 豁免不计 provider 侧失败，不刷 degraded', async () => {
+    const h = fakeHome()
+    try {
+      const rt = mkRt()
+      const now = Date.now()
+      // 真实事故报文（2026-12-29 Windows 生产机）：熔断降级把 dsh 的 hs-deepseek-flash-latest
+      // 送进只伺服 mimo 的 xiaomi 服务，上游 400 被旧口径记成 degraded
+      const REJECT_BODY =
+        '{"error":{"code":"400","message":"Unsupported model hs-deepseek-flash-latest"},"modeldock":{"hint":"模型不匹配或不存在：hs-deepseek-flash-latest"}}'
+      logRequest(rt, { ts: localIsoTs(new Date(now - 2 * H)), harness: 'dsh', profile: 'auto-custom-4', provider: 'mimo-svc', model: 'hs-deepseek-flash-latest', path: '/v1/messages', status: 400, err: REJECT_BODY, cause: 'upstream_4xx' })
+      logRequest(rt, { ts: localIsoTs(new Date(now - H)), harness: 'dsh', profile: 'auto-custom-4', provider: 'mimo-svc', model: 'hs-deepseek-flash-latest', path: '/v1/messages', status: 400, err: REJECT_BODY, cause: 'upstream_4xx' })
+      // 对照组：普通 400（无模型缺失特征）照旧归 degraded
+      logRequest(rt, { ts: localIsoTs(new Date(now - H)), harness: 'dsh', profile: 'p', provider: 'plain-svc', model: 'm', path: '/v1/messages', status: 400, err: '{"error":{"message":"bad request"}}', cause: 'upstream_4xx' })
+      await drainAppendStreams()
+
+      const fromMs = now - P15_WINDOW_MS
+      const agg = aggregateProviderSignals(readRequestLogWindow(fromMs, now), fromMs, now)
+      const mimo = agg.providers.find((p) => p.provider === 'mimo-svc')!
+      expect(mimo.requests).toBe(2) // 窗口活动照记
+      expect(mimo.failed).toBe(0) // 模型拒绝不计 provider 侧失败
+      expect(mimo.by_class.degraded).toBe(0)
+      expect(mimo.last_error).toBeUndefined() // 证据不再取模型拒绝报文
+      expect(p15SignalState(mimo)).toBeUndefined() // 只有模型拒绝、无成功流量：不下结论
+      expect(agg.providers.find((p) => p.provider === 'plain-svc')!.by_class.degraded).toBe(1)
+    } finally {
+      h.restore()
+    }
+  })
+
+  it('404 模型缺失体（含中文「模型不存在」）同样豁免；端到端 verdict 不被翻成 degraded', async () => {
+    const h = fakeHome()
+    try {
+      const rt = mkRt()
+      const now = Date.now()
+      logRequest(rt, { ts: localIsoTs(new Date(now - H)), harness: 'claude-code', profile: 'p', provider: 'up404', model: 'glm-4.7', path: '/v1/messages', status: 404, err: '{"error":{"message":"模型 glm-4.7 不存在"}}', cause: 'upstream_4xx' })
+      await drainAppendStreams()
+
+      const fromMs = now - P15_WINDOW_MS
+      const agg = aggregateProviderSignals(readRequestLogWindow(fromMs, now), fromMs, now)
+      expect(agg.providers.find((p) => p.provider === 'up404')!.failed).toBe(0)
+
+      const transport: ProbeTransport = async () => ({ status: 200, ms: 1 })
+      const r = await runProbeSuite(rt, { probeIds: ['p15'], targets: [{ providerId: 'up404', model: 'm', keyFp: 'fp404' }], transport, runner: runP15 })
+      expect(r.skipped).toHaveLength(0)
+      // 只有模型拒绝失败：noEvidence 跳过，既有 verdict 状态不被污染
+      expect(getProbeVerdict(rt, 'up404', 'fp404', 'm')).toBeUndefined()
+    } finally {
+      h.restore()
+    }
+  })
+})
+
 describe('probe-p15 · 零上游请求与被动 freshness', () => {
   it('执行期间 transport 0 次调用、账本 0 新条目；被动证据刷新 freshness（source=passive:p15）', async () => {
     const h = fakeHome()

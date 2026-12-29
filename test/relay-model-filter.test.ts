@@ -2,16 +2,21 @@ import { describe, expect, it } from 'vitest'
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { forwardWithFailover } from '../src/gateway/relay.js'
-import { buildRuntime, pickTarget } from '../src/gateway/state.js'
+import { buildRuntime, pickTarget, recordOutcome } from '../src/gateway/state.js'
 import { setSecret } from '../src/config/secrets.js'
 import { fakeHome } from './helpers.js'
 import type { Config, ProfileConfig, ProviderConfig } from '../src/config/types.js'
 import type { ResolvedTarget } from '../src/gateway/state/types.js'
 
-// 自动候选模型相容过滤（2026-11-08 生产事故：bigmodel-2 限流 429 → 自动补尾把 glm-4.7 原样发往
-// 不支持它的服务 → 必然 400 Unsupported model，整链失败且错误日志噪音掩盖真因）：
-// - 自动补尾候选按「别名改写后实际会发送的模型名」对照候选服务目录，目录已管理（非空）且不含该模型的剔除
-// - 目录未管理（models 缺省/空）不拦；手动 fallback 不受过滤；扫描拿不准的 body 整体不过滤
+// 候选模型相容过滤（2026-11-08 生产事故：bigmodel-2 限流 429 → 自动补尾把 glm-4.7 原样发往
+// 不支持它的服务 → 必然 400 Unsupported model，整链失败且错误日志噪音掩盖真因；
+// 2026-12-29 二次实证：熔断降级让窗口目标收到别家模型——网关代选的替代候选统一目录对账）：
+// - 网关代选候选（窗口目标/手动链/下一个切换/自动补尾）按「别名改写后实际会发送的模型名」对照
+//   候选服务目录，目录已管理（非空）且不含该模型的剔除
+// - base 主选（客户端自身路由，含 harness 钉住）与「当前」槽人工钉定豁免：用户最强显式意图，
+//   目录过期/手填模型名不拒服（宁放过不误杀）；客户端未点名模型时显式替代候选同样豁免
+// - 目录未管理（models 缺省/空）不拦；扫描拿不准的 body 整体不过滤
+// - 代选候选全部被剔且 base 不在链 → 链前 503「无候选可伺服该模型」（不进墙挨 400）
 // 全部真实入口（不 mock 模块——isolate:false 共享注册表是雷区）；mock 上游 listen(0) 随机端口。
 
 const ROUTED = '/v1/messages'
@@ -405,6 +410,87 @@ describe('relay · 自动候选模型相容过滤', () => {
       expect(r.usedProviderId).toBe('pb')
       expect(r.reason).toBe('failover_to:pb,replayed_from:pa')
       expect(pb.reqs.length).toBe(1)
+    } finally {
+      await Promise.all([pa.close(), pb.close()])
+      h.restore()
+    }
+  })
+
+  it('窗口目标目录已管理且不含请求模型 → 替代目标预剔，直落 base 兜底（fix-misroute-chain ②：2026-12-29 事故形态）', async () => {
+    // 事故还原：custom-4（base）熔断期间窗口目标 xiaomi 只伺服 mimo，请求带的却是
+    // hs-deepseek-flash-latest → 送过去必 400。②后窗口目标进循环前被剔，请求直落 base 兜底
+    const h = fakeHome()
+    const pa = await startMock(ok200)
+    const pc = await startMock(ok200) // 目录不含 glm-4.7：预剔，不应被请求
+    try {
+      await setSecret('pa', 'sk-pa', 'file')
+      await setSecret('pc', 'sk-pc', 'file')
+      const rt = buildRt(
+        {
+          pa: providerCfg({ name: 'pa', base_url: pa.url, key_ref: 'file:pa', models: catalog('glm-4.7') }),
+          pc: providerCfg({ name: 'pc', base_url: pc.url, key_ref: 'file:pc', models: catalog('glm-4.6') }),
+        },
+        { auto_failover: true, schedule: { enabled: true, windows: [{ start: '00:00', end: '23:59', target: 'pc' }] } },
+      )
+      const r = await forwardWithFailover(rt, baseOn(rt.config as Config, 'pa'), fwdOpts() as never)
+      expect(r.usedProviderId).toBe('pa') // base 兜底接住（豁免对账）
+      expect(r.status).toBe(200)
+      expect(r.reason).toBe('failover_to:pa,model_mismatch:pc') // pc 从未真实发送：无 replayed_from
+      expect(r.attempts).toEqual([
+        { provider: 'pc', note: 'model_mismatch' },
+        { provider: 'pa', status: 200, ms: expect.any(Number) },
+      ])
+      expect(pc.reqs.length).toBe(0) // 不进墙：零上游请求
+    } finally {
+      await Promise.all([pa.close(), pc.close()])
+      h.restore()
+    }
+  })
+
+  it('base 熔断 + 窗口目标目录不容 → 链前 503「无候选可伺服该模型」，零上游请求', async () => {
+    const h = fakeHome()
+    try {
+      await setSecret('pa', 'sk-pa', 'file')
+      await setSecret('pc', 'sk-pc', 'file')
+      const rt = buildRt(
+        {
+          pa: providerCfg({ name: 'pa', base_url: 'http://127.0.0.1:1', key_ref: 'file:pa', models: catalog('glm-4.7') }),
+          pc: providerCfg({ name: 'pc', base_url: 'http://127.0.0.1:1', key_ref: 'file:pc', models: catalog('glm-4.6') }),
+        },
+        { auto_failover: true, schedule: { enabled: true, windows: [{ start: '00:00', end: '23:59', target: 'pc' }] } },
+      )
+      // base 打进熔断（connect 档 3 次即熔断 60s）：不在链；窗口目标目录不容：预剔 → cands 空
+      for (let i = 0; i < 3; i++) recordOutcome(rt, 'pa', { ok: false, cls: 'connect' })
+      await expect(forwardWithFailover(rt, baseOn(rt.config as Config, 'pa'), fwdOpts() as never)).rejects.toMatchObject({
+        status: 503,
+        routeReason: 'model_mismatch',
+        message: expect.stringContaining('没有候选可伺服'),
+        attempts: [{ provider: 'pc', note: 'model_mismatch' }],
+      })
+    } finally {
+      h.restore()
+    }
+  })
+
+  it('base 主选客户端点名未知模型 → 透传不拦（豁免对账：模型归客户端管），404 model 体由 carve-out 接手切目录含模型的备用', async () => {
+    const h = fakeHome()
+    const pa = await startMock((_req, res) => {
+      res.writeHead(404, { 'content-type': 'application/json' })
+      res.end('{"error":{"code":"UnsupportedModel","message":"The requested model does not support the coding plan feature."}}')
+    })
+    const pb = await startMock(ok200)
+    try {
+      await setSecret('pa', 'sk-pa', 'file')
+      await setSecret('pb', 'sk-pb', 'file')
+      const rt = buildRt({
+        pa: providerCfg({ name: 'pa', base_url: pa.url, key_ref: 'file:pa' }), // base：目录过期/未管理都透传
+        pb: providerCfg({ name: 'pb', base_url: pb.url, key_ref: 'file:pb', models: catalog('glm-4.7') }),
+      })
+      const r = await forwardWithFailover(rt, baseOn(rt.config as Config, 'pa'), { ...fwdOpts(), fallbackIds: ['pb'] } as never)
+      // base 主选真实发送（404 model 体）→ carve-out 视同额度类切换 → 落目录含模型的 pb
+      expect(r.usedProviderId).toBe('pb')
+      expect(r.reason).toBe('failover_to:pb,model_mismatch:pa,replayed_from:pa')
+      expect(pa.reqs.length).toBe(1)
     } finally {
       await Promise.all([pa.close(), pb.close()])
       h.restore()

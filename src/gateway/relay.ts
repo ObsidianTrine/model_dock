@@ -793,7 +793,7 @@ export async function forwardToUpstream(
  *  {"code":"UnsupportedModel","message":"The requested model does not support the coding plan feature."}
  *  ——message 语序（does not support）不落既有分支，靠结构化 code 命中；404-model 判活切候选
  *  （forwardWithFailover carve-out）与 400 hint 共用本正则。 */
-const MODEL_MISSING_RE =
+export const MODEL_MISSING_RE =
   /model.*(?:does not exist|is not supported|not available|not found|invalid)|(?:invalid|unsupported|unknown|no such)\s+model|unsupportedmodel|模型.*(?:不存在|不支持|无效|不可用)/i
 
 /** 上游 4xx/5xx → 附带可执行修复建议 */
@@ -949,14 +949,41 @@ function isTransportFailure(e: unknown): boolean {
   return e instanceof UpstreamError && e.transport === true
 }
 
-/** 额度耗尽类错误：HTTP 402，或 429 且错误体带 quota/insufficient 特征
- *  （火山 AccountQuotaExceeded、DeepSeek Insufficient Balance、OpenAI insufficient_quota）。
+/** 额度特征词（message 字段/非 JSON 全文扫描用）：402，或 429 且特征命中。
  *  中文特征（额度/配额/余额/欠费）必须保留：国内上游 429 额度体常为中文，只认英文会漏判、
  *  致使该切换的不切（2026-11-01 T28 存疑项坐实转正）。此类请求上游未产出内容，恒可安全切换
  *  （不依赖 failover_status_codes 白名单）；熔断归 'quota' 类，冷却比普通限流久。 */
 export const QUOTA_BODY_RE = /quota|insufficient|额度|配额|余额|欠费/i
+
+/** 额度耗尽类错误判定：HTTP 402 恒算；429 按结构化字段判别（2026-12-29 生产实证收窄口径）：
+ *  - error.type/code 明示 rate_limit（rate_limit_error / rate_limit_exceeded）→ 普通限流，不算
+ *    额度——此前全文扫描会把报文 solution 文案里的「剩余配额」字样误判成额度类，熔断冷却从
+ *    2 分钟放大成 15 分钟，钉住/主选服务被一次并发限流整段下线；
+ *  - type/code 明示 quota/insufficient/billing → 额度（火山 AccountQuotaExceeded、OpenAI
+ *    insufficient_quota 结构化形态）；
+ *  - JSON 体无结构化特征 → 退回 error.message/message 字段匹配（中文额度体在 message，
+ *    solution/cause 等 hint 字段不进扫描面——「剩余配额」这类提示文案不再误伤）；
+ *  - 非 JSON 体维持全文扫描（无结构可区分，保守沿用旧行为）。
+ *  modeldock 信封安全：转发层包装只追加顶层 modeldock 键，error.* 原样保留，hint 不进扫描面。
+ *  单一口径消费方：relay 记账与 429 退避、P1/P15 探针归类（p15/p1/shared）。 */
 export function isQuotaError(status: number, bodyText: string): boolean {
-  return status === 402 || (status === 429 && QUOTA_BODY_RE.test(bodyText))
+  if (status === 402) return true
+  if (status !== 429) return false
+  let parsed: Record<string, unknown> | undefined
+  try {
+    const v: unknown = JSON.parse(bodyText)
+    if (v && typeof v === 'object' && !Array.isArray(v)) parsed = v as Record<string, unknown>
+  } catch {
+    return QUOTA_BODY_RE.test(bodyText) // 非 JSON 体：无结构可区分，保守沿用全文扫描
+  }
+  const errRaw = parsed?.error
+  const errObj = errRaw && typeof errRaw === 'object' && !Array.isArray(errRaw) ? (errRaw as Record<string, unknown>) : undefined
+  const type = String(errObj?.type ?? parsed?.type ?? '')
+  const code = String(errObj?.code ?? parsed?.code ?? '')
+  if (/rate_limit/i.test(type) || /rate_limit/i.test(code)) return false
+  if (/quota|insufficient|billing/i.test(type) || /quota|insufficient|billing/i.test(code)) return true
+  const message = String(errObj?.message ?? parsed?.message ?? '')
+  return QUOTA_BODY_RE.test(message)
 }
 
 /** 模型级容灾（model_fallback 域）单请求可合成的模型跳数安全帽：映射链在配置期已拒环，
@@ -1115,14 +1142,23 @@ function isNonEmptyRecord(o: Record<string, unknown> | undefined): boolean {
   return false
 }
 
-/** 自动候选（自动补尾 / 避开补链，OrderedCandidate.auto）的模型相容过滤：按「别名/兜底改写后实际
- *  会发给候选的模型名」对照候选服务目录（provider.models），目录已管理（非空）且不含该模型的候选
- *  直接剔除——重放过去必然 400 Unsupported model（2026-11-08 实证：bigmodel-2 限流 429 → 自动补尾
- *  把 glm-4.7 原样发往不支持它的服务，整链失败，错误日志被「模型不存在」噪音淹没、真因 429 反被掩盖）。
- *  显式配置不受限：主候选 / 手动 fallback（含 <provider>:<model> 映射）/「下一个切换」/ 窗口目标照旧。
- *  目录未管理（models 缺省或空）不拦——没有证据不判死刑，维持「模型归客户端管」的透传语义。
- *  wire（请求体顶层 model）拿不准（扫描 null）或非 routed path 时整体不过滤；undefined（无 model 键）
- *  时仍按 resolveModelFinal 判定——改写层会给无 model 请求注入 default_model，对账口径必须一致。
+/** 网关代选候选（窗口目标 / 手动 fallback /「下一个切换」/ 自动补尾与避开补链）的模型相容过滤：
+ *  按「别名/兜底改写后实际会发给候选的模型名」对照候选服务目录（provider.models），目录已管理
+ *  （非空）且不含该模型的候选剔除——重放过去必然 400 Unsupported model（2026-11-08 实证：
+ *  bigmodel-2 限流 429 → 自动补尾把 glm-4.7 原样发往不支持它的服务，整链失败，错误日志被
+ *  「模型不存在」噪音淹没、真因 429 反被掩盖；2026-12-29 二次实证：熔断降级让窗口目标收到
+ *  别家模型，整链 400 噪音——船东批准替代候选统一对账，跳到下一级而不是送错门）。
+ *  两类豁免（宁放过不误杀，2026-12-29 审查 9 例 gateway 套件红后收窄定案）：
+ *  - 客户端自身路由的服务（base.profile.provider，含 harness 钉住——base 即钉定 profile）与
+ *    「当前」槽人工钉定（auto_route_provider）：用户对「请求去哪家」的最强显式意图，客户端点名
+ *    模型 = 点名意图，目录过期/手填模型名（添加服务明示容忍拉取失败）不应被网关拒服；
+ *  - 显式替代候选在客户端未点名模型（wire undefined）时豁免：注入的 default_model 来自目标
+ *    服务自己的 profile 配置，簿记脱节不是路由错误；自动候选维持 default_model 注入对账
+ *    （9b2229f 口径：改写层注入什么就按什么对账）。
+ *  目录未管理（models 缺省或空）不拦——没有证据不判死刑。全部候选被剔（cands 空）时由
+ *  forwardWithFailover 链前出口报「无候选可伺服该模型」（503，routeReason=model_mismatch）。
+ *  wire（请求体顶层 model）拿不准（扫描 null）或非 routed path 时整体不过滤。
+ *  <provider>:<model> 显式映射经 resolveModelFinal 解析，映射目标在目录内即相容。
  *  被剔候选留痕：attempts 记 note=model_mismatch（与 queue_full 同风格），modelSkip 供 reason 标记；
  *  但主选直连成功且无其他改发事件时留痕从随行 reason/attempts 剥离（见 forwardWithFailover 的
  *  deviated 注）——预剔是静态链构图而非已发生事件，不该把健康请求打成 warn 进错误视图。 */
@@ -1131,12 +1167,18 @@ function filterModelCompatible(
   wire: string | undefined | null,
   routedPath: boolean,
   attempts: LogAttempt[],
-  modelSkip: string[]
+  modelSkip: string[],
+  ownProviderId: string,
+  forcedPinId: string | undefined
 ): OrderedCandidate[] {
   if (!routedPath || wire === null) return ordered
   const kept: OrderedCandidate[] = []
   for (const c of ordered) {
-    if (!c.auto || c.isPrimary) {
+    if (c.providerId === ownProviderId || (forcedPinId !== undefined && c.providerId === forcedPinId)) {
+      kept.push(c)
+      continue
+    }
+    if (!c.auto && wire === undefined) {
       kept.push(c)
       continue
     }
@@ -1169,9 +1211,12 @@ function filterModelCompatible(
  * 满载排队 ≤ gateway.queue_wait_ms；超时候选被跳过（queue_full 标记），链尾回 429+hint。
  * 429 退避（P0③ 扩展）：上游 429 带 Retry-After ≤ 5s 按其等待、无头按 1s/2s 指数退避（单发帽 5s），
  * 同候选原地重试；预算整条链共享（rate_limit_retries，默认 2，0=关；额度体除外），留痕 retried_429:。
- * 模型相容：自动补尾/避开补链候选按请求模型（别名改写后）对照服务目录，目录已管理且不含该模型的
- * 不重放（model_mismatch 留痕，见 filterModelCompatible）；显式配置（手动链/钉定/窗口）不受预剔限制，
- * 但切换前有相容闸门兜底——剩余候选全部不容时不进墙改发（gated），把可重试错误原样交还客户端。
+ * 模型相容：网关代选候选（窗口目标/手动链/下一个切换/自动补尾）按请求模型（别名改写后）对照
+ * 服务目录，目录已管理且不含该模型的进循环前剔除（model_mismatch 留痕，见 filterModelCompatible；
+ * 2026-12-29 起窗口目标不再豁免——送错门必 400，跳到下一级）；base 主选（客户端自身路由，含
+ * harness 钉住）与「当前」槽人工钉定豁免（用户最强显式意图，宁放过不误杀）；全部代选候选被剔且
+ * base 不在链时链前出口 503「无候选可伺服该模型」。切换前相容闸门（gated）保留作防御网：M1 链尾
+ * 合成的 modelFallback 候选不经 filterModelCompatible，剩余候选全部不容时不进墙改发。
  */
 export async function forwardWithFailover(
   rt: GatewayRuntime,
@@ -1232,6 +1277,8 @@ export async function forwardWithFailover(
     routedPath,
     attempts,
     modelMismatch,
+    target.profile.provider, // base（客户端自身路由，含 harness 钉住）豁免对账
+    rt.config.gateway?.auto_route_provider, // 「当前」槽人工钉定豁免对账
   )
   // 预剔 note 占据 attempts 头部的条数（filterModelCompatible 只在循环前写入，真实发送 attempt
   // 从下标 preCullCount 起）：直连成功且无其他偏离事件时从随行 attempts 剥离（见 deviated 注）
@@ -1506,14 +1553,15 @@ export async function forwardWithFailover(
       }
     }
   }
-  // 候选被模型相容过滤全部剔除（主候选不可用 + 其余 auto 候选目录均不含请求模型）：循环未跑、
-  // lastErr 为空——如实报「无候选可伺服该模型」，不落进下方「连接失败（undefined）」的误导出口
+  // 候选被模型相容过滤全部剔除（②后覆盖窗口目标/手动链/自动补尾等网关代选候选；base 主选与
+  // 「当前」钉定豁免——两者都在链时 cands 不会空）：循环未跑、lastErr 为空——如实报
+  // 「无候选可伺服该模型」，不落进下方「连接失败（undefined）」的误导出口
   // （2026-11-13 二轮审查：attempts 里已有逐候选 model_mismatch 留痕，随错误对象带出）。
   if (cands.length === 0) {
     const e = new UpstreamError(
       503,
-      t('自动路由：没有候选可伺服该请求模型（主候选不可用，其余自动候选经模型目录核对全部剔除）', 'Auto route: no candidate can serve the requested model (primary unavailable; all other auto candidates were filtered out by the model catalog check)'),
-      t('modeldock provider list 查看各服务健康与模型目录；确认请求模型名是否正确，或让目标服务管理其模型目录', 'Run modeldock provider list for service health and catalogs; verify the requested model name or have a target service manage its catalog')
+      t('自动路由：没有候选可伺服该请求模型（可用候选经模型目录对账全部剔除）', 'Auto route: no candidate can serve the requested model (all routable candidates were filtered out by the model catalog check)'),
+      t('执行 modeldock model refresh <服务id> 更新目录（目录过期是最常见原因），或确认请求模型名是否正确', 'Run modeldock model refresh <service-id> to update catalogs (a stale catalog is the most common cause), or verify the requested model name')
     )
     e.routeReason = 'model_mismatch' // 日志 cause 经 server 侧 e.cause ?? e.routeReason 落 model_mismatch
     e.attempts = attempts

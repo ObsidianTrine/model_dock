@@ -49,7 +49,7 @@ Tasks with clear goals and machine-checkable acceptance criteria can be handed t
 
 1. Branch from `develop`; for multi-agent parallel development use `node .dockmaster/scripts/feature-branch.mjs start <task-id>` (see AGENTS.md, "Multi-agent parallel development")
 2. Run the suites for the area you changed — all green before submitting (the full suite is covered by the merge gate and CI)
-3. **Docs sync**: changed user-visible behavior? Update CHANGELOG / README per [.dockmaster/conventions/docs-writing.md](../../.dockmaster/conventions/docs-writing.md) (user perspective, one topic per item; README restructures follow its structure blueprint), and walk the [docs-sync workflow](../../.dockmaster/workflows/docs-sync.md) checklist
+3. **Docs sync**: changed user-visible behavior? Update CHANGELOG / README (user perspective, one topic per item; README restructures follow the structure blueprint), and walk the [docs-sync workflow](../../.dockmaster/workflows/docs-sync.md) checklist
 4. Commit messages explain "what changed & why" (Chinese is fine; `feat:` / `fix:` / `docs:` prefixes appreciated)
 5. Open the PR describing the motivation and test coverage
 
