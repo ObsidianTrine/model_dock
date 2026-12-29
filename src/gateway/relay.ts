@@ -793,7 +793,7 @@ export async function forwardToUpstream(
  *  {"code":"UnsupportedModel","message":"The requested model does not support the coding plan feature."}
  *  ——message 语序（does not support）不落既有分支，靠结构化 code 命中；404-model 判活切候选
  *  （forwardWithFailover carve-out）与 400 hint 共用本正则。 */
-const MODEL_MISSING_RE =
+export const MODEL_MISSING_RE =
   /model.*(?:does not exist|is not supported|not available|not found|invalid)|(?:invalid|unsupported|unknown|no such)\s+model|unsupportedmodel|模型.*(?:不存在|不支持|无效|不可用)/i
 
 /** 上游 4xx/5xx → 附带可执行修复建议 */

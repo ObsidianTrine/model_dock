@@ -6,7 +6,7 @@
 // relay 的 isQuotaError 单一口径）；窗口有成功流量 → healthy；窗口零活动 → noEvidence 跳过
 // （空刷新会把 freshness 顶新，架空「7 天无证据转 stale」）。
 
-import { isQuotaError } from '../../relay.js'
+import { isQuotaError, MODEL_MISSING_RE } from '../../relay.js'
 import { readRequestLogWindow } from '../../state/logs.js'
 import { nearestRankPercentile } from './shared.js'
 import type { LogEntry, ProbeVerdictState } from '../../state/types.js'
@@ -37,12 +37,16 @@ const LOCAL_CAUSES = new Set([
 /** 单条日志的 provider 侧错误类（null = 成功或非 provider 侧失败）。归档口径与 P1 对齐：
  *  401/403（含 unauthorized 归因）→ auth；402 或 429+额度特征 → quota（isQuotaError 单一口径，
  *  旧日志缺 cause 时从 status+err 兜底判）；connect_failed/headers_timeout → unreachable；
+ *  上游点名拒模型（400/404 且报错体命中 MODEL_MISSING_RE，与 relay 404 判活/400 hint 同一正则）
+ *  → null 豁免：这是路由送错模型、服务正确拒绝——算到服务头上会把健康服务刷成 degraded
+ *  （2026-12-09/12-29 两次实证：熔断降级把别家模型送进 xiaomi，400 报文当证据挂「降级」徽标）；
  *  其余非本地原因的 4xx/5xx → degraded。 */
 export function classifyLogEntry(e: LogEntry): P15ErrorClass | null {
   const status = e.status ?? 0
   if (status === 401 || status === 403 || e.cause === 'unauthorized') return 'auth'
   if (e.cause === 'quota' || isQuotaError(status, e.err ?? '')) return 'quota'
   if (e.cause === 'connect_failed' || e.cause === 'headers_timeout') return 'unreachable'
+  if ((status === 400 || status === 404) && MODEL_MISSING_RE.test(e.err ?? '')) return null
   if (status >= 400 && !(e.cause && LOCAL_CAUSES.has(e.cause))) return 'degraded'
   return null
 }
