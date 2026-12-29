@@ -949,14 +949,41 @@ function isTransportFailure(e: unknown): boolean {
   return e instanceof UpstreamError && e.transport === true
 }
 
-/** 额度耗尽类错误：HTTP 402，或 429 且错误体带 quota/insufficient 特征
- *  （火山 AccountQuotaExceeded、DeepSeek Insufficient Balance、OpenAI insufficient_quota）。
+/** 额度特征词（message 字段/非 JSON 全文扫描用）：402，或 429 且特征命中。
  *  中文特征（额度/配额/余额/欠费）必须保留：国内上游 429 额度体常为中文，只认英文会漏判、
  *  致使该切换的不切（2026-11-01 T28 存疑项坐实转正）。此类请求上游未产出内容，恒可安全切换
  *  （不依赖 failover_status_codes 白名单）；熔断归 'quota' 类，冷却比普通限流久。 */
 export const QUOTA_BODY_RE = /quota|insufficient|额度|配额|余额|欠费/i
+
+/** 额度耗尽类错误判定：HTTP 402 恒算；429 按结构化字段判别（2026-12-29 生产实证收窄口径）：
+ *  - error.type/code 明示 rate_limit（rate_limit_error / rate_limit_exceeded）→ 普通限流，不算
+ *    额度——此前全文扫描会把报文 solution 文案里的「剩余配额」字样误判成额度类，熔断冷却从
+ *    2 分钟放大成 15 分钟，钉住/主选服务被一次并发限流整段下线；
+ *  - type/code 明示 quota/insufficient/billing → 额度（火山 AccountQuotaExceeded、OpenAI
+ *    insufficient_quota 结构化形态）；
+ *  - JSON 体无结构化特征 → 退回 error.message/message 字段匹配（中文额度体在 message，
+ *    solution/cause 等 hint 字段不进扫描面——「剩余配额」这类提示文案不再误伤）；
+ *  - 非 JSON 体维持全文扫描（无结构可区分，保守沿用旧行为）。
+ *  modeldock 信封安全：转发层包装只追加顶层 modeldock 键，error.* 原样保留，hint 不进扫描面。
+ *  单一口径消费方：relay 记账与 429 退避、P1/P15 探针归类（p15/p1/shared）。 */
 export function isQuotaError(status: number, bodyText: string): boolean {
-  return status === 402 || (status === 429 && QUOTA_BODY_RE.test(bodyText))
+  if (status === 402) return true
+  if (status !== 429) return false
+  let parsed: Record<string, unknown> | undefined
+  try {
+    const v: unknown = JSON.parse(bodyText)
+    if (v && typeof v === 'object' && !Array.isArray(v)) parsed = v as Record<string, unknown>
+  } catch {
+    return QUOTA_BODY_RE.test(bodyText) // 非 JSON 体：无结构可区分，保守沿用全文扫描
+  }
+  const errRaw = parsed?.error
+  const errObj = errRaw && typeof errRaw === 'object' && !Array.isArray(errRaw) ? (errRaw as Record<string, unknown>) : undefined
+  const type = String(errObj?.type ?? parsed?.type ?? '')
+  const code = String(errObj?.code ?? parsed?.code ?? '')
+  if (/rate_limit/i.test(type) || /rate_limit/i.test(code)) return false
+  if (/quota|insufficient|billing/i.test(type) || /quota|insufficient|billing/i.test(code)) return true
+  const message = String(errObj?.message ?? parsed?.message ?? '')
+  return QUOTA_BODY_RE.test(message)
 }
 
 /** 模型级容灾（model_fallback 域）单请求可合成的模型跳数安全帽：映射链在配置期已拒环，
