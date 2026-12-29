@@ -1142,14 +1142,19 @@ function isNonEmptyRecord(o: Record<string, unknown> | undefined): boolean {
   return false
 }
 
-/** 自动候选（自动补尾 / 避开补链，OrderedCandidate.auto）的模型相容过滤：按「别名/兜底改写后实际
- *  会发给候选的模型名」对照候选服务目录（provider.models），目录已管理（非空）且不含该模型的候选
- *  直接剔除——重放过去必然 400 Unsupported model（2026-11-08 实证：bigmodel-2 限流 429 → 自动补尾
- *  把 glm-4.7 原样发往不支持它的服务，整链失败，错误日志被「模型不存在」噪音淹没、真因 429 反被掩盖）。
- *  显式配置不受限：主候选 / 手动 fallback（含 <provider>:<model> 映射）/「下一个切换」/ 窗口目标照旧。
- *  目录未管理（models 缺省或空）不拦——没有证据不判死刑，维持「模型归客户端管」的透传语义。
+/** 全候选（主候选 / 手动 fallback /「下一个切换」/ 窗口目标 / 自动补尾与避开补链）的模型相容过滤：
+ *  按「别名/兜底改写后实际会发给候选的模型名」对照候选服务目录（provider.models），目录已管理
+ *  （非空）且不含该模型的候选一律剔除——重放过去必然 400 Unsupported model（2026-11-08 实证：
+ *  bigmodel-2 限流 429 → 自动补尾把 glm-4.7 原样发往不支持它的服务，整链失败，错误日志被
+ *  「模型不存在」噪音淹没、真因 429 反被掩盖；2026-12-29 二次实证：主候选/窗口目标此前的
+ *  「显式配置不受限」豁免让熔断降级把别家模型送进只伺服 mimo 的服务，整链 400 噪音——船东批准
+ *  显式目标与自动候选同规对账，跳到下一级而不是送错门）。目录已管理 = 证据在册；目录未管理
+ *  （models 缺省或空）不拦——没有证据不判死刑，「模型归客户端管」的透传语义只对无证据场景保留。
+ *  全部候选被剔（cands 空）时由 forwardWithFailover 链前出口报「无候选可伺服该模型」（503，
+ *  routeReason=model_mismatch），不再进墙。
  *  wire（请求体顶层 model）拿不准（扫描 null）或非 routed path 时整体不过滤；undefined（无 model 键）
  *  时仍按 resolveModelFinal 判定——改写层会给无 model 请求注入 default_model，对账口径必须一致。
+ *  <provider>:<model> 显式映射经 resolveModelFinal 解析，映射目标在目录内即相容。
  *  被剔候选留痕：attempts 记 note=model_mismatch（与 queue_full 同风格），modelSkip 供 reason 标记；
  *  但主选直连成功且无其他改发事件时留痕从随行 reason/attempts 剥离（见 forwardWithFailover 的
  *  deviated 注）——预剔是静态链构图而非已发生事件，不该把健康请求打成 warn 进错误视图。 */
@@ -1163,10 +1168,6 @@ function filterModelCompatible(
   if (!routedPath || wire === null) return ordered
   const kept: OrderedCandidate[] = []
   for (const c of ordered) {
-    if (!c.auto || c.isPrimary) {
-      kept.push(c)
-      continue
-    }
     const final = resolveModelFinal(c.target, wire)
     const catalog = c.target.provider.models
     // !!catalog 前缀保住 TS 别名窄化（下方 catalog[final] 需非空收窄），判空本身走 isNonEmptyRecord
@@ -1196,9 +1197,11 @@ function filterModelCompatible(
  * 满载排队 ≤ gateway.queue_wait_ms；超时候选被跳过（queue_full 标记），链尾回 429+hint。
  * 429 退避（P0③ 扩展）：上游 429 带 Retry-After ≤ 5s 按其等待、无头按 1s/2s 指数退避（单发帽 5s），
  * 同候选原地重试；预算整条链共享（rate_limit_retries，默认 2，0=关；额度体除外），留痕 retried_429:。
- * 模型相容：自动补尾/避开补链候选按请求模型（别名改写后）对照服务目录，目录已管理且不含该模型的
- * 不重放（model_mismatch 留痕，见 filterModelCompatible）；显式配置（手动链/钉定/窗口）不受预剔限制，
- * 但切换前有相容闸门兜底——剩余候选全部不容时不进墙改发（gated），把可重试错误原样交还客户端。
+ * 模型相容：全部候选（主候选/手动链/钉定/窗口/自动补尾）按请求模型（别名改写后）对照服务目录，
+ * 目录已管理且不含该模型的在进循环前剔除（model_mismatch 留痕，见 filterModelCompatible；
+ * 2026-12-29 起 显式目标不再豁免——送错门必 400，跳到下一级）；全部候选被剔时链前出口 503
+ * 「无候选可伺服该模型」。切换前相容闸门（gated）保留作防御网：M1 链尾合成的 modelFallback
+ * 候选不经 filterModelCompatible，剩余候选全部不容时不进墙改发，把可重试错误原样交还客户端。
  */
 export async function forwardWithFailover(
   rt: GatewayRuntime,
@@ -1533,14 +1536,15 @@ export async function forwardWithFailover(
       }
     }
   }
-  // 候选被模型相容过滤全部剔除（主候选不可用 + 其余 auto 候选目录均不含请求模型）：循环未跑、
-  // lastErr 为空——如实报「无候选可伺服该模型」，不落进下方「连接失败（undefined）」的误导出口
+  // 候选被模型相容过滤全部剔除（fix-misroute-chain ② 后含主候选/显式配置：目录已管理且不含
+  // 请求模型 = 伺服不了，跳到下一级；全部被剔时不再进墙挨 400）：循环未跑、lastErr 为空——
+  // 如实报「无候选可伺服该模型」，不落进下方「连接失败（undefined）」的误导出口
   // （2026-11-13 二轮审查：attempts 里已有逐候选 model_mismatch 留痕，随错误对象带出）。
   if (cands.length === 0) {
     const e = new UpstreamError(
       503,
-      t('自动路由：没有候选可伺服该请求模型（主候选不可用，其余自动候选经模型目录核对全部剔除）', 'Auto route: no candidate can serve the requested model (primary unavailable; all other auto candidates were filtered out by the model catalog check)'),
-      t('modeldock provider list 查看各服务健康与模型目录；确认请求模型名是否正确，或让目标服务管理其模型目录', 'Run modeldock provider list for service health and catalogs; verify the requested model name or have a target service manage its catalog')
+      t('自动路由：没有候选可伺服该请求模型（主候选与备用候选经模型目录对账全部剔除）', 'Auto route: no candidate can serve the requested model (primary and fallbacks were all filtered out by the model catalog check)'),
+      t('执行 modeldock model refresh <服务id> 更新目录（目录过期是最常见原因），或确认请求模型名是否正确', 'Run modeldock model refresh <service-id> to update catalogs (a stale catalog is the most common cause), or verify the requested model name')
     )
     e.routeReason = 'model_mismatch' // 日志 cause 经 server 侧 e.cause ?? e.routeReason 落 model_mismatch
     e.attempts = attempts

@@ -80,8 +80,11 @@ describe('relay · 上游 404 model 类纳入候选切换', () => {
       await setSecret('pa', 'sk-pa', 'file')
       await setSecret('pb', 'sk-pb', 'file')
       const rt = buildRt({
-        // 主候选（钉定）：目录不含 claude-haiku（tierFallback 改写为 default_model 生效），也不含改写目标
-        pa: providerCfg({ name: 'pa', base_url: pa.url, key_ref: 'file:pa', models: catalog('glm-4.6') }),
+        // 主候选（钉定）：目录未管理（models 缺省）——filterModelCompatible 不拦（无证据不判死刑），
+        // 真发到上游吃 404 → carve-out 切下一候选。目录「已管理且不含改写目标」的形态在 ② 后
+        // 由 filterModelCompatible 循环前预剔（见 relay-model-filter 套件「主候选目录不容」用例），
+        // 到不了 404，carve-out 由本用例的未管理形态覆盖
+        pa: providerCfg({ name: 'pa', base_url: pa.url, key_ref: 'file:pa' }),
         // 自动补尾候选：目录含改写目标 glm-4.5-air → filterModelCompatible 保留
         pb: providerCfg({ name: 'pb', base_url: pb.url, key_ref: 'file:pb', models: catalog('glm-4.5-air') }),
       })
