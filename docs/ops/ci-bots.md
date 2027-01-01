@@ -74,7 +74,21 @@ gh variable list && gh secret list                    # 三件套存在性与最
 
 **操作途径**：上述 gh 命令即可，也可走 **Settings → Secrets and variables → Actions**：Secrets 页签 Update `CLAUDE_AUTH_TOKEN`、Variables 页签改 `CLAUDE_BASE_URL` / `CLAUDE_MODEL`、**Dependabot 页签同步 Update 同名 secret**（最易漏的一步）。
 
-**换完必须真实验证一次**（不验证等于没换），任选其一：在任意 PR/issue 评论 `@claude` 触发 interactive；或开一个人类 PR 触发 claude-review；或在仍 open 的 Dependabot PR（#8 / #9）评论 `@dependabot recreate` 触发 dependabot-fix；或等每周六 09:00（Asia/Shanghai）Dependabot 自动开 PR。run 时长分钟级、PR 上出现验证评论，即为新端点可用。
+**换完必须真实验证一次**（不验证等于没换），任选其一：在任意 PR/issue 评论 `@claude` 触发 interactive；或开一个人类 PR 触发 claude-review；或在仍 open 的 Dependabot PR 评论 `@dependabot recreate` 触发 dependabot-fix；或等每周六 09:00（Asia/Shanghai）Dependabot 自动开 PR。run 时长分钟级、PR 上出现验证评论，即为新端点可用。
+
+### 事故记录：2026-11-28 起方舟端点海外 runner 不可达（bot 挂起型失败第二幕）
+
+**现象**：2026-11-28 之后 dependabot-fix 的 fix job 连续失败（12-12 / 12-13 / 12-19 / 12-26 / 12-30 共 10 次），签名完全一致：Claude 会话 init 成功后**零 turn、modelUsage 为空、挂起约 194 秒**，最终 `result is_error:true`。PR 本身的三平台测试矩阵全绿——红的全是 bot 基础设施，与 PR 内容无关。
+
+**排查与根因（2027-01-01 定案）**：同一端点、同一 yml、同一把 key，**11-22 与 11-28 曾 4 次真实成功**（job 级 5–7 分钟完整会话），配置与鉴权形态均无错；本机（国内网络）访问该端点 34ms 建连、对无效 key 秒级返回 401——端点本身存活。秒级失败才是鉴权/参数问题，挂起 ~194s（≈ SDK 建连超时 60s × 3 次重试）是**网络建连不通**的形态。定案：**海外 GitHub runner 到火山方舟北京端点（`ark.cn-beijing.volces.com`）的跨境链路在 11-28 → 12-12 窗口内被阻断**（端点侧策略或运营商调整，具体不可考）。代码侧无修复项。
+
+**附带结论**：方舟 coding 端点接受 x-api-key 认证（11 月多次成功实证），上文「路径 b」的 Bearer 注意事项**对方舟不适用**（对 GLM 官方 `open.bigmodel.cn` 才适用）。
+
+**判别口诀（今后排查同签名失败照此走）**：`is_error:true` + `num_turns: 1` + `modelUsage: {}` + 时长约 3 分钟 = 网络/建连问题（查端点海外可达性）；秒级失败 = 鉴权/参数问题（查 key 与认证形态）。
+
+**待办**：换**全球可达**端点须用户拍板（DeepSeek 端点 2026-10-29 曾实证可用；国内系端点换前先确认海外可达性）。换完按上节「真实验证一次」流程收尾。
+
+**处置（2027-01-01 已完成）**：用户在 GitHub 侧切 **GLM 官方端点**（`CLAUDE_BASE_URL=https://open.bigmodel.cn/api/anthropic`、`CLAUDE_MODEL=glm-5.3-flash`、`CLAUDE_AUTH_TOKEN` 换 GLM key，Actions + Dependabot 两页签同步）；test issue 上 `@claude` interactive 真实验证通过（bot 11s 完成回复）。该端点接受现有 x-api-key 认证形态，yml 零改动。Dependabot 页签那份 secret 的端到端验证将在下一个 Dependabot PR 上完成（guard 读到 key 即过，每周六 09:00 自动开 PR）。
 
 ## 启用步骤（后续开启时做）
 
